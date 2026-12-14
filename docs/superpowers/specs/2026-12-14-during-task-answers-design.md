@@ -97,7 +97,7 @@ may also be asked at the end.
 | `first_answered_at` | `timestamptz` |
 | `last_changed_at` | `timestamptz` |
 | `received_at` | `timestamptz`, see below |
-| `received_late` | `boolean NOT NULL DEFAULT false` |
+| `corrected_at` | `timestamptz`, set when the evaluator corrects a number on the edit page |
 
 CHECK: `NOT (not_understood AND number_value IS NOT NULL)`. The tapped text goes
 in the existing `answer_text`. A cleared field keeps its row with null values.
@@ -106,27 +106,47 @@ in the existing `answer_text`. A cleared field keeps its row with null values.
 
 | Column | Definition |
 |---|---|
-| `reset_at` | `timestamptz`, set by "Reset task". Compared for equality only. |
+| `closed_at` | `timestamptz`. A trigger sets it to `now()` when `completion_status` goes from null to a value, and clears it when it goes back to null. |
+| `reset_at` | `timestamptz`, written by "Reset task". The same trigger replaces any new value with `now()`. |
+| `during_question_ids` | `uuid[]`, the during-task questions that were on screen. The cockpit writes it when it closes the task with a SEQ rating, and "Reset task" clears it. |
 
-### Times
+`during_question_ids` is what makes a blank certain. The template can change
+after a session, so working blanks out from the template at export time would
+report blanks for fields nobody was asked, and lose real ones when a question is
+archived. Storing empty answer rows instead would make `template_answer_counts`
+treat them as answers.
+
+### Participant writes
 
 The tablet's clock may be wrong, so the client sends the tap times plus its own
 clock at the moment of sending, in `received_at`. A `BEFORE INSERT OR UPDATE`
 trigger on `task_question_answers`:
 
 1. does nothing if `received_at` is null, or on UPDATE is unchanged. That is an
-   evaluator's write, and must not alter the times or the late mark
+   evaluator's write
 2. shifts both tap times by `now() - received_at`, which puts them on the
    server's clock, then sets `received_at := now()`
-3. sets `received_late` if the task result already has a `completion_status`
-4. on UPDATE, keeps the old `first_answered_at` when there is one
+3. drops the write (returns null) if the tap is older than the task's
+   `reset_at`, so a reset task cannot get its old answers back
+4. on UPDATE, drops the write if `corrected_at` is set, because the evaluator's
+   correction wins
+5. on UPDATE, keeps the old `first_answered_at` when there is one
+
+Anything else is accepted, also after the task closed. Two facts follow from the
+stored times and are worked out on export, not stored:
+
+- **arrived late:** `received_at` is after `closed_at`
+- **changed after close:** `last_changed_at` is after `closed_at`
+
+There is one row per field, so a late answer replaces an earlier one from the
+same participant. The times show when that happened.
 
 With `INSERT ... ON CONFLICT DO UPDATE`, the INSERT trigger runs first and the
 UPDATE trigger then sees its output. Step 2 is safe to run twice because `now()`
 is constant within a transaction, so the second shift is zero. The SQL
 verification script must cover this path.
 
-The lookup in step 3 runs inside a `SECURITY DEFINER` function (the lesson from
+The lookup of `reset_at` runs inside a `SECURITY DEFINER` function (the lesson from
 migration 043). No RLS policy changes: 048 already limits participants to their
 own session.
 
@@ -141,6 +161,13 @@ templates keep their approval.
 Shown while the session is in progress, on the evaluator's current task, if that
 task has active during-task questions and no `completion_status`. Otherwise
 today's screen is shown unchanged.
+
+Unanswered end-of-task questions from an earlier task come first, as today. If
+the fields came first, that form could never be reached and the evaluator, who
+is blocked until it is answered, would be stuck. The cockpit already shows
+"Waiting for the participant to finish answering the previous task's questions"
+during that time. The during-task panel adds that the fields are not on the
+participant's screen yet. The timer is not held back.
 
 ```
 Task 2 of 4
@@ -158,8 +185,15 @@ Go through the six meters and note each value.
 
 - Landscape and tablet: fields beside the keypad. Phone: the keypad is fixed at
   the bottom, and the list scrolls to keep the selected field visible.
-- Eight fields and the keypad fit without scrolling at 1024x768 and 768x1024,
-  with a two-line description.
+- Eight fields and the keypad fit without scrolling in a usable browser area of
+  1024x650 and 768x900, which is about what a 10-inch tablet leaves after its
+  toolbars, with a two-line description. Beyond eight, the list scrolls and the
+  keypad stays in place.
+- The join page (`routes/join/$code.tsx`) adds a title, a language switch, top
+  padding and a 672 px maximum width. While the fields are shown it uses a
+  compact, wider layout.
+- The cookie banner is fixed to the bottom of the screen and must not cover the
+  keypad. While the fields are shown, an unanswered banner sits at the top.
 - Keys are at least 64 px, fields at least 56 px high, text at least 20 px.
 - The first empty field is selected when the task opens. "Next" selects the
   following field; on the last one it clears the selection.
@@ -183,22 +217,28 @@ because the timer exists only in the evaluator's browser. The client polls every
 - Unsent fields go in one upsert, about 400 ms after the last tap, and at once
   on changing field or leaving the page.
 - Only one request runs at a time, so an older value cannot overwrite a newer.
-- After a failure, retry every 5 s and when the browser comes back online. First
-  refetch the live data, to notice a reset.
+- After a failure, retry every 5 s and when the browser comes back online.
 - Sending lives in the participant view, not in the fields, so it continues
   after the fields close.
 - For a field with a local entry, the local value is shown. Polled data never
   replaces it. Fields without one show the server's value.
+- If anything is still unsent after the fields close, every later screen shows
+  "Some answers have not been sent yet. Keep this page open.", and the thank-you
+  screen waits until they are sent. The evaluator is not told in the cockpit: an
+  offline tablet has no way to tell the server, and it is in the same room.
 - Local data is deleted once the task is closed and everything has been sent.
-- If `reset_at` differs from the one stored with the local data, the local data
-  is discarded. Otherwise a reset task would get its old answers back.
+- When `reset_at` changes, unsent data is sent first, so the database decides
+  what is older than the reset. Then the local data is discarded and the
+  server's values are shown.
 - If `localStorage` is unavailable, values are kept in memory.
 
 ### Blocking rule
 
 `hasUnansweredQuestions` stays the single rule. It ignores during-task questions
-and their answers, including in its count-based fallback. The participant's own
-`answeredByParticipant` counter, which compares raw lengths, moves to this rule.
+and any answer whose `question_id` belongs to one. Answers without ids cannot be
+matched, so the count-based fallback ignores the questions only. The app always
+selects the ids. The participant's own `answeredByParticipant` counter, which
+compares raw lengths, moves to this rule.
 
 The end-of-task form shows and submits only "after" questions. Today it would
 submit every question and overwrite the during-task answers with nulls.
@@ -216,7 +256,9 @@ submit every question and overwrite the during-task answers with nulls.
   evaluator's end-of-task dialog under their own heading. Blank ones are not
   saved, and no times are recorded.
 - **Editing a session:** numbers and "didn't catch it" can be corrected. This
-  does not change the recorded times.
+  sets `corrected_at` and leaves the participant's times alone.
+- **"Reset task"** updates `task_results` before deleting the answers, the
+  reverse of today, so that nothing older can slip in between.
 
 ### Editor
 
@@ -233,9 +275,10 @@ submit every question and overwrite the during-task answers with nulls.
 - **CSV/Excel:** `task_question_answers` gains columns, after the existing ones:
   `answer_timing`, `number_value`, `not_understood`, `answer_state`
   (`answered`, `not_understood`, `blank`), `first_answered_at`,
-  `last_changed_at`, `received_late`.
-- A during-task question with no row, on a task that was run, is exported as
-  `blank`. Archived questions and skipped tasks are not filled in this way.
+  `last_changed_at`, `arrived_late`, `changed_after_close`, `corrected_at`.
+- A question in `during_question_ids` without an answer is exported as `blank`,
+  even if it has since been archived. Skipped tasks have no list, so they export
+  no blanks.
 - **Session page and PDF** show the number, "Didn't catch it" or "Blank", and
   which answers were given during the task.
 - The `session-summary` function leaves number answers out of the text it sends
@@ -253,6 +296,8 @@ Each one silently drops or ignores the new data if it is missed:
   template duplication
 - `use-participant-sessions.ts`: `fetchParticipantLive` lists `task_results`
   columns, so `reset_at` must be added; `useSubmitParticipantAnswers`
+- `routes/legal/cookies.tsx`, which says it names everything stored in the
+  browser, so the new entry must be added
 - `use-sessions.ts`: `useUpsertTaskQuestionAnswer`, `useResetTaskResult`
 - `task-questions.tsx`, `routes/sessions/$sessionId/edit.tsx` and `index.tsx`
 - `export-data.ts`, `export-report-pdf.ts`
@@ -260,13 +305,18 @@ Each one silently drops or ignores the new data if it is missed:
 - `loadtests/scenarios/participant-journey.js`, which should skip during-task
   questions, and `scripts/help-screenshots/fixtures.ts`
 
-## Existing problem to fix on the way
+## Existing problems to fix on the way
 
-From reading the code, not yet reproduced: `TaskQuestionsDialog` builds its
-answer state once, from the first task's questions, and stays mounted. In a
-direct session, the second task with questions would find no state for them.
-Reproduce it with a test first. If confirmed, give the dialog a key per task
-result.
+Both come from reading the code and are not yet reproduced. Reproduce each with a
+test first, and leave the code alone if it turns out fine.
+
+- `answeredTaskIds` in the participant view is never cleared. After a reset, a
+  task whose end questions were already answered would not ask them again, and
+  the evaluator would be blocked until the participant reloads. Forget the task
+  when its `completion_status` goes back to null.
+- `TaskQuestionsDialog` builds its answer state once, from the first task's
+  questions, and stays mounted. In a direct session, the second task with
+  questions would find no state for them. Give the dialog a key per task result.
 
 ## Testing
 
@@ -275,8 +325,10 @@ result.
 - Component: participant view (during, closing, end-of-task form), the editor's
   "Add step fields".
 - SQL: `scripts/verify/during-task-answers.sql`, in the style of the existing
-  scripts, covering the trigger on insert, upsert, evaluator edit, late arrival
-  and wrong client clock, plus the CHECK constraints.
+  scripts, covering the triggers on insert, upsert, evaluator correction, late
+  arrival, write older than a reset and wrong client clock, plus the CHECK
+  constraints.
+- Component, also: an earlier task's unanswered form comes before the fields.
 - By hand: the session described under "Done means", on a real tablet.
 - All existing tests pass without changes to what they expect.
 
