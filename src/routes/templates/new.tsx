@@ -49,6 +49,7 @@ function NewTemplatePage() {
               .map((q, qi) => ({
                 question_text: q.question_text,
                 question_type: q.question_type,
+                answer_timing: q.answer_timing,
                 options: q.options.length > 0 ? q.options.filter((o) => o.trim()) : null,
                 rating_min: q.question_type === "rating" && q.rating_min ? parseInt(q.rating_min) : null,
                 rating_max: q.question_type === "rating" && q.rating_max ? parseInt(q.rating_max) : null,

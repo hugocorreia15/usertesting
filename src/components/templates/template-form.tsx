@@ -115,6 +115,7 @@ export function TemplateForm({
             key: q.id,
             question_text: q.question_text,
             question_type: q.question_type,
+            answer_timing: q.answer_timing ?? "after",
             options: (q.options as string[]) ?? [],
             rating_min: q.rating_min?.toString() ?? "1",
             rating_max: q.rating_max?.toString() ?? "5",
