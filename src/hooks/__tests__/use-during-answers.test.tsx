@@ -23,6 +23,7 @@ import { loadLocalTask, saveLocalTask } from "@/lib/during-answers-store";
 import type { ParticipantLiveTaskResult } from "@/lib/participant-live";
 
 const OK: Reply = { error: null };
+const SENDER = "3b1c1f3e-8f0e-4c53-9c63-2f1f5e0a7a11";
 
 function tr(
   id: string,
@@ -64,6 +65,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   upsert.mockReset();
   abortSignal.mockReset();
@@ -169,6 +171,8 @@ describe("useDuringAnswers", () => {
   it("sends stored unsent answers after a reload and shows their values", async () => {
     saveLocalTask("tr1", {
       resetAt: null,
+      senderId: SENDER,
+      lastOrder: 2,
       answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
     });
     const { result } = mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
@@ -259,7 +263,13 @@ describe("useDuringAnswers", () => {
   });
 
   describe("reset", () => {
-    it("sends unsent rows first, then discards and shows the server's values", async () => {
+    const RESET = "2026-01-01T10:00:01Z";
+    const serverQ1 = [
+      { id: "a", task_result_id: "tr1", question_id: "q1", answer_text: "1", first_answered_at: "x" },
+    ] as ParticipantLiveTaskResult["task_question_answers"];
+    const afterReset = () => [tr("tr1", { reset_at: RESET, task_question_answers: serverQ1 })];
+
+    it("sends unsent rows first and discards them at the first poll after the send", async () => {
       const hold = deferred<Reply>();
       upsert.mockReturnValueOnce(hold.promise);
       const { result, rerender } = mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
@@ -267,58 +277,55 @@ describe("useDuringAnswers", () => {
       await act(() => vi.advanceTimersByTimeAsync(400));
       expect(upsert).toHaveBeenCalledTimes(1);
       // The reset is noticed while that request is still running.
-      rerender({
-        activeTaskResultId: "tr1",
-        taskResults: [
-          tr("tr1", {
-            reset_at: "2026-01-01T10:00:01Z",
-            task_question_answers: [
-              { id: "a", task_result_id: "tr1", question_id: "q1", answer_text: "1", first_answered_at: "x" },
-            ] as ParticipantLiveTaskResult["task_question_answers"],
-          }),
-        ],
-      });
-      expect(loadLocalTask("tr1")?.answers.q1.text).toBe("7");
+      rerender({ activeTaskResultId: "tr1", taskResults: afterReset() });
       expect(result.current.values.q1.text).toBe("7");
       await act(async () => hold.resolve(OK));
       await act(() => vi.advanceTimersByTimeAsync(0));
-      expect(loadLocalTask("tr1")).toBeNull();
+      // Sent, but the server's reset state has not been polled yet: still shown.
+      expect(result.current.values.q1.text).toBe("7");
+      expect(loadLocalTask("tr1")?.answers.q1).toBeDefined();
+      rerender({ activeTaskResultId: "tr1", taskResults: afterReset() });
+      expect(loadLocalTask("tr1")?.answers).toEqual({});
+      expect(loadLocalTask("tr1")?.resetAt).toBe(RESET);
       expect(result.current.values.q1.text).toBe("1");
       expect(result.current.hasUnsent).toBe(false);
     });
 
-    it("notices a reset that happened while the page was closed", async () => {
+    it("discards an entry that was already sent when the reset is noticed, at once", async () => {
       saveLocalTask("tr1", {
         resetAt: null,
+        senderId: SENDER,
+        lastOrder: 2,
         answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: true } },
       });
-      const { result } = mount({
-        taskResults: [
-          tr("tr1", {
-            reset_at: "2026-01-01T09:00:00Z",
-            task_question_answers: [
-              { id: "a", task_result_id: "tr1", question_id: "q1", answer_text: "1", first_answered_at: "x" },
-            ] as ParticipantLiveTaskResult["task_question_answers"],
-          }),
-        ],
-        activeTaskResultId: "tr1",
-      });
-      await act(() => vi.advanceTimersByTimeAsync(0));
-      expect(loadLocalTask("tr1")).toBeNull();
+      const { result } = mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
+      expect(loadLocalTask("tr1")?.answers).toEqual({});
       expect(result.current.values.q1.text).toBe("1");
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it("does not leave a sent value on screen for a half to be added to", async () => {
+      // The gap that stored "½" instead of "1½": an old value must not outlive the reset.
+      saveLocalTask("tr1", {
+        resetAt: null,
+        senderId: SENDER,
+        lastOrder: 2,
+        answers: { q1: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, sent: true } },
+      });
+      const { result } = mount({ taskResults: [tr("tr1", { reset_at: RESET })], activeTaskResultId: "tr1" });
+      expect(result.current.values.q1).toBeUndefined();
     });
 
     it("keeps an entry changed after the reset was noticed and sends it", async () => {
       const first = deferred<Reply>();
       saveLocalTask("tr1", {
         resetAt: null,
+        senderId: SENDER,
+        lastOrder: 2,
         answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
       });
       upsert.mockReturnValueOnce(first.promise);
-      const { result } = mount({
-        taskResults: [tr("tr1", { reset_at: "2026-01-01T09:59:00Z" })],
-        activeTaskResultId: "tr1",
-      });
+      const { result, rerender } = mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
       await act(() => vi.advanceTimersByTimeAsync(0));
       expect(upsert).toHaveBeenCalledTimes(1);
       // The participant taps again while the pre-reset send is still running.
@@ -326,27 +333,28 @@ describe("useDuringAnswers", () => {
       await act(async () => first.resolve(OK));
       await act(() => vi.advanceTimersByTimeAsync(0));
       expect(rowsOf(1)[0]).toMatchObject({ answer_text: "8" });
+      rerender({ activeTaskResultId: "tr1", taskResults: afterReset() });
       const stored = loadLocalTask("tr1");
-      expect(stored?.resetAt).toBe("2026-01-01T09:59:00Z");
+      expect(stored?.resetAt).toBe(RESET);
       expect(stored?.answers.q1).toMatchObject({ text: "8", sent: true });
     });
 
-    it("keeps the copy and retries when the send fails, discarding after success", async () => {
+    it("keeps the copy and retries when the send fails, discarding after success and a poll", async () => {
       saveLocalTask("tr1", {
         resetAt: null,
+        senderId: SENDER,
+        lastOrder: 2,
         answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
       });
       upsert.mockResolvedValueOnce({ error: { message: "down" } });
-      mount({
-        taskResults: [tr("tr1", { reset_at: "2026-01-01T09:59:00Z" })],
-        activeTaskResultId: "tr1",
-      });
+      const { rerender } = mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
       await act(() => vi.advanceTimersByTimeAsync(0));
       expect(loadLocalTask("tr1")?.resetAt).toBeNull();
       expect(loadLocalTask("tr1")?.answers.q1).toBeDefined();
       await act(() => vi.advanceTimersByTimeAsync(5000));
       expect(upsert).toHaveBeenCalledTimes(2);
-      expect(loadLocalTask("tr1")).toBeNull();
+      rerender({ activeTaskResultId: "tr1", taskResults: afterReset() });
+      expect(loadLocalTask("tr1")?.answers).toEqual({});
     });
   });
 
@@ -354,6 +362,8 @@ describe("useDuringAnswers", () => {
     it("is cleared only once everything is sent, and hasUnsent stays true until then", async () => {
       saveLocalTask("tr1", {
         resetAt: null,
+        senderId: SENDER,
+        lastOrder: 2,
         answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
       });
       upsert.mockResolvedValue({ error: { message: "offline" } });
@@ -379,6 +389,8 @@ describe("useDuringAnswers", () => {
     for (const id of ["tr1", "tr2"]) {
       saveLocalTask(id, {
         resetAt: null,
+        senderId: SENDER,
+        lastOrder: 2,
         answers: { q1: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
       });
     }
@@ -393,6 +405,8 @@ describe("useDuringAnswers", () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       saveLocalTask("tr1", {
         resetAt: null,
+        senderId: SENDER,
+        lastOrder: 2,
         answers: {
           gone: { text: "42", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false },
           kept: { text: "5", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false },
@@ -418,6 +432,8 @@ describe("useDuringAnswers", () => {
     it("treats any other failure as a normal failure and keeps everything", async () => {
       saveLocalTask("tr1", {
         resetAt: null,
+        senderId: SENDER,
+        lastOrder: 2,
         answers: { q1: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
       });
       upsert.mockResolvedValue({ error: { code: "42501", message: "rls" } });
@@ -448,6 +464,8 @@ describe("useDuringAnswers", () => {
   it("does not run two requests in parallel under StrictMode", async () => {
     saveLocalTask("tr1", {
       resetAt: null,
+      senderId: SENDER,
+      lastOrder: 2,
       answers: { q1: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
     });
     const hold = deferred<Reply>();
@@ -467,5 +485,149 @@ describe("useDuringAnswers", () => {
     await act(() => vi.advanceTimersByTimeAsync(10000));
     expect(upsert).not.toHaveBeenCalled();
     expect(loadLocalTask("tr1")?.answers.q1.sent).toBe(false);
+  });
+
+  describe("a reload before the session has loaded", () => {
+    const unsent = {
+      resetAt: null,
+      senderId: SENDER,
+      lastOrder: 2,
+      answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
+    };
+
+    it("sends the stored copy of an open task once its data arrives", async () => {
+      saveLocalTask("tr1", unsent);
+      const { rerender } = mount({ taskResults: [], activeTaskResultId: null });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(upsert).not.toHaveBeenCalled();
+      rerender({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(upsert).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends the stored copy of an already closed task and then clears it", async () => {
+      saveLocalTask("tr1", unsent);
+      const { rerender } = mount({ taskResults: [], activeTaskResultId: null });
+      rerender({ taskResults: [tr("tr1", { completion_status: "completed" })], activeTaskResultId: null });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(upsert).toHaveBeenCalledTimes(1);
+      expect(loadLocalTask("tr1")).toBeNull();
+    });
+
+    it("waits for the 5 s retry after a failure, however many polls come", async () => {
+      saveLocalTask("tr1", unsent);
+      upsert.mockResolvedValueOnce({ error: { message: "down" } });
+      const { rerender } = mount({ taskResults: [], activeTaskResultId: null });
+      rerender({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      for (let i = 0; i < 5; i++) {
+        rerender({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
+        await act(() => vi.advanceTimersByTimeAsync(500));
+      }
+      expect(upsert).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(2500));
+      expect(upsert).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("an unmounted view", () => {
+    it("writes nothing to storage and never runs two requests, and the newer value is stored and sent", async () => {
+      const first = deferred<Reply>();
+      let open = 0;
+      let mostOpen = 0;
+      upsert.mockImplementation(() => {
+        open++;
+        mostOpen = Math.max(mostOpen, open);
+        const p = open === 1 ? first.promise : Promise.resolve(OK);
+        return p.finally(() => open--);
+      });
+      const a = mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
+      act(() => a.result.current.setAnswer("q1", tap("1")));
+      await act(() => vi.advanceTimersByTimeAsync(400));
+      a.unmount();
+
+      const b = mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
+      act(() => b.result.current.setAnswer("q1", tap("12")));
+      await act(() => vi.advanceTimersByTimeAsync(400));
+      expect(upsert).toHaveBeenCalledTimes(1);
+
+      await act(async () => first.resolve(OK));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(mostOpen).toBe(1);
+      expect(rowsOf(1)[0]).toMatchObject({ answer_text: "12" });
+      expect(loadLocalTask("tr1")?.answers.q1).toMatchObject({ text: "12", sent: true });
+    });
+
+    it("an unmounted instance does not mark its answer sent in storage", async () => {
+      const first = deferred<Reply>();
+      upsert.mockReturnValueOnce(first.promise);
+      const a = mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
+      act(() => a.result.current.setAnswer("q1", tap("1")));
+      await act(() => vi.advanceTimersByTimeAsync(400));
+      a.unmount();
+      await act(async () => first.resolve(OK));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(loadLocalTask("tr1")?.answers.q1.sent).toBe(false);
+    });
+  });
+
+  describe("order from one sender", () => {
+    it("sends one sender id and a strictly rising order, also when the clock goes back", async () => {
+      const { result } = mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
+      act(() => result.current.setAnswer("q1", tap("1")));
+      await act(async () => result.current.flush());
+      vi.setSystemTime(new Date("2026-01-01T09:00:00Z"));
+      act(() => result.current.setAnswer("q1", tap("12")));
+      act(() => result.current.setAnswer("q2", tap("5")));
+      await act(async () => result.current.flush());
+      const first = rowsOf(0)[0];
+      const [second, third] = rowsOf(1);
+      expect(first.sender_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+      expect(second.sender_id).toBe(first.sender_id);
+      expect(third.sender_id).toBe(first.sender_id);
+      const orders = [first, second, third].map((r) => r.sender_order as number);
+      expect(orders[1]).toBeGreaterThan(orders[0]);
+      expect(orders[2]).toBeGreaterThan(orders[1]);
+      expect(second.sender_order).toBe(Date.parse(second.last_changed_at as string));
+    });
+
+    it("keeps the order rising after an entry was discarded by a reset", async () => {
+      saveLocalTask("tr1", {
+        resetAt: null,
+        senderId: SENDER,
+        lastOrder: Date.parse("2026-01-01T11:00:00Z"),
+        answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: true } },
+      });
+      const { result } = mount({
+        taskResults: [tr("tr1", { reset_at: "2026-01-01T09:59:00Z" })],
+        activeTaskResultId: "tr1",
+      });
+      act(() => result.current.setAnswer("q1", tap("3")));
+      await act(async () => result.current.flush());
+      expect(rowsOf(0)[0].sender_id).toBe(SENDER);
+      expect(rowsOf(0)[0].sender_order as number).toBeGreaterThan(Date.parse("2026-01-01T11:00:00Z"));
+    });
+  });
+
+  it("stamps received_at on each request when rows are sent one at a time", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    saveLocalTask("tr1", {
+      resetAt: null,
+      senderId: SENDER,
+      lastOrder: 2,
+      answers: {
+        a: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false },
+        b: { text: "2", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false },
+      },
+    });
+    upsert.mockImplementation(async (rows: Record<string, unknown>[]) => {
+      vi.advanceTimersByTime(1000);
+      return rows.length > 1 ? { error: { code: "23503" } } : OK;
+    });
+    mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(upsert).toHaveBeenCalledTimes(3);
+    const perCall = upsert.mock.calls.map((c) => (c[0] as { received_at: string }[])[0].received_at);
+    expect(new Set(perCall).size).toBe(3);
   });
 });

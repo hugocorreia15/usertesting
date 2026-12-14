@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import {
   clearLocalTask,
   loadLocalTask,
+  newLocalTask,
   saveLocalTask,
   unsentRows,
   type DuringAnswerRow,
@@ -27,19 +28,28 @@ const EMPTY: StepValue = { text: "", notUnderstood: false };
 
 interface PendingReset {
   resetAt: string | null;
-  /** question id -> lastAt of the entries that existed when the reset was noticed */
+  /** question id -> lastAt of the entries still unsent when the reset was noticed */
   snapshot: Record<string, number>;
+  /** Entries of the snapshot whose send has succeeded. */
+  ready: Set<string>;
 }
 
 interface Batch {
-  rows: DuringAnswerRow[];
   failed: boolean;
   /** Rows the server took, or refused for good (deleted question). */
   settled: DuringAnswerRow[];
   dropped: DuringAnswerRow[];
 }
 
-async function upsertRows(rows: DuringAnswerRow[]): Promise<string | null | "ok"> {
+type Outcome = { kind: "ok" } | { kind: "refused" } | { kind: "failed" };
+
+/**
+ * The one request of this page that may be open. Module-level so that a view
+ * closed and opened again waits for it instead of racing it.
+ */
+let inFlight: Promise<void> | null = null;
+
+async function upsertRows(rows: DuringAnswerRow[]): Promise<Outcome> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<never>((_, reject) => {
@@ -49,40 +59,46 @@ async function upsertRows(rows: DuringAnswerRow[]): Promise<string | null | "ok"
     }, TIMEOUT_MS);
   });
   try {
+    // Stamped here so each request carries the clock of its own sending.
+    const receivedAt = new Date().toISOString();
     const request = supabase
       .from("task_question_answers")
-      .upsert(rows, { onConflict: "task_result_id,question_id" })
+      .upsert(
+        rows.map((r) => ({ ...r, received_at: receivedAt })),
+        { onConflict: "task_result_id,question_id" },
+      )
       .abortSignal(controller.signal);
     // Raced because a stalled connection may never reject on abort by itself.
     const { error } = (await Promise.race([request, timedOut])) as {
       error: { code?: string } | null;
     };
-    return error ? (error.code ?? null) : "ok";
+    if (!error) return { kind: "ok" };
+    return error.code === FK_VIOLATION ? { kind: "refused" } : { kind: "failed" };
   } catch {
-    return null;
+    return { kind: "failed" };
   } finally {
     clearTimeout(timer);
   }
 }
 
 async function sendBatch(rows: DuringAnswerRow[]): Promise<Batch> {
-  const result = await upsertRows(rows);
-  if (result === "ok") return { rows, failed: false, settled: rows, dropped: [] };
-  if (result !== FK_VIOLATION) return { rows, failed: true, settled: [], dropped: [] };
+  const all = await upsertRows(rows);
+  if (all.kind === "ok") return { failed: false, settled: rows, dropped: [] };
+  if (all.kind === "failed") return { failed: true, settled: [], dropped: [] };
 
   // One deleted question refuses the whole upsert, so find which rows it is.
   const settled: DuringAnswerRow[] = [];
   const dropped: DuringAnswerRow[] = [];
   for (const row of rows) {
     const one = await upsertRows([row]);
-    if (one === "ok") settled.push(row);
-    else if (one === FK_VIOLATION) {
+    if (one.kind === "failed") return { failed: true, settled, dropped };
+    settled.push(row);
+    if (one.kind === "refused") {
       console.warn(`during-task answer dropped: question ${row.question_id} no longer exists`);
-      settled.push(row);
       dropped.push(row);
-    } else return { rows, failed: true, settled, dropped };
+    }
   }
-  return { rows, failed: false, settled, dropped };
+  return { failed: false, settled, dropped };
 }
 
 function sameValues(a: Record<string, StepValue>, b: Record<string, StepValue>): boolean {
@@ -114,9 +130,11 @@ export function useDuringAnswers(input: {
   const tasks = useRef(new Map<string, LocalTask>());
   const loaded = useRef(new Set<string>());
   const pendingResets = useRef(new Map<string, PendingReset>());
-  const inFlight = useRef(false);
+  const waiting = useRef(false);
   const failed = useRef(false);
   const alive = useRef(false);
+  /** Set when a stored copy with unsent answers was loaded, so it is sent once. */
+  const freshUnsent = useRef(false);
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef({ taskResults, activeTaskResultId });
@@ -124,12 +142,15 @@ export function useDuringAnswers(input: {
   const lastValues = useRef<Record<string, StepValue>>({});
 
   // Read storage before the first render so a reload shows its values at once.
+  // The session may load later than this hook, so new ids can appear on any render.
   const ids = [...taskResults.map((t) => t.id), ...(activeTaskResultId ? [activeTaskResultId] : [])];
   for (const id of ids) {
     if (loaded.current.has(id)) continue;
     loaded.current.add(id);
     const stored = loadLocalTask(id);
-    if (stored) tasks.current.set(id, stored);
+    if (!stored) continue;
+    tasks.current.set(id, stored);
+    if (Object.values(stored.answers).some((a) => !a.sent)) freshUnsent.current = true;
   }
 
   const polledResetAt = (taskResultId: string): string | null =>
@@ -143,8 +164,12 @@ export function useDuringAnswers(input: {
     return n;
   };
 
-  /** Applies finished resets and removes closed tasks that are fully sent. */
-  const settle = (): boolean => {
+  /**
+   * Finishes resets. An entry changed since the reset was noticed stays. A sent
+   * one goes at the first poll after its send (`fresh`), so the screen never
+   * shows a gap between the discard and the server's values.
+   */
+  const processResets = (fresh: boolean): boolean => {
     let changed = false;
     for (const [id, pending] of pendingResets.current) {
       const task = tasks.current.get(id);
@@ -152,36 +177,52 @@ export function useDuringAnswers(input: {
         pendingResets.current.delete(id);
         continue;
       }
-      const waiting = Object.entries(pending.snapshot).some(([q, lastAt]) => {
-        const a = task.answers[q];
-        return a && a.lastAt === lastAt && !a.sent;
-      });
-      if (waiting) continue;
-      // Only what existed at that moment goes; a later tap is a new answer.
       for (const [q, lastAt] of Object.entries(pending.snapshot)) {
-        if (task.answers[q]?.lastAt === lastAt) delete task.answers[q];
+        const a = task.answers[q];
+        if (!a || a.lastAt !== lastAt) delete pending.snapshot[q];
+        else if (a.sent && fresh && pending.ready.has(q)) {
+          delete task.answers[q];
+          delete pending.snapshot[q];
+          changed = true;
+        }
       }
-      task.resetAt = pending.resetAt;
-      pendingResets.current.delete(id);
-      saveLocalTask(id, task);
-      changed = true;
-    }
-    for (const tr of latest.current.taskResults) {
-      const task = tasks.current.get(tr.id);
-      if (!task || pendingResets.current.has(tr.id)) continue;
-      const empty = Object.keys(task.answers).length === 0;
-      const allSent = Object.values(task.answers).every((a) => a.sent);
-      if ((tr.completion_status !== null && allSent) || empty) {
-        tasks.current.delete(tr.id);
-        clearLocalTask(tr.id);
+      if (Object.keys(pending.snapshot).length === 0) {
+        task.resetAt = pending.resetAt;
+        pendingResets.current.delete(id);
         changed = true;
       }
+      if (changed) saveLocalTask(id, task);
+    }
+    return changed;
+  };
+
+  /** Removes a closed task once everything in it is sent. */
+  const settleClosed = (): boolean => {
+    let changed = false;
+    for (const tr of latest.current.taskResults) {
+      const task = tasks.current.get(tr.id);
+      if (!task || pendingResets.current.has(tr.id) || tr.completion_status === null) continue;
+      if (!Object.values(task.answers).every((a) => a.sent)) continue;
+      tasks.current.delete(tr.id);
+      clearLocalTask(tr.id);
+      changed = true;
     }
     return changed;
   };
 
   const attempt = useCallback(function attempt(): void {
-    if (inFlight.current) return;
+    if (!alive.current) return;
+    if (inFlight) {
+      // Another request (maybe from a closed view of this page) must end first.
+      if (!waiting.current) {
+        waiting.current = true;
+        void inFlight.then(() => {
+          waiting.current = false;
+          attempt();
+        });
+      }
+      return;
+    }
     clearTimeout(debounce.current);
     clearTimeout(retry.current);
     const now = Date.now();
@@ -189,30 +230,35 @@ export function useDuringAnswers(input: {
     for (const [id, task] of tasks.current) rows.push(...unsentRows(id, task, now));
     if (rows.length === 0) {
       failed.current = false;
-      if (settle()) redraw();
+      if (processResets(false) || settleClosed()) redraw();
       return;
     }
 
-    inFlight.current = true;
-    redraw();
-    void sendBatch(rows).then((batch) => {
-      inFlight.current = false;
+    const request: Promise<void> = sendBatch(rows).then((batch) => {
+      inFlight = null;
+      // A closed view must not touch storage: a new one owns it now.
+      if (!alive.current) return;
       for (const row of batch.settled) {
         const task = tasks.current.get(row.task_result_id);
         const entry = task?.answers[row.question_id];
         // A tap during the request changed lastAt, and that value is still unsent.
-        if (!task || !entry || entry.lastAt !== Date.parse(row.last_changed_at)) continue;
+        if (!task || !entry || entry.lastAt !== row.sender_order) continue;
         if (batch.dropped.includes(row)) delete task.answers[row.question_id];
-        else entry.sent = true;
+        else {
+          entry.sent = true;
+          pendingResets.current.get(row.task_result_id)?.ready.add(row.question_id);
+        }
         saveLocalTask(row.task_result_id, task);
       }
       failed.current = batch.failed;
-      settle();
+      processResets(false);
+      settleClosed();
       redraw();
-      if (!alive.current) return;
       if (batch.failed) retry.current = setTimeout(attempt, RETRY_MS);
       else if (unsentCount() > 0) attempt();
     });
+    inFlight = request;
+    redraw();
   }, []);
 
   // Notice resets and closed tasks whenever a poll brings new data.
@@ -223,17 +269,24 @@ export function useDuringAnswers(input: {
       const resetAt = tr.reset_at ?? null;
       if (!task || task.resetAt === resetAt) continue;
       if (pendingResets.current.get(tr.id)?.resetAt === resetAt) continue;
+      // What was sent is stale at once; what was not is sent first.
       const snapshot: Record<string, number> = {};
-      for (const [q, a] of Object.entries(task.answers)) snapshot[q] = a.lastAt;
-      pendingResets.current.set(tr.id, { resetAt, snapshot });
+      for (const [q, a] of Object.entries(task.answers)) {
+        if (a.sent) delete task.answers[q];
+        else snapshot[q] = a.lastAt;
+      }
+      pendingResets.current.set(tr.id, { resetAt, snapshot, ready: new Set() });
+      saveLocalTask(tr.id, task);
       changed = true;
     }
-    if (settle()) changed = true;
-    if (changed) {
-      redraw();
+    if (processResets(true)) changed = true;
+    if (settleClosed()) changed = true;
+    if (changed) redraw();
+    if (changed || freshUnsent.current) {
+      freshUnsent.current = false;
       attempt();
     }
-  }, [taskResults]);
+  }, [taskResults, activeTaskResultId, attempt]);
 
   useEffect(() => {
     alive.current = true;
@@ -268,16 +321,15 @@ export function useDuringAnswers(input: {
     (questionId: string, value: StepValue) => {
       const taskResultId = latest.current.activeTaskResultId;
       if (!taskResultId) return;
-      const task = tasks.current.get(taskResultId) ?? {
-        resetAt: polledResetAt(taskResultId),
-        answers: {},
-      };
+      const task = tasks.current.get(taskResultId) ?? newLocalTask(polledResetAt(taskResultId));
       const existing = task.answers[questionId];
       const shown = existing ?? serverValue(taskResultId, questionId) ?? EMPTY;
       if (shown.text === value.text && shown.notUnderstood === value.notUnderstood) return;
 
-      // Strictly rising, so two taps in one millisecond still count as two.
-      const now = Math.max(Date.now(), (existing?.lastAt ?? 0) + 1);
+      // Rises for the whole task, even if the clock goes back or an entry was
+      // discarded: the database refuses a write whose order is not higher.
+      const now = Math.max(Date.now(), task.lastOrder + 1);
+      task.lastOrder = now;
       task.answers[questionId] = {
         text: value.text,
         notUnderstood: value.notUnderstood,
