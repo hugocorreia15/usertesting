@@ -268,6 +268,12 @@ export interface TaskResult {
   sort_order: number;
   notes: string | null;
   created_at: string;
+  /** Migration 065: when the cockpit closed the task. */
+  closed_at?: string | null;
+  /** Migration 065: when the cockpit reset the task. Answers tapped before it are dropped. */
+  reset_at?: string | null;
+  /** Migration 065: the during-task questions that were on screen. */
+  during_question_ids?: string[] | null;
 }
 
 export interface ErrorLog {
@@ -312,12 +318,17 @@ export interface SusAnswer {
   created_at: string;
 }
 
+export type QuestionType = "open" | "single_choice" | "multiple_choice" | "rating" | "audio" | "video" | "photo" | "number";
+
+/** Migration 065: a question is asked after the task (the default) or while it runs. */
+export type AnswerTiming = "after" | "during";
+
 export interface TaskQuestion {
   id: string;
   task_id: string;
   sort_order: number;
   question_text: string;
-  question_type: "open" | "single_choice" | "multiple_choice" | "rating" | "audio" | "video" | "photo";
+  question_type: QuestionType;
   options: string[] | null;
   rating_min: number | null;
   rating_max: number | null;
@@ -326,6 +337,8 @@ export interface TaskQuestion {
   archived_at?: string | null;
   /** The row that replaced it when it was reworded. */
   superseded_by?: string | null;
+  /** Migration 065: absent on older rows, which are answered after the task. */
+  answer_timing?: AnswerTiming;
 }
 
 export interface TaskQuestionAnswer {
@@ -337,6 +350,16 @@ export interface TaskQuestionAnswer {
   rating_value: number | null;
   media_url: string | null;
   created_at: string;
+  /** Migration 065: a number cannot go in rating_value, which is an integer. */
+  number_value?: number | null;
+  /** Migration 065: the participant could not read or hear the value. */
+  not_understood?: boolean;
+  /** Migration 065: the three times are the participant's tap times, on the server's clock. */
+  first_answered_at?: string | null;
+  last_changed_at?: string | null;
+  received_at?: string | null;
+  /** Migration 065: set when the evaluator corrects the number afterwards. */
+  corrected_at?: string | null;
 }
 
 export interface SessionInvitation {

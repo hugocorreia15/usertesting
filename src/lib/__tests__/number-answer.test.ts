@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import { numberValue, parseTypedNumber, pressKey } from "../number-answer";
+
+// pressKey(text, key, fresh): fresh means the field was just selected
+describe("pressKey", () => {
+  it("starts a value with a digit", () => {
+    expect(pressKey("", "3", true)).toBe("3");
+    expect(pressKey("", "3", false)).toBe("3");
+  });
+
+  it("appends a digit to a value", () => {
+    expect(pressKey("1", "5", false)).toBe("15");
+  });
+
+  it("replaces the whole value when the field was just selected", () => {
+    expect(pressKey("1", "5", true)).toBe("5");
+  });
+
+  it("adds a fraction to the value", () => {
+    expect(pressKey("1", "½", true)).toBe("1½");
+    expect(pressKey("1", "½", false)).toBe("1½");
+  });
+
+  it("lets a fraction stand alone", () => {
+    expect(pressKey("", "¼", false)).toBe("¼");
+  });
+
+  it("refuses a digit after a fraction", () => {
+    expect(pressKey("1½", "5", false)).toBe("1½");
+  });
+
+  it("refuses a second fraction", () => {
+    expect(pressKey("1½", "¼", false)).toBe("1½");
+  });
+
+  it("refuses a fifth digit", () => {
+    expect(pressKey("1234", "5", false)).toBe("1234");
+  });
+
+  it("replaces a leading zero with the next digit", () => {
+    expect(pressKey("0", "5", false)).toBe("5");
+  });
+
+  it("keeps a lone zero when zero is pressed again", () => {
+    expect(pressKey("0", "0", false)).toBe("0");
+  });
+
+  it("deletes the last character", () => {
+    expect(pressKey("1½", "delete", false)).toBe("1");
+    expect(pressKey("1½", "delete", true)).toBe("1");
+  });
+
+  it("deletes nothing from an empty value", () => {
+    expect(pressKey("", "delete", false)).toBe("");
+  });
+});
+
+describe("numberValue", () => {
+  it("reads a whole number with a fraction", () => {
+    expect(numberValue("1½")).toBe(1.5);
+  });
+
+  it("reads a fraction alone", () => {
+    expect(numberValue("¾")).toBe(0.75);
+  });
+
+  it("reads zero as a value", () => {
+    expect(numberValue("0")).toBe(0);
+  });
+
+  it("has no value for an empty field", () => {
+    expect(numberValue("")).toBeNull();
+  });
+});
+
+describe("parseTypedNumber", () => {
+  it("accepts the keypad form", () => {
+    expect(parseTypedNumber("1½")).toEqual({ text: "1½", value: 1.5 });
+  });
+
+  it("accepts a dot or a comma as the decimal mark", () => {
+    for (const typed of ["1½", "1.5", "1,5"]) {
+      expect(parseTypedNumber(typed)?.value).toBe(1.5);
+    }
+  });
+
+  it("writes a decimal in the keypad form when it can be", () => {
+    expect(parseTypedNumber("1.5")?.text).toBe("1½");
+    expect(parseTypedNumber("1,5")?.text).toBe("1½");
+  });
+
+  it("writes a quarter in the keypad form", () => {
+    expect(parseTypedNumber("1.25")).toEqual({ text: "1¼", value: 1.25 });
+  });
+
+  it("keeps the typed text with a dot when the keypad cannot write it", () => {
+    expect(parseTypedNumber("1,3")).toEqual({ text: "1.3", value: 1.3 });
+  });
+
+  it("trims surrounding space", () => {
+    expect(parseTypedNumber("  1.5 ")?.text).toBe("1½");
+  });
+
+  it("rejects negatives", () => {
+    expect(parseTypedNumber("-1")).toBeNull();
+  });
+
+  it("rejects more than four whole digits", () => {
+    expect(parseTypedNumber("12345")).toBeNull();
+    expect(parseTypedNumber("12345.5")).toBeNull();
+  });
+
+  it("rejects anything that is not a number", () => {
+    expect(parseTypedNumber("three")).toBeNull();
+    expect(parseTypedNumber("")).toBeNull();
+    expect(parseTypedNumber("   ")).toBeNull();
+  });
+});
