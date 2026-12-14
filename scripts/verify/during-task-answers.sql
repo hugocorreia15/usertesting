@@ -7,14 +7,16 @@
 -- The property under test is that a participant's tablet can write a number
 -- per step while the task runs, with a clock that may be wrong, and that what
 -- is stored is trustworthy afterwards: tap times on the server's clock, the
--- evaluator's correction never overwritten, nothing coming back from before a
+-- evaluator's correction not overwritten by a participant write, nothing coming back from before a
 -- reset, and the time the task closed recorded by the server and not by anyone
--- who could get it wrong.
+-- who could get it wrong. Where a client could still write a time or a value
+-- directly, the checks say so.
 --
 -- Checks 4 to 13 run as the superuser, which is where triggers are tested (they
 -- fire for every role). Checks 14 and 15 switch to `anon` and present the
 -- session's join code the way PostgREST does, in request.headers. Run against
--- a database without 065 this fails on the first check, on the missing column.
+-- a database without 065 this does not reach check 1: the fixture writes
+-- answer_timing, so it aborts there on the missing column.
 --
 -- Every write below is an upsert, because that is what the client sends, and
 -- in an upsert the BEFORE INSERT trigger runs first and its changes reach the
@@ -30,7 +32,7 @@ GRANT ALL ON _fx TO anon;
 DO $fx$
 DECLARE
   v_a uuid; v_tpl uuid; v_task uuid; v_p uuid; v_sess uuid; v_tr uuid;
-  v_q1 uuid; v_q2 uuid; v_q3 uuid; v_open uuid; v_code text;
+  v_q1 uuid; v_q2 uuid; v_q3 uuid; v_q4 uuid; v_open uuid; v_code text;
 BEGIN
   SELECT id INTO v_a FROM auth.users ORDER BY created_at LIMIT 1;
 
@@ -51,6 +53,9 @@ BEGIN
   INSERT INTO task_questions (task_id, question_text, question_type, answer_timing, sort_order)
     VALUES (v_task, 'Meter 3', 'number', 'during', 3) RETURNING id INTO v_q3;
 
+  INSERT INTO task_questions (task_id, question_text, question_type, answer_timing, sort_order)
+    VALUES (v_task, 'Meter 4', 'number', 'during', 4) RETURNING id INTO v_q4;
+
   INSERT INTO participants (name) VALUES ('ZZ during participant') RETURNING id INTO v_p;
   v_code := 'zzdur' || substr(md5(random()::text), 1, 10);
   INSERT INTO test_sessions (template_id, participant_id, evaluator_name, join_code)
@@ -59,13 +64,13 @@ BEGIN
     RETURNING id INTO v_tr;
 
   INSERT INTO _fx VALUES ('tpl', v_tpl::text), ('task', v_task::text), ('p', v_p::text),
-    ('tr', v_tr::text), ('q1', v_q1::text), ('q2', v_q2::text), ('q3', v_q3::text),
+    ('tr', v_tr::text), ('q1', v_q1::text), ('q2', v_q2::text), ('q3', v_q3::text), ('q4', v_q4::text),
     ('open', v_open::text), ('code', v_code);
 END $fx$;
 
 DO $checks$
 DECLARE
-  v_task uuid; v_tr uuid; v_q1 uuid; v_q2 uuid; v_q3 uuid; v_open uuid; v_tpl uuid;
+  v_task uuid; v_tr uuid; v_q1 uuid; v_q2 uuid; v_q3 uuid; v_q4 uuid; v_open uuid; v_tpl uuid;
   r record; r0 record;
   v_sent timestamptz;   -- what the tablet's clock said when it sent
   v_closed timestamptz; v_reset timestamptz; v_srv timestamptz;
@@ -77,6 +82,7 @@ BEGIN
   SELECT v::uuid INTO v_q1   FROM _fx WHERE k = 'q1';
   SELECT v::uuid INTO v_q2   FROM _fx WHERE k = 'q2';
   SELECT v::uuid INTO v_q3   FROM _fx WHERE k = 'q3';
+  SELECT v::uuid INTO v_q4   FROM _fx WHERE k = 'q4';
   SELECT v::uuid INTO v_open FROM _fx WHERE k = 'open';
 
   -- ── 1. a field the screen cannot show cannot be created ───
@@ -141,6 +147,7 @@ BEGIN
     CASE WHEN r.number_value = 5
           AND r.first_answered_at = r0.first_answered_at
           AND r.last_changed_at > r0.last_changed_at
+          AND abs(extract(epoch FROM (r.last_changed_at - (clock_timestamp() - interval '5 seconds')))) < 1
          THEN 'PASS' ELSE 'FAIL' END,
     'value=' || r.number_value || ' first_kept=' || (r.first_answered_at = r0.first_answered_at)
       || ' last_later=' || (r.last_changed_at > r0.last_changed_at));
@@ -192,6 +199,12 @@ BEGIN
          THEN 'PASS' ELSE 'FAIL' END,
     'closed_at=' || COALESCE(v_closed::text, 'null') || ' kept=' || (v_n = 1));
 
+  -- ── 17. closed_at is not for a client to write ────────────
+  UPDATE task_results SET closed_at = '2001-01-01 00:00:00+00' WHERE id = v_tr;
+  SELECT count(*) INTO v_n FROM task_results WHERE id = v_tr AND closed_at = v_closed;
+  INSERT INTO _result VALUES (17, 'closed_at written directly on a closed task is ignored',
+    CASE WHEN v_n = 1 THEN 'PASS' ELSE 'FAIL' END, '');
+
   -- ── 9. an answer sent after the close is kept, and shows it ──
   v_sent := clock_timestamp();
   INSERT INTO task_question_answers
@@ -218,7 +231,9 @@ BEGIN
     'reset_at=' || v_reset::text);
 
   -- ── 11. what was tapped before the reset cannot come back ──
-  v_sent := clock_timestamp();
+  -- From a tablet an hour ahead: unshifted, the tap would look later than the
+  -- reset, so this only passes if the shift comes before the comparison.
+  v_sent := clock_timestamp() + interval '1 hour';
   INSERT INTO task_question_answers
       (task_result_id, question_id, answer_text, number_value, not_understood,
        first_answered_at, last_changed_at, received_at)
@@ -234,8 +249,10 @@ BEGIN
     CASE WHEN v_n = 0 THEN 'PASS' ELSE 'FAIL' END, 'rows=' || v_n);
 
   -- ── 12. and what was tapped after it is kept ──────────────
+  -- From a tablet an hour behind: unshifted, the tap would look earlier than
+  -- the reset.
   PERFORM pg_sleep(0.02);
-  v_sent := clock_timestamp();
+  v_sent := clock_timestamp() - interval '1 hour';
   INSERT INTO task_question_answers
       (task_result_id, question_id, answer_text, number_value, not_understood,
        first_answered_at, last_changed_at, received_at)
@@ -249,6 +266,23 @@ BEGIN
   INSERT INTO _result VALUES (12, 'an answer tapped after the reset is stored',
     CASE WHEN v_n = 1 THEN 'PASS' ELSE 'FAIL' END, 'rows=' || v_n);
 
+  -- ── 18. first tapped before the reset, changed after it ───
+  v_sent := clock_timestamp();
+  INSERT INTO task_question_answers
+      (task_result_id, question_id, answer_text, number_value, not_understood,
+       first_answered_at, last_changed_at, received_at)
+    VALUES (v_tr, v_q4, '1', 1, false, v_sent - interval '30 seconds', v_sent, v_sent)
+    ON CONFLICT (task_result_id, question_id) DO UPDATE SET
+       answer_text = EXCLUDED.answer_text, number_value = EXCLUDED.number_value,
+       not_understood = EXCLUDED.not_understood,
+       first_answered_at = EXCLUDED.first_answered_at,
+       last_changed_at = EXCLUDED.last_changed_at, received_at = EXCLUDED.received_at;
+  SELECT * INTO r FROM task_question_answers WHERE task_result_id = v_tr AND question_id = v_q4;
+  SELECT reset_at INTO v_reset FROM task_results WHERE id = v_tr;
+  INSERT INTO _result VALUES (18, 'a first tap from before the reset is raised to the change after it',
+    CASE WHEN r.id IS NOT NULL AND r.first_answered_at >= v_reset THEN 'PASS' ELSE 'FAIL' END,
+    CASE WHEN r.id IS NULL THEN 'no row' ELSE 'first>=reset=' || (r.first_answered_at >= v_reset) END);
+
   -- ── 13. reopening the task clears the close time ──────────
   UPDATE task_results SET completion_status = NULL WHERE id = v_tr;
   SELECT count(*) INTO v_n FROM task_results WHERE id = v_tr AND closed_at IS NULL;
@@ -259,6 +293,12 @@ BEGIN
   SELECT template_protocol_snapshot(v_tpl) #>> '{tasks,0,questions,1,answer_timing}' INTO v_txt;
   INSERT INTO _result VALUES (16, 'the protocol snapshot carries answer_timing',
     CASE WHEN v_txt = 'during' THEN 'PASS' ELSE 'FAIL' END, COALESCE(v_txt, 'missing'));
+
+  -- ── 19. the snapshot is not open to the public key ───────
+  INSERT INTO _result VALUES (19, 'anon and authenticated cannot execute template_protocol_snapshot',
+    CASE WHEN NOT has_function_privilege('anon', 'template_protocol_snapshot(uuid)', 'EXECUTE')
+          AND NOT has_function_privilege('authenticated', 'template_protocol_snapshot(uuid)', 'EXECUTE')
+         THEN 'PASS' ELSE 'FAIL' END, '');
 
   -- A clean slate for the anonymous checks.
   DELETE FROM task_question_answers WHERE task_result_id = v_tr;
@@ -301,8 +341,11 @@ BEGIN
          answer_text = EXCLUDED.answer_text, number_value = EXCLUDED.number_value,
          last_changed_at = EXCLUDED.last_changed_at, received_at = EXCLUDED.received_at;
     INSERT INTO _result VALUES (15, 'a wrong join code is refused', 'FAIL', 'write succeeded');
-  EXCEPTION WHEN OTHERS THEN
-    INSERT INTO _result VALUES (15, 'a wrong join code is refused', 'PASS', SQLERRM);
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      INSERT INTO _result VALUES (15, 'a wrong join code is refused', 'PASS', SQLERRM);
+    WHEN OTHERS THEN
+      INSERT INTO _result VALUES (15, 'a wrong join code is refused', 'FAIL', 'other error: ' || SQLERRM);
   END;
 END $anon$;
 

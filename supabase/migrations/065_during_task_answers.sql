@@ -36,9 +36,9 @@
 --
 -- Writes with no received_at, or an unchanged one on UPDATE, are the
 -- evaluator's and are left alone. The functions are SECURITY DEFINER because
--- they read task_results on behalf of an anonymous participant who may not
--- (the lesson of 043); no policy changes, 048 already limits a participant to
--- their own session.
+-- they read task_results from inside a trigger without depending on the
+-- caller's own policies (the lesson of 043); no policy changes, 048 already
+-- limits a participant to their own session.
 --
 -- EXISTING DATA
 -- Nothing is updated or deleted. Adding columns with defaults fires no row
@@ -74,7 +74,7 @@ ALTER TABLE task_question_answers
   CHECK (NOT (not_understood AND number_value IS NOT NULL));
 
 COMMENT ON COLUMN task_question_answers.received_at IS
-  'Written by the participant client as its own clock at the moment of sending; the trigger replaces it with the server time. Null on an evaluator write.';
+  'Written by the participant client as its own clock at the moment of sending; the trigger replaces it with the server time. Null until a participant write; an evaluator correction leaves the participant''s value in place.';
 COMMENT ON COLUMN task_question_answers.corrected_at IS
   'Set when the evaluator corrects a number afterwards; from then on a participant write to the row is dropped.';
 
@@ -96,6 +96,9 @@ BEGIN
     NEW.closed_at := NULL;
   ELSIF OLD.completion_status IS NULL THEN
     NEW.closed_at := clock_timestamp();
+  ELSE
+    -- The status did not cross null: closed_at is not for a client to write.
+    NEW.closed_at := OLD.closed_at;
   END IF;
 
   IF NEW.reset_at IS DISTINCT FROM OLD.reset_at AND NEW.reset_at IS NOT NULL THEN
@@ -115,7 +118,8 @@ CREATE OR REPLACE FUNCTION stamp_participant_answer() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = public AS $$
 DECLARE
-  v_delta interval;
+  v_now   timestamptz;
+  v_delta double precision;  -- seconds, so a multi-day skew is right in any time zone
   v_reset timestamptz;
 BEGIN
   -- 1. An evaluator's write carries no received_at, or leaves it as it was.
@@ -127,16 +131,23 @@ BEGIN
   END IF;
 
   -- 2. Put the tap times on the server's clock.
-  v_delta := clock_timestamp() - NEW.received_at;
-  NEW.first_answered_at := NEW.first_answered_at + v_delta;
-  NEW.last_changed_at   := NEW.last_changed_at + v_delta;
-  NEW.received_at       := NEW.received_at + v_delta;
+  v_now   := clock_timestamp();
+  v_delta := extract(epoch FROM (v_now - NEW.received_at));
+  NEW.first_answered_at := NEW.first_answered_at + v_delta * interval '1 second';
+  NEW.last_changed_at   := NEW.last_changed_at + v_delta * interval '1 second';
+  NEW.received_at       := v_now;
 
   -- 3. A tap older than the task's reset must not bring old answers back.
-  SELECT reset_at INTO v_reset FROM task_results WHERE id = NEW.task_result_id;
+  -- FOR SHARE waits for a Reset task that is writing at this moment.
+  SELECT reset_at INTO v_reset FROM task_results WHERE id = NEW.task_result_id FOR SHARE;
   IF v_reset IS NOT NULL
      AND COALESCE(NEW.last_changed_at, NEW.first_answered_at) < v_reset THEN
     RETURN NULL;
+  END IF;
+  -- A field first tapped before the reset and changed after it: the answer
+  -- stands, but its first time cannot predate the reset.
+  IF v_reset IS NOT NULL AND NEW.first_answered_at < v_reset THEN
+    NEW.first_answered_at := NEW.last_changed_at;
   END IF;
 
   IF TG_OP = 'UPDATE' THEN
@@ -196,3 +207,9 @@ SET search_path = public AS $$
   )
   FROM templates t WHERE t.id = tid;
 $$;
+
+-- 054 revoked this from public only, and anon and authenticated hold their own
+-- grants, so anyone with the public key and a template id could read a whole
+-- protocol. No client calls it, and the review trigger of 054 runs as the
+-- table owner, so nothing depends on those grants.
+REVOKE ALL ON FUNCTION template_protocol_snapshot(uuid) FROM public, anon, authenticated;
