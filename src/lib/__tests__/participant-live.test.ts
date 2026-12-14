@@ -39,6 +39,7 @@ function liveData(): ParticipantLiveData {
         sort_order: 1,
         seq_rating: null,
         completion_status: null,
+        reset_at: null,
         task_question_answers: [],
       },
       {
@@ -46,6 +47,7 @@ function liveData(): ParticipantLiveData {
         sort_order: 0,
         seq_rating: 6,
         completion_status: "success",
+        reset_at: null,
         task_question_answers: [],
       },
     ],

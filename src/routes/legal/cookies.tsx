@@ -35,6 +35,13 @@ const STORED = [
     life: "Until the task ends",
   },
   {
+    name: "avalux-steps-*",
+    purpose:
+      "Answers entered during a task that have not been sent yet, so a reload or a lost connection does not lose them.",
+    kind: "Strictly necessary",
+    life: "Until the task is closed and the answers are sent",
+  },
+  {
     name: "view mode",
     purpose: "Whether a list is shown as cards or as a table.",
     kind: "Strictly necessary",

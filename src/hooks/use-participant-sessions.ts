@@ -143,7 +143,7 @@ async function fetchParticipantLive(sessionId: string) {
     .select(
       `id, status, user_id, join_code, template_id, current_task_index,
        instrument_answers(id, instrument, item_number, score),
-       task_results(id, sort_order, seq_rating, completion_status,
+       task_results(id, sort_order, seq_rating, completion_status, reset_at,
          task_question_answers(*)),
        interview_answers(id, question_id, answer_text),
        sus_answers(id, question_number, score)`,

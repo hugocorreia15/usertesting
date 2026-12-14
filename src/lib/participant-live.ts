@@ -20,6 +20,7 @@ export interface ParticipantLiveTaskResult {
   sort_order: number;
   seq_rating: number | null;
   completion_status: string | null;
+  reset_at: string | null;
   template_tasks: {
     id: string;
     name: string;
