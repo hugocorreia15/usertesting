@@ -29,6 +29,10 @@ describe("pressKey", () => {
     expect(pressKey("1½", "5", false)).toBe("1½");
   });
 
+  it("refuses a digit after a fraction alone", () => {
+    expect(pressKey("¼", "5", false)).toBe("¼");
+  });
+
   it("refuses a second fraction", () => {
     expect(pressKey("1½", "¼", false)).toBe("1½");
   });
@@ -39,6 +43,18 @@ describe("pressKey", () => {
 
   it("replaces a leading zero with the next digit", () => {
     expect(pressKey("0", "5", false)).toBe("5");
+  });
+
+  it("gives way to a fraction after a leading zero", () => {
+    expect(pressKey("0", "½", false)).toBe("½");
+    expect(pressKey("0", "¼", false)).toBe("¼");
+    expect(pressKey("0", "¾", false)).toBe("¾");
+  });
+
+  it("gives way to a fraction after a leading zero when the field was just selected", () => {
+    expect(pressKey("0", "½", true)).toBe("½");
+    expect(pressKey("0", "¼", true)).toBe("¼");
+    expect(pressKey("0", "¾", true)).toBe("¾");
   });
 
   it("keeps a lone zero when zero is pressed again", () => {
@@ -87,6 +103,15 @@ describe("parseTypedNumber", () => {
   it("writes a decimal in the keypad form when it can be", () => {
     expect(parseTypedNumber("1.5")?.text).toBe("1½");
     expect(parseTypedNumber("1,5")?.text).toBe("1½");
+  });
+
+  it("accepts a lone fraction", () => {
+    expect(parseTypedNumber("½")).toEqual({ text: "½", value: 0.5 });
+  });
+
+  it("writes a leading zero away", () => {
+    expect(parseTypedNumber("0½")).toEqual({ text: "½", value: 0.5 });
+    expect(parseTypedNumber("0.5")).toEqual({ text: "½", value: 0.5 });
   });
 
   it("writes a quarter in the keypad form", () => {
