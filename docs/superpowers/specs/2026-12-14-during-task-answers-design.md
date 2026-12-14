@@ -1,7 +1,7 @@
 # Answers given during a task: design
 
 Date: 2026-12-14
-Status: draft, waiting for approval
+Status: approved 2026-12-14
 
 ## Intent
 
@@ -106,8 +106,8 @@ in the existing `answer_text`. A cleared field keeps its row with null values.
 
 | Column | Definition |
 |---|---|
-| `closed_at` | `timestamptz`. A trigger sets it to `now()` when `completion_status` goes from null to a value, and clears it when it goes back to null. |
-| `reset_at` | `timestamptz`, written by "Reset task". The same trigger replaces any new value with `now()`. |
+| `closed_at` | `timestamptz`. A trigger sets it to the server time when `completion_status` goes from null to a value, and clears it when it goes back to null. |
+| `reset_at` | `timestamptz`, written by "Reset task". The same trigger replaces any new value with the server time. |
 | `during_question_ids` | `uuid[]`, the during-task questions that were on screen. The cockpit writes it when it closes the task with a SEQ rating, and "Reset task" clears it. |
 
 `during_question_ids` is what makes a blank certain. The template can change
@@ -124,8 +124,8 @@ trigger on `task_question_answers`:
 
 1. does nothing if `received_at` is null, or on UPDATE is unchanged. That is an
    evaluator's write
-2. shifts both tap times by `now() - received_at`, which puts them on the
-   server's clock, then sets `received_at := now()`
+2. shifts both tap times by `clock_timestamp() - received_at`, which puts them on
+   the server's clock, then sets `received_at` to that server time
 3. drops the write (returns null) if the tap is older than the task's
    `reset_at`, so a reset task cannot get its old answers back
 4. on UPDATE, drops the write if `corrected_at` is set, because the evaluator's
@@ -142,9 +142,11 @@ There is one row per field, so a late answer replaces an earlier one from the
 same participant. The times show when that happened.
 
 With `INSERT ... ON CONFLICT DO UPDATE`, the INSERT trigger runs first and the
-UPDATE trigger then sees its output. Step 2 is safe to run twice because `now()`
-is constant within a transaction, so the second shift is zero. The SQL
-verification script must cover this path.
+UPDATE trigger then sees its output. Step 2 is safe to run twice: the second
+shift is only the microseconds between the two triggers. `clock_timestamp()` is
+used rather than `now()` so that two writes in one transaction still count as
+two, which the SQL verification script relies on. The script must cover this
+path.
 
 The lookup of `reset_at` runs inside a `SECURITY DEFINER` function (the lesson from
 migration 043). No RLS policy changes: 048 already limits participants to their
