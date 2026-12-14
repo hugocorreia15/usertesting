@@ -31,13 +31,15 @@ function digitCount(text: string): number {
 export function pressKey(text: string, key: KeypadKey, fresh: boolean): string {
   if (key === "delete") return text.slice(0, -1);
 
+  // A leading zero is only a placeholder, so the next key replaces it.
+  if (text === "0") return key;
+
   if (key in FRACTIONS) {
     // A fraction ends the number, so it follows the digits and comes once.
     return hasFraction(text) ? text : text + key;
   }
 
-  // A leading zero is only a placeholder, so the next digit replaces it.
-  if (fresh || text === "0") return key;
+  if (fresh) return key;
   if (hasFraction(text) || digitCount(text) >= 4) return text;
   return text + key;
 }
@@ -70,7 +72,8 @@ export function parseTypedNumber(input: string): { text: string; value: number }
 
   if (VALUE_FORM.test(typed)) {
     const value = numberValue(typed);
-    return value === null ? null : { text: typed, value };
+    if (value === null) return null;
+    return { text: keypadForm(value) ?? typed, value };
   }
 
   // Needs a separator, so a bare whole number is handled above.
