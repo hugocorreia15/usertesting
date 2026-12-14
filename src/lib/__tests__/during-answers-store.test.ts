@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearLocalTask,
+  newSenderId,
   loadLocalTask,
   saveLocalTask,
   unsentRows,
@@ -14,6 +15,8 @@ afterEach(() => {
 
 const task: LocalTask = {
   resetAt: null,
+  senderId: "3b1c1f3e-8f0e-4c53-9c63-2f1f5e0a7a11",
+  lastOrder: 2000,
   answers: {
     q1: { text: "1½", notUnderstood: false, firstAt: 1000, lastAt: 2000, sent: false },
   },
@@ -51,6 +54,8 @@ describe("during-answers-store", () => {
       "tr1",
       {
         resetAt: null,
+        senderId: "s",
+        lastOrder: 3,
         answers: {
           sent: { text: "5", notUnderstood: false, firstAt: 1, lastAt: 1, sent: true },
           half: { text: "1½", notUnderstood: false, firstAt: 1000, lastAt: 2000, sent: false },
@@ -65,6 +70,8 @@ describe("during-answers-store", () => {
         answer_text: "1½",
         number_value: 1.5,
         not_understood: false,
+        sender_id: "s",
+        sender_order: 2000,
         first_answered_at: new Date(1000).toISOString(),
         last_changed_at: new Date(2000).toISOString(),
         received_at: new Date(5000).toISOString(),
@@ -77,6 +84,8 @@ describe("during-answers-store", () => {
       "tr1",
       {
         resetAt: null,
+        senderId: "s",
+        lastOrder: 3,
         answers: {
           zero: { text: "0", notUnderstood: false, firstAt: 1, lastAt: 1, sent: false },
           empty: { text: "", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false },
@@ -89,5 +98,61 @@ describe("during-answers-store", () => {
     expect(by.zero).toMatchObject({ answer_text: "0", number_value: 0 });
     expect(by.empty).toMatchObject({ answer_text: null, number_value: null, not_understood: false });
     expect(by.unsure).toMatchObject({ number_value: null, not_understood: true });
+  });
+
+  it("falls back to memory when only setItem throws, so no stale copy comes back", () => {
+    saveLocalTask("tr5", task);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    const newer = { ...task, answers: { q1: { ...task.answers.q1, text: "12" } } };
+    saveLocalTask("tr5", newer);
+    expect(loadLocalTask("tr5")?.answers.q1.text).toBe("12");
+    expect(localStorage.getItem("avalux-steps-tr5")).toBeNull();
+    clearLocalTask("tr5");
+    expect(loadLocalTask("tr5")).toBeNull();
+  });
+
+  it("skips bad entries and keeps the good ones", () => {
+    localStorage.setItem(
+      "avalux-steps-tr1",
+      JSON.stringify({
+        resetAt: null,
+        senderId: "s",
+        lastOrder: 5,
+        answers: {
+          bad: null,
+          worse: { text: 1 },
+          good: { text: "3", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false },
+        },
+      }),
+    );
+    expect(Object.keys(loadLocalTask("tr1")!.answers)).toEqual(["good"]);
+  });
+
+  it("gives a stored task without sender fields an id and an order, and keeps them", () => {
+    localStorage.setItem(
+      "avalux-steps-tr1",
+      JSON.stringify({
+        resetAt: null,
+        answers: { q1: { text: "3", notUnderstood: false, firstAt: 1, lastAt: 700, sent: false } },
+      }),
+    );
+    const first = loadLocalTask("tr1")!;
+    expect(first.senderId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(first.lastOrder).toBe(700);
+    expect(loadLocalTask("tr1")!.senderId).toBe(first.senderId);
+  });
+
+  it("makes a valid v4 UUID without crypto.randomUUID", () => {
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    const id = newSenderId();
+    vi.unstubAllGlobals();
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  it("puts the sender and the order in each row", () => {
+    const [row] = unsentRows("tr1", task, 9);
+    expect(row).toMatchObject({ sender_id: task.senderId, sender_order: 2000 });
   });
 });
