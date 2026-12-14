@@ -30,6 +30,7 @@ import type { TaskQuestion } from "@/types";
 import { useLang, format, type Dict } from "@/lib/i18n";
 import { toast } from "sonner";
 
+import { afterQuestions } from "@/lib/answer-timing";
 import { hasUnansweredQuestions } from "@/lib/session-gating";
 interface ParticipantLiveViewProps {
   sessionId: string;
@@ -117,14 +118,33 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
     );
   });
 
+  // A reset puts the task back to open with no answers. Without forgetting it
+  // here the old "answered" mark would hide its questions the next time it is
+  // closed, and the evaluator would wait until the participant reloaded.
+  if (taskResults.some((tr) => answeredTaskIds.has(tr.id) && !tr.completion_status)) {
+    setAnsweredTaskIds(
+      (prev) =>
+        new Set(
+          [...prev].filter(
+            (id) => taskResults.find((tr) => tr.id === id)?.completion_status,
+          ),
+        ),
+    );
+  }
+
   const completedByObserver = taskResults.filter(
     (tr) => tr.completion_status,
   ).length;
   const answeredByParticipant = taskResults.filter((tr) => {
-    const questions = tr.template_tasks?.task_questions ?? [];
-    if (questions.length === 0) return true; // no questions = nothing to do
-    const answers = tr.task_question_answers ?? [];
-    return answers.length >= questions.length || answeredTaskIds.has(tr.id);
+    // No questions to answer counts as answered, and the rule is the
+    // evaluator's, so the two counters cannot drift apart.
+    return (
+      answeredTaskIds.has(tr.id) ||
+      !hasUnansweredQuestions(
+        tr.template_tasks?.task_questions,
+        tr.task_question_answers,
+      )
+    );
   }).length;
 
   const handleSubmit = async (
@@ -336,9 +356,9 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
   }
 
   // Show questions for the pending task
-  const questions = [
-    ...(pendingTask.template_tasks?.task_questions ?? []),
-  ].sort((a, b) => a.sort_order - b.sort_order);
+  // Fields answered during the task are already saved. This form submits every
+  // question it shows, so showing one would overwrite it with nothing.
+  const questions = afterQuestions(pendingTask.template_tasks?.task_questions);
 
   return (
     <div className="space-y-4">

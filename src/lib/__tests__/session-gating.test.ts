@@ -153,4 +153,41 @@ describe("hasUnansweredQuestions", () => {
     expect(hasUnansweredQuestions([{}, {}], [{}])).toBe(true);
     expect(hasUnansweredQuestions([{}, {}], [{}, {}])).toBe(false);
   });
+
+  describe("questions answered during the task", () => {
+    const during = { id: "d1", answer_timing: "during" };
+    const after = { id: "a1", answer_timing: "after" };
+
+    it("never block a closed task, whether or not they hold a value", () => {
+      expect(hasUnansweredQuestions([during], [])).toBe(false);
+      expect(hasUnansweredQuestions([during], [{ question_id: "d1" }])).toBe(false);
+    });
+
+    it("leave an unanswered end-of-task question blocking, until it is answered", () => {
+      expect(hasUnansweredQuestions([during, after], [])).toBe(true);
+      expect(hasUnansweredQuestions([during, after], [{ question_id: "a1" }])).toBe(false);
+    });
+
+    it("never let an answer to one stand in for a missing end-of-task answer", () => {
+      expect(hasUnansweredQuestions([during, after], [{ question_id: "d1" }])).toBe(true);
+    });
+
+    it("are skipped by the count fallback as well", () => {
+      // Without ids the answers cannot be matched, so only the questions are
+      // filtered: one end-of-task question, one answer.
+      expect(hasUnansweredQuestions([{ answer_timing: "during" }, {}], [{}])).toBe(false);
+      expect(hasUnansweredQuestions([{ answer_timing: "during" }, {}], [])).toBe(true);
+    });
+
+    it("keep their answers out of the fallback count", () => {
+      // Questions lack ids, so counting applies; the answer to d1 is not one
+      // of the end-of-task answers and must not make up for the missing one.
+      expect(
+        hasUnansweredQuestions(
+          [{ id: "d1", answer_timing: "during" }, {}],
+          [{ question_id: "d1" }],
+        ),
+      ).toBe(true);
+    });
+  });
 });

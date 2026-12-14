@@ -3,7 +3,10 @@
 // device; the evaluator must not advance while answers are pending.
 // Derived from persisted state so both clients can reload mid-session.
 
-type MaybeArchived = { id?: string; archived_at?: string | null };
+import type { AnswerTiming } from "@/types";
+import { afterQuestions } from "./answer-timing";
+
+type MaybeArchived = { id?: string; archived_at?: string | null; answer_timing?: AnswerTiming };
 type AnswerRef = { question_id?: string };
 
 /**
@@ -18,6 +21,10 @@ type AnswerRef = { question_id?: string };
  * participant, and the evaluator waited forever for an answer to a question
  * nobody could be shown.
  *
+ * Questions answered during the task never count: they are filled in while
+ * it runs, so the evaluator must not wait on them once it is closed, and an
+ * answer to one must not stand in for a missing end-of-task answer.
+ *
  * Matching by question id rather than comparing counts also stops an answer
  * to an archived question being taken as an answer to the current one.
  */
@@ -25,17 +32,22 @@ export function hasUnansweredQuestions(
   questions: readonly unknown[] | null | undefined,
   answers: readonly unknown[] | null | undefined,
 ): boolean {
-  const active = ((questions ?? []) as MaybeArchived[]).filter((q) => !q.archived_at);
+  const all = (questions ?? []) as (MaybeArchived & { sort_order: number })[];
+  const active = afterQuestions(all);
   if (active.length === 0) return false;
 
-  const answered = new Set(
-    ((answers ?? []) as AnswerRef[]).map((a) => a.question_id).filter(Boolean),
+  const duringIds = new Set(
+    all.filter((q) => q.answer_timing === "during" && q.id).map((q) => q.id),
   );
+  const counted = ((answers ?? []) as AnswerRef[]).filter(
+    (a) => !a.question_id || !duringIds.has(a.question_id),
+  );
+  const answered = new Set(counted.map((a) => a.question_id).filter(Boolean));
   // Rows without ids are counted rather than matched, so a caller that
   // selected no ids still gets the old count-based answer instead of a false
   // "everything is pending".
   if (active.some((q) => !q.id) || answered.size === 0) {
-    return ((answers ?? []).length) < active.length;
+    return counted.length < active.length;
   }
   return active.some((q) => !answered.has(q.id as string));
 }
