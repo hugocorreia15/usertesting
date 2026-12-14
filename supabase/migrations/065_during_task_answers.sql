@@ -34,9 +34,17 @@
 -- now() because now() is fixed for a transaction and two writes in one
 -- transaction must count as two.
 --
+-- ORDER FROM ONE DEVICE
+-- A request the tablet gave up on (15 s) can still reach the server after a
+-- newer one, and the shifted times cannot tell them apart because the shift
+-- includes the delay. Each write therefore also carries sender_id (one per
+-- device and task) and sender_order (the device's own time of the change); on
+-- UPDATE a write from the stored sender whose order is not higher is dropped.
+-- Two devices have different clocks, so order is never compared across senders.
+--
 -- Writes with no received_at, or an unchanged one on UPDATE, are the
--- evaluator's and are left alone. The functions are SECURITY DEFINER because
--- they read task_results from inside a trigger without depending on the
+-- evaluator's and are left alone, sender_id and sender_order included. The
+-- functions are SECURITY DEFINER because they read task_results from inside a trigger without depending on the
 -- caller's own policies (the lesson of 043); no policy changes, 048 already
 -- limits a participant to their own session.
 --
@@ -67,7 +75,9 @@ ALTER TABLE task_question_answers
   ADD COLUMN first_answered_at  timestamptz,
   ADD COLUMN last_changed_at    timestamptz,
   ADD COLUMN received_at        timestamptz,
-  ADD COLUMN corrected_at       timestamptz;
+  ADD COLUMN corrected_at       timestamptz,
+  ADD COLUMN sender_id          uuid,
+  ADD COLUMN sender_order       bigint;
 
 ALTER TABLE task_question_answers
   ADD CONSTRAINT task_question_answers_not_understood_no_number
@@ -77,6 +87,11 @@ COMMENT ON COLUMN task_question_answers.received_at IS
   'Written by the participant client as its own clock at the moment of sending; the trigger replaces it with the server time. Null until a participant write; an evaluator correction leaves the participant''s value in place.';
 COMMENT ON COLUMN task_question_answers.corrected_at IS
   'Set when the evaluator corrects a number afterwards; from then on a participant write to the row is dropped.';
+
+COMMENT ON COLUMN task_question_answers.sender_id IS
+  'Made by the participant''s device for each task it stores answers for. Null on an evaluator write or from a client that does not send it.';
+COMMENT ON COLUMN task_question_answers.sender_order IS
+  'The device''s own time of the change in milliseconds, strictly rising per field. Only compared within one sender_id, because two devices have different clocks.';
 
 -- ── task_results ─────────────────────────────────────────────
 
@@ -157,6 +172,14 @@ BEGIN
     END IF;
     -- 5. The first time a field was tapped does not move.
     NEW.first_answered_at := COALESCE(OLD.first_answered_at, NEW.first_answered_at);
+    -- 6. A request the tablet gave up on can still arrive after a newer one,
+    -- and the shifted times cannot tell them apart (the shift includes the
+    -- delay). Within one sender the order can. A repeat of the same change is
+    -- dropped too, so received_at keeps the first arrival. A null on either
+    -- side means there is nothing to compare, and the write goes through.
+    IF OLD.sender_id = NEW.sender_id AND NEW.sender_order <= OLD.sender_order THEN
+      RETURN NULL;
+    END IF;
   END IF;
 
   RETURN NEW;

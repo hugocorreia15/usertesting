@@ -32,7 +32,7 @@ GRANT ALL ON _fx TO anon;
 DO $fx$
 DECLARE
   v_a uuid; v_tpl uuid; v_task uuid; v_p uuid; v_sess uuid; v_tr uuid;
-  v_q1 uuid; v_q2 uuid; v_q3 uuid; v_q4 uuid; v_open uuid; v_code text;
+  v_q1 uuid; v_q2 uuid; v_q3 uuid; v_q4 uuid; v_q5 uuid; v_open uuid; v_code text;
 BEGIN
   SELECT id INTO v_a FROM auth.users ORDER BY created_at LIMIT 1;
 
@@ -56,6 +56,9 @@ BEGIN
   INSERT INTO task_questions (task_id, question_text, question_type, answer_timing, sort_order)
     VALUES (v_task, 'Meter 4', 'number', 'during', 4) RETURNING id INTO v_q4;
 
+  INSERT INTO task_questions (task_id, question_text, question_type, answer_timing, sort_order)
+    VALUES (v_task, 'Meter 5', 'number', 'during', 5) RETURNING id INTO v_q5;
+
   INSERT INTO participants (name) VALUES ('ZZ during participant') RETURNING id INTO v_p;
   v_code := 'zzdur' || substr(md5(random()::text), 1, 10);
   INSERT INTO test_sessions (template_id, participant_id, evaluator_name, join_code)
@@ -64,7 +67,7 @@ BEGIN
     RETURNING id INTO v_tr;
 
   INSERT INTO _fx VALUES ('tpl', v_tpl::text), ('task', v_task::text), ('p', v_p::text),
-    ('tr', v_tr::text), ('q1', v_q1::text), ('q2', v_q2::text), ('q3', v_q3::text), ('q4', v_q4::text),
+    ('tr', v_tr::text), ('q1', v_q1::text), ('q2', v_q2::text), ('q3', v_q3::text), ('q4', v_q4::text), ('q5', v_q5::text),
     ('open', v_open::text), ('code', v_code);
 END $fx$;
 
@@ -350,6 +353,175 @@ BEGIN
 END $anon$;
 
 RESET ROLE;
+
+-- ── order from one device (checks 20 to 26) ─────────────────
+-- A request the tablet gave up on can arrive after a newer one; the shifted
+-- times cannot tell them apart, sender_order can. Everything here goes through
+-- the real upsert as anon.
+SET LOCAL ROLE anon;
+
+DO $order$
+DECLARE
+  v_tr uuid; v_q5 uuid; v_s1 uuid := gen_random_uuid(); v_s2 uuid := gen_random_uuid();
+  v_sent timestamptz; r record; r0 record;
+BEGIN
+  SELECT v::uuid INTO v_tr FROM _fx WHERE k = 'tr';
+  SELECT v::uuid INTO v_q5 FROM _fx WHERE k = 'q5';
+  INSERT INTO _fx VALUES ('s1', v_s1::text);
+  -- check 15 left a wrong code in the header
+  PERFORM set_config('request.headers',
+    json_build_object('x-join-code', (SELECT v FROM _fx WHERE k = 'code'))::text, true);
+
+  -- the first write: sender 1, order 100, value 1
+  v_sent := clock_timestamp();
+  INSERT INTO task_question_answers
+      (task_result_id, question_id, answer_text, number_value, not_understood,
+       first_answered_at, last_changed_at, received_at, sender_id, sender_order)
+    VALUES (v_tr, v_q5, '1', 1, false, v_sent, v_sent, v_sent, v_s1, 100)
+    ON CONFLICT (task_result_id, question_id) DO UPDATE SET
+       answer_text = EXCLUDED.answer_text, number_value = EXCLUDED.number_value,
+       not_understood = EXCLUDED.not_understood,
+       first_answered_at = EXCLUDED.first_answered_at,
+       last_changed_at = EXCLUDED.last_changed_at, received_at = EXCLUDED.received_at,
+       sender_id = EXCLUDED.sender_id, sender_order = EXCLUDED.sender_order;
+  SELECT * INTO r0 FROM task_question_answers WHERE task_result_id = v_tr AND question_id = v_q5;
+
+  -- 20. a lower order from the same sender, arriving later
+  PERFORM pg_sleep(0.02);
+  v_sent := clock_timestamp();
+  INSERT INTO task_question_answers
+      (task_result_id, question_id, answer_text, number_value, not_understood,
+       first_answered_at, last_changed_at, received_at, sender_id, sender_order)
+    VALUES (v_tr, v_q5, '2', 2, false, v_sent, v_sent, v_sent, v_s1, 50)
+    ON CONFLICT (task_result_id, question_id) DO UPDATE SET
+       answer_text = EXCLUDED.answer_text, number_value = EXCLUDED.number_value,
+       not_understood = EXCLUDED.not_understood,
+       first_answered_at = EXCLUDED.first_answered_at,
+       last_changed_at = EXCLUDED.last_changed_at, received_at = EXCLUDED.received_at,
+       sender_id = EXCLUDED.sender_id, sender_order = EXCLUDED.sender_order;
+  SELECT * INTO r FROM task_question_answers WHERE task_result_id = v_tr AND question_id = v_q5;
+  INSERT INTO _result VALUES (20, 'an older answer from the same sender does not replace a newer one',
+    CASE WHEN r.number_value = 1 AND r.last_changed_at = r0.last_changed_at
+          AND r.received_at = r0.received_at AND r.sender_order = 100
+         THEN 'PASS' ELSE 'FAIL' END, 'value=' || r.number_value);
+
+  -- 21. the same order sent again
+  PERFORM pg_sleep(0.02);
+  v_sent := clock_timestamp();
+  INSERT INTO task_question_answers
+      (task_result_id, question_id, answer_text, number_value, not_understood,
+       first_answered_at, last_changed_at, received_at, sender_id, sender_order)
+    VALUES (v_tr, v_q5, '1', 1, false, v_sent, v_sent, v_sent, v_s1, 100)
+    ON CONFLICT (task_result_id, question_id) DO UPDATE SET
+       answer_text = EXCLUDED.answer_text, number_value = EXCLUDED.number_value,
+       not_understood = EXCLUDED.not_understood,
+       first_answered_at = EXCLUDED.first_answered_at,
+       last_changed_at = EXCLUDED.last_changed_at, received_at = EXCLUDED.received_at,
+       sender_id = EXCLUDED.sender_id, sender_order = EXCLUDED.sender_order;
+  SELECT * INTO r FROM task_question_answers WHERE task_result_id = v_tr AND question_id = v_q5;
+  INSERT INTO _result VALUES (21, 'a repeat of the same change keeps the first arrival',
+    CASE WHEN r.received_at = r0.received_at THEN 'PASS' ELSE 'FAIL' END, '');
+
+  -- 22. a higher order from the same sender
+  PERFORM pg_sleep(0.02);
+  v_sent := clock_timestamp();
+  INSERT INTO task_question_answers
+      (task_result_id, question_id, answer_text, number_value, not_understood,
+       first_answered_at, last_changed_at, received_at, sender_id, sender_order)
+    VALUES (v_tr, v_q5, '3', 3, false, v_sent, v_sent, v_sent, v_s1, 101)
+    ON CONFLICT (task_result_id, question_id) DO UPDATE SET
+       answer_text = EXCLUDED.answer_text, number_value = EXCLUDED.number_value,
+       not_understood = EXCLUDED.not_understood,
+       first_answered_at = EXCLUDED.first_answered_at,
+       last_changed_at = EXCLUDED.last_changed_at, received_at = EXCLUDED.received_at,
+       sender_id = EXCLUDED.sender_id, sender_order = EXCLUDED.sender_order;
+  SELECT * INTO r FROM task_question_answers WHERE task_result_id = v_tr AND question_id = v_q5;
+  INSERT INTO _result VALUES (22, 'a higher order from the same sender is accepted',
+    CASE WHEN r.number_value = 3 AND r.sender_order = 101 THEN 'PASS' ELSE 'FAIL' END,
+    'value=' || r.number_value);
+
+  -- 23. another sender, much lower order (a slow clock)
+  PERFORM pg_sleep(0.02);
+  v_sent := clock_timestamp();
+  INSERT INTO task_question_answers
+      (task_result_id, question_id, answer_text, number_value, not_understood,
+       first_answered_at, last_changed_at, received_at, sender_id, sender_order)
+    VALUES (v_tr, v_q5, '4', 4, false, v_sent, v_sent, v_sent, v_s2, 1)
+    ON CONFLICT (task_result_id, question_id) DO UPDATE SET
+       answer_text = EXCLUDED.answer_text, number_value = EXCLUDED.number_value,
+       not_understood = EXCLUDED.not_understood,
+       first_answered_at = EXCLUDED.first_answered_at,
+       last_changed_at = EXCLUDED.last_changed_at, received_at = EXCLUDED.received_at,
+       sender_id = EXCLUDED.sender_id, sender_order = EXCLUDED.sender_order;
+  SELECT * INTO r FROM task_question_answers WHERE task_result_id = v_tr AND question_id = v_q5;
+  INSERT INTO _result VALUES (23, 'another sender is never compared, whatever its order',
+    CASE WHEN r.number_value = 4 AND r.sender_id = v_s2 THEN 'PASS' ELSE 'FAIL' END,
+    'value=' || r.number_value);
+
+  -- 24. no sender_id over a row that has one
+  PERFORM pg_sleep(0.02);
+  v_sent := clock_timestamp();
+  INSERT INTO task_question_answers
+      (task_result_id, question_id, answer_text, number_value, not_understood,
+       first_answered_at, last_changed_at, received_at, sender_id, sender_order)
+    VALUES (v_tr, v_q5, '5', 5, false, v_sent, v_sent, v_sent, NULL, NULL)
+    ON CONFLICT (task_result_id, question_id) DO UPDATE SET
+       answer_text = EXCLUDED.answer_text, number_value = EXCLUDED.number_value,
+       not_understood = EXCLUDED.not_understood,
+       first_answered_at = EXCLUDED.first_answered_at,
+       last_changed_at = EXCLUDED.last_changed_at, received_at = EXCLUDED.received_at,
+       sender_id = EXCLUDED.sender_id, sender_order = EXCLUDED.sender_order;
+  SELECT * INTO r FROM task_question_answers WHERE task_result_id = v_tr AND question_id = v_q5;
+  INSERT INTO _result VALUES (24, 'a write with no sender is accepted over a row that has one',
+    CASE WHEN r.number_value = 5 THEN 'PASS' ELSE 'FAIL' END, 'value=' || r.number_value);
+END $order$;
+
+-- ── 25. after a reset deleted the row, the same sender starts again ──
+RESET ROLE;
+DELETE FROM task_question_answers
+ WHERE task_result_id = (SELECT v::uuid FROM _fx WHERE k = 'tr')
+   AND question_id = (SELECT v::uuid FROM _fx WHERE k = 'q5');
+SET LOCAL ROLE anon;
+
+DO $order2$
+DECLARE v_tr uuid; v_q5 uuid; v_s1 uuid; v_sent timestamptz; v_n int;
+BEGIN
+  SELECT v::uuid INTO v_tr FROM _fx WHERE k = 'tr';
+  SELECT v::uuid INTO v_q5 FROM _fx WHERE k = 'q5';
+  SELECT v::uuid INTO v_s1 FROM _fx WHERE k = 's1';
+  v_sent := clock_timestamp();
+  INSERT INTO task_question_answers
+      (task_result_id, question_id, answer_text, number_value, not_understood,
+       first_answered_at, last_changed_at, received_at, sender_id, sender_order)
+    VALUES (v_tr, v_q5, '7', 7, false, v_sent, v_sent, v_sent, v_s1, 102)
+    ON CONFLICT (task_result_id, question_id) DO UPDATE SET
+       number_value = EXCLUDED.number_value, received_at = EXCLUDED.received_at,
+       sender_id = EXCLUDED.sender_id, sender_order = EXCLUDED.sender_order;
+  SELECT count(*) INTO v_n FROM task_question_answers
+   WHERE task_result_id = v_tr AND question_id = v_q5 AND number_value = 7;
+  INSERT INTO _result VALUES (25, 'after the row was deleted the same sender inserts again',
+    CASE WHEN v_n = 1 THEN 'PASS' ELSE 'FAIL' END, 'rows=' || v_n);
+END $order2$;
+
+RESET ROLE;
+
+-- ── 26. an evaluator's correction leaves both columns alone ──
+DO $corr$
+DECLARE v_tr uuid; v_q5 uuid; r0 record; r record;
+BEGIN
+  SELECT v::uuid INTO v_tr FROM _fx WHERE k = 'tr';
+  SELECT v::uuid INTO v_q5 FROM _fx WHERE k = 'q5';
+  SELECT * INTO r0 FROM task_question_answers WHERE task_result_id = v_tr AND question_id = v_q5;
+  INSERT INTO task_question_answers (task_result_id, question_id, answer_text, number_value, corrected_at)
+    VALUES (v_tr, v_q5, '8', 8, clock_timestamp())
+    ON CONFLICT (task_result_id, question_id) DO UPDATE SET
+       answer_text = EXCLUDED.answer_text, number_value = EXCLUDED.number_value,
+       corrected_at = EXCLUDED.corrected_at;
+  SELECT * INTO r FROM task_question_answers WHERE task_result_id = v_tr AND question_id = v_q5;
+  INSERT INTO _result VALUES (26, 'a correction leaves sender_id and sender_order as they were',
+    CASE WHEN r.number_value = 8 AND r.sender_id = r0.sender_id AND r.sender_order = r0.sender_order
+         THEN 'PASS' ELSE 'FAIL' END, '');
+END $corr$;
 
 DO $after$
 DECLARE v_tr uuid; v_q1 uuid; r record;
