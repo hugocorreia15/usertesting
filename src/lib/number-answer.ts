@@ -1,0 +1,82 @@
+/**
+ * Rules for a number typed on the participant's keypad, one key at a time.
+ *
+ * A value is up to four digits, optionally followed by one fraction, or a
+ * fraction alone. A key that would break that shape leaves the text unchanged:
+ * the participant is mid-task and the keypad has no room for an error message.
+ */
+
+export type KeypadKey = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "½" | "¼" | "¾" | "delete";
+
+const FRACTIONS = { "½": 0.5, "¼": 0.25, "¾": 0.75 } as const;
+type FractionChar = keyof typeof FRACTIONS;
+
+/** Index is the number of quarters, so 2 is "½". */
+const QUARTER_CHARS = ["", "¼", "½", "¾"] as const;
+
+const VALUE_FORM = /^(\d{0,4})([½¼¾]?)$/;
+
+function hasFraction(text: string): boolean {
+  return /[½¼¾]/.test(text);
+}
+
+function digitCount(text: string): number {
+  return text.replace(/\D/g, "").length;
+}
+
+/**
+ * The text after one key. `fresh` means the field was just selected, so a
+ * digit replaces the whole value and delete removes its last character.
+ */
+export function pressKey(text: string, key: KeypadKey, fresh: boolean): string {
+  if (key === "delete") return text.slice(0, -1);
+
+  if (key in FRACTIONS) {
+    // A fraction ends the number, so it follows the digits and comes once.
+    return hasFraction(text) ? text : text + key;
+  }
+
+  // A leading zero is only a placeholder, so the next digit replaces it.
+  if (fresh || text === "0") return key;
+  if (hasFraction(text) || digitCount(text) >= 4) return text;
+  return text + key;
+}
+
+/** The value of keypad text, or null when there is none to read. */
+export function numberValue(text: string): number | null {
+  const match = VALUE_FORM.exec(text);
+  if (!match || (match[1] === "" && match[2] === "")) return null;
+  const whole = match[1] === "" ? 0 : Number(match[1]);
+  const fraction = match[2] ? FRACTIONS[match[2] as FractionChar] : 0;
+  return whole + fraction;
+}
+
+/** The keypad's own form of a value, or null when the keypad cannot write it. */
+function keypadForm(value: number): string | null {
+  if (!Number.isInteger(value * 4)) return null;
+  const whole = Math.floor(value);
+  const quarters = Math.round((value - whole) * 4);
+  const wholeText = whole === 0 && quarters > 0 ? "" : String(whole);
+  return wholeText + QUARTER_CHARS[quarters];
+}
+
+/**
+ * A number typed on a keyboard by an evaluator. Accepts the keypad form, and
+ * a decimal with a dot or a comma. Returns the keypad's form when it can be
+ * written that way, otherwise the typed text with a dot.
+ */
+export function parseTypedNumber(input: string): { text: string; value: number } | null {
+  const typed = input.trim();
+
+  if (VALUE_FORM.test(typed)) {
+    const value = numberValue(typed);
+    return value === null ? null : { text: typed, value };
+  }
+
+  // Needs a separator, so a bare whole number is handled above.
+  const match = /^(\d*)[.,](\d+)$/.exec(typed);
+  if (!match || match[1].length > 4) return null;
+  const whole = match[1] || "0";
+  const value = Number(`${whole}.${match[2]}`);
+  return { text: keypadForm(value) ?? `${whole}.${match[2]}`, value };
+}

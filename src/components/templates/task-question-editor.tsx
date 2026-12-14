@@ -9,8 +9,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Plus, Trash2, X } from "lucide-react";
+import type { QuestionType } from "@/types";
 
-export type QuestionType = "open" | "single_choice" | "multiple_choice" | "rating" | "audio" | "video" | "photo";
+export type { QuestionType };
 
 export interface TaskQuestionItem {
   key: string;
