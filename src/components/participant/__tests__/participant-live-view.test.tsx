@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 /**
  * The participant's screen, driven by a session as the participant sees it.
@@ -12,10 +12,11 @@ import { cleanup, render, screen } from "@testing-library/react";
  */
 
 let session: unknown;
+const submitMutate = vi.hoisted(() => vi.fn());
 
 vi.mock("@/hooks/use-participant-sessions", () => ({
   useParticipantLiveSession: () => ({ data: session, isLoading: false }),
-  useSubmitParticipantAnswers: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useSubmitParticipantAnswers: () => ({ mutateAsync: submitMutate, isPending: false }),
   useCreateParticipantSusAnswers: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useSubmitInstrumentAnswers: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateParticipantInterviewAnswer: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -25,7 +26,10 @@ vi.mock("@/lib/monitoring", () => ({ setSessionContext: vi.fn() }));
 
 import { ParticipantLiveView } from "../participant-live-view";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  submitMutate.mockReset();
+});
 
 const task = (over: Record<string, unknown>) => ({
   id: "tr",
@@ -154,5 +158,92 @@ describe("the language switch", () => {
     render(<ParticipantLiveView sessionId="s" />);
     expect(screen.getByText("How was it?")).toBeTruthy();
     expect(languageToggles()).toHaveLength(0);
+  });
+});
+
+describe("the end-of-task form", () => {
+  const meters = (over: Record<string, unknown> = {}) =>
+    task({
+      id: "tr1",
+      template_tasks: {
+        id: "t1", name: "Read the meters", description: null,
+        task_questions: [
+          { id: "m1", question_text: "Meter 1", question_type: "number", answer_timing: "during", sort_order: 0 },
+          { id: "m2", question_text: "Meter 2", question_type: "number", answer_timing: "during", sort_order: 1 },
+          { id: "q1", question_text: "How was it?", question_type: "open", answer_timing: "after", sort_order: 2 },
+        ],
+      },
+      ...over,
+    });
+
+  it("shows only the end-of-task questions and submits no during-task id", async () => {
+    submitMutate.mockResolvedValue(undefined);
+    session = {
+      ...noClosingSteps,
+      status: "in_progress",
+      task_results: [meters({ task_question_answers: [{ id: "a1", question_id: "m1" }] })],
+    };
+    render(<ParticipantLiveView sessionId="s" />);
+
+    expect(screen.getByText("How was it?")).toBeTruthy();
+    expect(screen.queryByText("Meter 1")).toBeNull();
+    expect(screen.queryByText("Meter 2")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+    await waitFor(() => expect(submitMutate).toHaveBeenCalledTimes(1));
+    const sent = submitMutate.mock.calls[0][0].answers.map(
+      (a: { question_id: string }) => a.question_id,
+    );
+    expect(sent).toEqual(["q1"]);
+  });
+
+  it("does not appear for a task whose only questions are during-task ones", () => {
+    session = {
+      ...noClosingSteps,
+      status: "in_progress",
+      task_results: [
+        meters({
+          template_tasks: {
+            id: "t1", name: "Read the meters", description: null,
+            task_questions: [
+              { id: "m1", question_text: "Meter 1", question_type: "number", answer_timing: "during", sort_order: 0 },
+            ],
+          },
+        }),
+      ],
+    };
+    render(<ParticipantLiveView sessionId="s" />);
+    expect(screen.queryByText("Meter 1")).toBeNull();
+    expect(screen.queryByRole("button", { name: /submit/i })).toBeNull();
+  });
+
+  it("is asked again after the task is reset and closed once more, without a remount", async () => {
+    submitMutate.mockResolvedValue(undefined);
+    const asked = (answers: unknown[], completion_status: string | null) =>
+      task({
+        id: "tr1",
+        completion_status,
+        task_question_answers: answers,
+        template_tasks: {
+          id: "t1", name: "First task", description: null,
+          task_questions: [{ id: "q1", question_text: "How was it?", question_type: "open", sort_order: 0 }],
+        },
+      });
+    const open = (tr: unknown) => ({ ...noClosingSteps, status: "in_progress", task_results: [tr] });
+
+    session = open(asked([], "success"));
+    const { rerender } = render(<ParticipantLiveView sessionId="s" />);
+    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+    // Answered: the participant's own record says so before the server's does.
+    await waitFor(() => expect(screen.queryByText("How was it?")).toBeNull());
+
+    // "Reset task": completion_status goes back to null, the answers are gone.
+    session = open(asked([], null));
+    rerender(<ParticipantLiveView sessionId="s" />);
+    // Closed again.
+    session = open(asked([], "success"));
+    rerender(<ParticipantLiveView sessionId="s" />);
+
+    expect(screen.getByText("How was it?")).toBeTruthy();
   });
 });
