@@ -93,3 +93,60 @@ describe("TemplateForm sections", () => {
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ name: "Checkout study" });
   });
 });
+
+describe("TemplateForm during-task questions", () => {
+  const loaded = (timing?: "during" | "after") =>
+    ({
+      id: "t1",
+      name: "Meters",
+      description: null,
+      repo_url: null,
+      is_public: false,
+      consent_text: null,
+      instruments: [],
+      task_groups: [{ id: "g1", name: "Main", sort_order: 0 }],
+      template_tasks: [
+        {
+          id: "k1",
+          name: "Read the meters",
+          description: null,
+          group_id: "g1",
+          optimal_time_seconds: null,
+          optimal_actions: null,
+          is_practice: false,
+          sort_order: 0,
+          task_questions: [
+            {
+              id: "q1",
+              question_text: "Meter 1",
+              question_type: "number",
+              options: null,
+              rating_min: null,
+              rating_max: null,
+              sort_order: 0,
+              ...(timing ? { answer_timing: timing } : {}),
+            },
+          ],
+        },
+      ],
+      template_error_types: [],
+      template_questions: [],
+      template_participant_fields: [],
+    }) as never;
+
+  const save = async (initial: never) => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<TemplateForm initial={initial} onSubmit={onSubmit} submitLabel="Save Template" />);
+    fireEvent.click(screen.getByRole("button", { name: "Save Template" }));
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    return onSubmit.mock.calls[0][0].tasks[0].task_questions[0];
+  };
+
+  it("passes a loaded during-task question through unchanged", async () => {
+    expect((await save(loaded("during"))).answer_timing).toBe("during");
+  });
+
+  it("reads a question without a timing as at the end", async () => {
+    expect((await save(loaded())).answer_timing).toBe("after");
+  });
+});

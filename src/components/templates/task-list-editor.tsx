@@ -57,6 +57,7 @@ function makeTask(groupKey: string, order: number): TaskItem {
         key: crypto.randomUUID(),
         question_text: "Notes",
         question_type: "open",
+        answer_timing: "after",
         options: [],
         rating_min: "1",
         rating_max: "5",

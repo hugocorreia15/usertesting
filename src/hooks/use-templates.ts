@@ -14,6 +14,7 @@ import type {
   TemplateErrorType,
   TemplateQuestion,
   TaskQuestion,
+  AnswerTiming,
 } from "@/types";
 
 async function getCurrentUserId() {
@@ -108,7 +109,10 @@ interface GroupInput {
   sort_order: number;
 }
 
-type TaskQuestionInput = Omit<TaskQuestion, "id" | "task_id" | "created_at"> & {
+// answer_timing is optional on TaskQuestion for rows older than migration 065;
+// a save must always state it, so it is required here.
+type TaskQuestionInput = Omit<TaskQuestion, "id" | "task_id" | "created_at" | "answer_timing"> & {
+  answer_timing: AnswerTiming;
   /** Present for a question already in the template; absent for a new one. */
   id?: string;
 };
@@ -474,6 +478,29 @@ async function applyArchivePlan<T extends { id?: string | null }>(
   }
 }
 
+type QuestionShape = Pick<
+  TaskQuestion,
+  "question_text" | "question_type" | "options" | "rating_min" | "rating_max" | "answer_timing"
+>;
+
+/**
+ * Whether what participants are asked differs. A missing timing reads as "after"
+ * so saving an old template unchanged never archives a question.
+ */
+export function taskQuestionChanged(
+  before: Partial<QuestionShape>,
+  after: Partial<QuestionShape>,
+): boolean {
+  return (
+    before.question_text !== after.question_text ||
+    before.question_type !== after.question_type ||
+    JSON.stringify(before.options ?? null) !== JSON.stringify(after.options ?? null) ||
+    (before.rating_min ?? null) !== (after.rating_min ?? null) ||
+    (before.rating_max ?? null) !== (after.rating_max ?? null) ||
+    (before.answer_timing ?? "after") !== (after.answer_timing ?? "after")
+  );
+}
+
 async function syncTaskQuestions(
   taskId: string,
   questions: TaskQuestionInput[],
@@ -481,7 +508,7 @@ async function syncTaskQuestions(
 ) {
   const { data: existing } = await supabase
     .from("task_questions")
-    .select("id, question_text, question_type, options, rating_min, rating_max")
+    .select("id, question_text, question_type, options, rating_min, rating_max, answer_timing")
     .eq("task_id", taskId)
     .is("archived_at", null);
 
@@ -495,14 +522,7 @@ async function syncTaskQuestions(
     // change to what was asked, so it must not version an answered one.
     (row, id) => {
       const before = stored.get(id);
-      if (!before) return false;
-      return (
-        before.question_text !== row.question_text ||
-        before.question_type !== row.question_type ||
-        JSON.stringify(before.options ?? null) !== JSON.stringify(row.options ?? null) ||
-        (before.rating_min ?? null) !== (row.rating_min ?? null) ||
-        (before.rating_max ?? null) !== (row.rating_max ?? null)
-      );
+      return before ? taskQuestionChanged(before, row) : false;
     },
   );
 
@@ -690,6 +710,7 @@ export function useDuplicateTemplate() {
           sort_order: q.sort_order,
           question_text: q.question_text,
           question_type: q.question_type,
+          answer_timing: q.answer_timing ?? "after",
           options: q.options,
           rating_min: q.rating_min,
           rating_max: q.rating_max,
