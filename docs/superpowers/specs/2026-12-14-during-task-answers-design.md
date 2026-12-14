@@ -1,7 +1,9 @@
 # Answers given during a task: design
 
 Date: 2026-12-14
-Status: approved 2026-12-14
+Status: approved 2026-12-14. Changed during the build, after a review: `sender_id` and
+`sender_order` (see "Participant writes", rule 6) and the reset and deleted-question
+rules under "Saving".
 
 ## Intent
 
@@ -98,6 +100,8 @@ may also be asked at the end.
 | `last_changed_at` | `timestamptz` |
 | `received_at` | `timestamptz`, see below |
 | `corrected_at` | `timestamptz`, set when the evaluator corrects a number on the edit page |
+| `sender_id` | `uuid`, made by the participant's device for each task it stores answers for |
+| `sender_order` | `bigint`, the device's own time of the change in milliseconds, strictly rising per field |
 
 CHECK: `NOT (not_understood AND number_value IS NOT NULL)`. The tapped text goes
 in the existing `answer_text`. A cleared field keeps its row with null values.
@@ -131,6 +135,12 @@ trigger on `task_question_answers`:
 4. on UPDATE, drops the write if `corrected_at` is set, because the evaluator's
    correction wins
 5. on UPDATE, keeps the old `first_answered_at` when there is one
+6. on UPDATE, drops the write if `sender_id` is the stored one and `sender_order`
+   is not higher than the stored one. A request the tablet gave up on can still
+   reach the server, after a newer one. The shifted times cannot tell them apart,
+   because the shift includes the delay. Two devices have different clocks, so the
+   order is only compared within one sender. A repeat of the same change is dropped
+   too, so `received_at` keeps the first arrival
 
 Anything else is accepted, also after the task closed. Two facts follow from the
 stored times and are worked out on export, not stored:
@@ -218,7 +228,11 @@ because the timer exists only in the evaluator's browser. The client polls every
   its time and a "not sent" mark.
 - Unsent fields go in one upsert, about 400 ms after the last tap, and at once
   on changing field or leaving the page.
-- Only one request runs at a time, so an older value cannot overwrite a newer.
+- Only one request runs at a time, also when the view is closed and opened again.
+  A request without an answer is given up after 15 s. Together with rule 6 above,
+  an older value cannot overwrite a newer one.
+- Editing the template deletes a question nobody has answered yet. If an answer is
+  refused for that reason, the others are sent without it and it is discarded.
 - After a failure, retry every 5 s and when the browser comes back online.
 - Sending lives in the participant view, not in the fields, so it continues
   after the fields close.
@@ -229,9 +243,10 @@ because the timer exists only in the evaluator's browser. The client polls every
   screen waits until they are sent. The evaluator is not told in the cockpit: an
   offline tablet has no way to tell the server, and it is in the same room.
 - Local data is deleted once the task is closed and everything has been sent.
-- When `reset_at` changes, unsent data is sent first, so the database decides
-  what is older than the reset. Then the local data is discarded and the
-  server's values are shown.
+- When `reset_at` changes, what was already sent is discarded and the server's
+  values are shown. Unsent data is sent first, so the database decides what is
+  older than the reset, and is discarded at the next poll after that. A tap made
+  after the reset was noticed is kept.
 - If `localStorage` is unavailable, values are kept in memory.
 
 ### Blocking rule
