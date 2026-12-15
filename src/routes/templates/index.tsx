@@ -27,13 +27,14 @@ import {
   TemplateAttention,
   factsFor,
 } from "@/components/templates/template-card-facts";
+import { fetchSessionsWithRelations } from "@/hooks/use-sessions";
 import { Separator } from "@/components/ui/separator";
 import { Plus, Trash2, Pencil, Copy, FileText, Download, FileBarChart, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { exportTemplatePdf } from "@/lib/export-template-pdf";
 import { exportReportPdf } from "@/lib/export-report-pdf";
-import type { TemplateWithRelations, TestSessionWithRelations } from "@/types";
+import type { TemplateWithRelations } from "@/types";
 
 export const Route = createFileRoute("/templates/")({
   component: TemplatesPage,
@@ -314,14 +315,7 @@ function TemplatesPage() {
                       full.template_questions.sort((a, b) => a.sort_order - b.sort_order);
 
                       // Fetch sessions
-                      const { data: sessData, error: sessError } = await supabase
-                        .from("test_sessions")
-                        .select(
-                          "*, templates(*), participants(*), task_results(*, template_tasks(*), error_logs(*), hesitation_logs(*)), interview_answers(*), sus_answers(*)",
-                        )
-                        .eq("template_id", previewTemplate.id);
-                      if (sessError) throw sessError;
-                      const sessions = sessData as TestSessionWithRelations[];
+                      const sessions = await fetchSessionsWithRelations(previewTemplate.id);
                       if (sessions.length === 0) {
                         toast.info("No sessions to export");
                         return;

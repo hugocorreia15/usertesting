@@ -17,13 +17,14 @@ import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
-  useSession,
+  useOpenSession,
   useUpdateTaskResult,
   useUpdateInterviewAnswer,
   useUpdateSession,
   useUpsertSusAnswer,
   useUpsertTaskQuestionAnswer,
 } from "@/hooks/use-sessions";
+import { useFollowed } from "@/hooks/use-followed";
 import { COMPLETION_STATUS, SEQ_SCALE } from "@/lib/constants";
 import { SUS_QUESTIONS } from "@/lib/sus";
 import { fieldsToCorrect } from "@/lib/answer-state";
@@ -39,7 +40,7 @@ export const Route = createFileRoute("/sessions/$sessionId/edit")({
 
 function SessionEditPage() {
   const { sessionId } = Route.useParams();
-  const { data: session, isLoading } = useSession(sessionId);
+  const { data: session, isLoading } = useOpenSession(sessionId);
   const updateTaskResult = useUpdateTaskResult();
   const updateInterviewAnswer = useUpdateInterviewAnswer();
   const updateSession = useUpdateSession();
@@ -208,15 +209,11 @@ function TaskResultEditor({
     },
   ) => Promise<void>;
 }) {
-  const [status, setStatus] = useState(taskResult.completion_status || "");
-  const [time, setTime] = useState(
-    taskResult.time_seconds?.toString() ?? "",
-  );
-  const [actions, setActions] = useState(
-    taskResult.action_count?.toString() ?? "",
-  );
-  const [seq, setSeq] = useState(taskResult.seq_rating?.toString() ?? "");
-  const [notes, setNotes] = useState(taskResult.notes ?? "");
+  const [status, setStatus] = useFollowed<string>(taskResult.completion_status || "");
+  const [time, setTime] = useFollowed<string>(taskResult.time_seconds?.toString() ?? "");
+  const [actions, setActions] = useFollowed<string>(taskResult.action_count?.toString() ?? "");
+  const [seq, setSeq] = useFollowed<string>(taskResult.seq_rating?.toString() ?? "");
+  const [notes, setNotes] = useFollowed<string>(taskResult.notes ?? "");
 
   const taskQuestions: TaskQuestion[] = taskResult.template_tasks?.task_questions ?? [];
   const questionAnswers: TaskQuestionAnswer[] = taskResult.task_question_answers ?? [];
@@ -382,12 +379,12 @@ function EditableQuestionAnswer({
     corrected_at?: string | null;
   }) => Promise<void>;
 }) {
-  const [text, setText] = useState(existing?.answer_text ?? "");
-  const [selected, setSelected] = useState<string[]>(
+  const [text, setText] = useFollowed(existing?.answer_text ?? "");
+  const [selected, setSelected] = useFollowed<string[]>(
     (existing?.selected_options as string[]) ?? [],
   );
-  const [rating, setRating] = useState<number | null>(existing?.rating_value ?? null);
-  const [mediaUrl, setMediaUrl] = useState<string | null>(existing?.media_url ?? null);
+  const [rating, setRating] = useFollowed<number | null>(existing?.rating_value ?? null);
+  const [mediaUrl, setMediaUrl] = useFollowed<string | null>(existing?.media_url ?? null);
   const options = (question.options as string[]) ?? [];
   const isMedia = question.question_type === "audio" || question.question_type === "video" || question.question_type === "photo";
 
@@ -523,7 +520,7 @@ function InterviewAnswerEditor({
   answer: any;
   onSave: (text: string) => Promise<void>;
 }) {
-  const [text, setText] = useState(answer.answer_text ?? "");
+  const [text, setText] = useFollowed<string>(answer.answer_text ?? "");
 
   return (
     <div className="space-y-2">
@@ -553,7 +550,7 @@ function SusAnswerEditor({
   currentScore: number | null;
   onSave: (score: number) => Promise<void>;
 }) {
-  const [score, setScore] = useState(currentScore?.toString() ?? "");
+  const [score, setScore] = useFollowed(currentScore?.toString() ?? "");
 
   return (
     <div className="flex items-center gap-4">

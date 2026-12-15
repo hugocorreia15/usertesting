@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import type {
@@ -60,46 +60,117 @@ export function useSessionsByTemplate(templateId: string | undefined) {
   });
 }
 
+/**
+ * All that the session pages, the report and the exports read of a session. One
+ * constant, because a copy of it that left out the questions and the answers
+ * made a report without them and no error.
+ */
+const SESSION_WITH_RELATIONS = `*, templates(*), participants(*),
+  task_results(*, template_tasks(*, task_questions(*)), error_logs(*), hesitation_logs(*), task_question_answers(*)),
+  interview_answers(*), sus_answers(*), instrument_answers(*)`;
+
+/** Every session of a template, newest first. The report numbers them in this order. */
+export async function fetchSessionsWithRelations(
+  templateId: string,
+): Promise<TestSessionWithRelations[]> {
+  const { data, error } = await supabase
+    .from("test_sessions")
+    .select(SESSION_WITH_RELATIONS)
+    .eq("template_id", templateId)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data as TestSessionWithRelations[];
+}
+
 export function useSessionsByTemplateWithRelations(
   templateId: string | undefined,
 ) {
   return useQuery({
     queryKey: ["sessions", "by-template-full", templateId],
     enabled: !!templateId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("test_sessions")
-        .select(
-          `*, templates(*), participants(*),
-           task_results(*, template_tasks(*, task_questions(*)), error_logs(*), hesitation_logs(*), task_question_answers(*)),
-           interview_answers(*), sus_answers(*), instrument_answers(*)`,
-        )
-        .eq("template_id", templateId!)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as TestSessionWithRelations[];
-    },
+    queryFn: () => fetchSessionsWithRelations(templateId!),
   });
 }
 
+const sessionQuery = (id: string | undefined) => ({
+  queryKey: ["sessions", id],
+  enabled: !!id,
+  queryFn: async () => {
+    const { data, error } = await supabase
+      .from("test_sessions")
+      .select(SESSION_WITH_RELATIONS)
+      .eq("id", id!)
+      .single();
+    if (error) throw error;
+    return data as TestSessionWithRelations;
+  },
+});
+
 export function useSession(id: string | undefined) {
-  return useQuery({
-    queryKey: ["sessions", id],
-    enabled: !!id,
+  return useQuery(sessionQuery(id));
+}
+
+type Arrival = Pick<TaskQuestionAnswer, "id" | "received_at">;
+
+/** Which answers there are and when each arrived, to compare two reads. */
+const arrivals = (answers: readonly Arrival[]) =>
+  answers
+    .map((a) => `${a.id} ${a.received_at ?? ""}`)
+    .sort()
+    .join("\n");
+
+/**
+ * A session on a page that shows or corrects its answers. Read again whenever
+ * the page opens, and while it is open whenever a participant's number arrives:
+ * a tablet that was offline can send one long after the task. An evaluator who
+ * still saw "Blank" would fill it in, and a correction refuses the participant's
+ * number from then on.
+ *
+ * The session itself is never polled, its nested select is too heavy for that. A
+ * small query looks for arrivals, and only where there can be any.
+ */
+export function useOpenSession(id: string | undefined) {
+  const session = useQuery({ ...sessionQuery(id), refetchOnMount: "always" });
+  const { data, dataUpdatedAt, refetch } = session;
+
+  const results = data?.task_results ?? [];
+  const expected =
+    !!data?.join_code &&
+    results.some((tr) =>
+      tr.template_tasks?.task_questions?.some((q) => q.answer_timing === "during"),
+    );
+  const resultIds = expected ? results.map((tr) => tr.id).sort() : [];
+  const late = useQuery({
+    queryKey: ["late-answers", id, resultIds],
+    enabled: expected,
+    refetchInterval: 10_000,
+    gcTime: 0,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("test_sessions")
-        .select(
-          `*, templates(*), participants(*),
-           task_results(*, template_tasks(*, task_questions(*)), error_logs(*), hesitation_logs(*), task_question_answers(*)),
-           interview_answers(*), sus_answers(*), instrument_answers(*)`,
-        )
-        .eq("id", id!)
-        .single();
+      const { data: rows, error } = await supabase
+        .from("task_question_answers")
+        .select("id, received_at")
+        .in("task_result_id", resultIds);
       if (error) throw error;
-      return data as TestSessionWithRelations;
+      return (rows ?? []) as Arrival[];
     },
   });
+
+  // One read for each change found, so the two can never keep each other going.
+  const readFor = useRef<string | null>(null);
+  useEffect(() => {
+    // A session read after the check already holds what the check found.
+    if (!data || !late.data || late.dataUpdatedAt < dataUpdatedAt) return;
+    const found = arrivals(late.data);
+    const shown = arrivals(data.task_results.flatMap((tr) => tr.task_question_answers ?? []));
+    if (found === shown || readFor.current === found) return;
+    readFor.current = found;
+    void refetch().then((read) => {
+      // Failed, so the next check asks again.
+      if (read.isError) readFor.current = null;
+    });
+  }, [data, dataUpdatedAt, late.data, late.dataUpdatedAt, refetch]);
+
+  return session;
 }
 
 interface CreateSessionInput {
@@ -295,11 +366,13 @@ export function useResetTaskResult() {
     },
     // Also after a failure: the first step has already stamped and cleared
     // the task, so what is cached is stale either way. The panel is read again
-    // so it does not show old numbers until its next poll.
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["sessions"] });
-      qc.invalidateQueries({ queryKey: ["during-answers"] });
-    },
+    // so it does not show old numbers until its next poll. Both are waited for:
+    // until then the cockpit would go on with the task as it was.
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["sessions"] }),
+        qc.invalidateQueries({ queryKey: ["during-answers"] }),
+      ]),
   });
 }
 

@@ -6,6 +6,7 @@ import {
   loadLocalTask,
   newLocalTask,
   saveLocalTask,
+  takeInStored,
   unsentRows,
   type DuringAnswerRow,
   type LocalTask,
@@ -171,6 +172,42 @@ export function useDuringAnswers(input: {
   };
 
   /**
+   * Takes in what another tab of this device stored, before this one writes.
+   * A value only the server can settle goes the way of a reset: sent if it was
+   * not, then the session is read again, then it is discarded. So a refused or
+   * overtaken one does not stay on screen as saved.
+   */
+  const takeIn = (id: string, task: LocalTask) => {
+    const pending = pendingResets.current.get(id);
+    const knownReset = pending ? pending.resetAt : task.resetAt;
+    const { questionIds, unsettled } = takeInStored(id, task, knownReset);
+    if (unsettled.length > 0) {
+      const orders = Object.fromEntries(unsettled.map((q) => [q, task.answers[q].order]));
+      if (pending) {
+        // A read that is open does not cover these, so it has to run again.
+        clearTimeout(pending.readRetry);
+        Object.assign(pending.snapshot, orders);
+        pending.token++;
+        pending.readOpen = false;
+      } else {
+        pendingResets.current.set(id, {
+          resetAt: knownReset,
+          snapshot: orders,
+          token: 0,
+          readOpen: false,
+          readRetry: undefined,
+        });
+        // So that a reload before it is done starts the reset again.
+        task.resetAt = null;
+      }
+    }
+    if (unsettled.length > 0 || questionIds.some((q) => !task.answers[q].sent)) {
+      clearTimeout(debounce.current);
+      debounce.current = setTimeout(attempt, DEBOUNCE_MS);
+    }
+  };
+
+  /**
    * Moves resets on. An entry changed since the reset was noticed stays. When
    * every other entry is sent, the session is read again and only then are they
    * discarded, so an accepted answer never leaves the screen and a refused one
@@ -186,6 +223,7 @@ export function useDuringAnswers(input: {
         pendingResets.current.delete(id);
         continue;
       }
+      takeIn(id, task);
       for (const [q, order] of Object.entries(pending.snapshot)) {
         if (task.answers[q]?.order !== order) delete pending.snapshot[q];
       }
@@ -207,8 +245,10 @@ export function useDuringAnswers(input: {
       void latest.current.refresh().then(
         () => {
           if (stale()) return;
-          pending.readOpen = false;
           const current = tasks.current.get(id);
+          if (current) takeIn(id, current);
+          if (stale()) return;
+          pending.readOpen = false;
           if (!current) return;
           for (const [q, order] of Object.entries(pending.snapshot)) {
             if (current.answers[q]?.order === order) delete current.answers[q];
@@ -234,8 +274,12 @@ export function useDuringAnswers(input: {
     let changed = false;
     for (const tr of latest.current.taskResults) {
       const task = tasks.current.get(tr.id);
-      if (!task || pendingResets.current.has(tr.id) || tr.completion_status === null) continue;
-      if (!Object.values(task.answers).every((a) => a.sent)) continue;
+      const done = () =>
+        !!task && !pendingResets.current.has(tr.id) && Object.values(task.answers).every((a) => a.sent);
+      if (!task || tr.completion_status === null || !done()) continue;
+      // Another tab may have stored an answer that is not sent yet.
+      takeIn(tr.id, task);
+      if (!done()) continue;
       tasks.current.delete(tr.id);
       clearLocalTask(tr.id);
       changed = true;
@@ -263,7 +307,10 @@ export function useDuringAnswers(input: {
     for (const [id, task] of tasks.current) rows.push(...unsentRows(id, task, now));
     if (rows.length === 0) {
       failed.current = false;
-      if (driveResets() || settleClosed()) redraw();
+      // Both have to run, whatever the first one finds.
+      const reset = driveResets();
+      const settled = settleClosed();
+      if (reset || settled) redraw();
       return;
     }
 
@@ -271,6 +318,10 @@ export function useDuringAnswers(input: {
       inFlight = null;
       // A closed view must not touch storage: a new one owns it now.
       if (!alive.current) return;
+      for (const id of new Set(batch.settled.map((row) => row.task_result_id))) {
+        const task = tasks.current.get(id);
+        if (task) takeIn(id, task);
+      }
       for (const row of batch.settled) {
         const task = tasks.current.get(row.task_result_id);
         const entry = task?.answers[row.question_id];
@@ -319,6 +370,7 @@ export function useDuringAnswers(input: {
         readOpen: false,
         readRetry: undefined,
       });
+      takeIn(tr.id, task);
       saveLocalTask(tr.id, task);
       changed = true;
     }
@@ -372,17 +424,21 @@ export function useDuringAnswers(input: {
       const taskResultId = latest.current.activeTaskResultId;
       if (!taskResultId) return;
       const task = tasks.current.get(taskResultId) ?? newLocalTask(polledResetAt(taskResultId));
-      const existing = task.answers[questionId];
       // What the participant sees: the local entry, else the last value shown,
       // which may be newer than the polled data a discard has just made current.
-      const shown = existing ?? lastValues.current[questionId] ?? EMPTY;
+      const shown = task.answers[questionId] ?? lastValues.current[questionId] ?? EMPTY;
       if (shown.text === value.text && shown.notUnderstood === value.notUnderstood) return;
+
+      // After the check above, so a key that changes nothing here leaves another
+      // tab's value alone, and before the order is raised.
+      takeIn(taskResultId, task);
+      const existing = task.answers[questionId];
 
       // The database refuses a write whose order is not higher, so the order
       // must rise for the whole task, also when the clock goes back.
       const now = Date.now();
-      // Two tabs of one device share the sender and count separately, so the
-      // order follows the clock and is only raised past the last one when needed.
+      // Two tabs of one device share the sender and can write at the same time, so
+      // the order follows the clock and is only raised past the last one when needed.
       const order = Math.max(now, task.lastOrder + 1);
       task.lastOrder = order;
       task.answers[questionId] = {

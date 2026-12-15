@@ -66,6 +66,10 @@ function keypadForm(value: number): string | null {
  * A number typed on a keyboard by an evaluator. Accepts the keypad form, and
  * a decimal with a dot or a comma. Returns the keypad's form when it can be
  * written that way, otherwise the typed text with a dot.
+ *
+ * A mark followed by exactly three digits is refused unless the whole part is
+ * zero: "1,234" is a decimal to some and a thousand and more to others, and a
+ * guess would be stored without a word.
  */
 export function parseTypedNumber(input: string): { text: string; value: number } | null {
   const typed = input.trim();
@@ -80,6 +84,7 @@ export function parseTypedNumber(input: string): { text: string; value: number }
   const match = /^(\d*)[.,](\d+)$/.exec(typed);
   if (!match || match[1].length > 4) return null;
   const whole = match[1] || "0";
+  if (match[2].length === 3 && Number(whole) !== 0) return null;
   const value = Number(`${whole}.${match[2]}`);
   return { text: keypadForm(value) ?? `${whole}.${match[2]}`, value };
 }

@@ -4,6 +4,7 @@ import {
   newSenderId,
   loadLocalTask,
   saveLocalTask,
+  takeInStored,
   unsentRows,
   type LocalTask,
 } from "../during-answers-store";
@@ -229,5 +230,100 @@ describe("during-answers-store", () => {
   it("puts the sender and the order in each row", () => {
     const [row] = unsentRows("tr1", task, 9);
     expect(row).toMatchObject({ sender_id: task.senderId, sender_order: 2000 });
+  });
+});
+
+describe("takeInStored", () => {
+  const entry = (text: string, order: number, over = {}) => ({
+    text, notUnderstood: false, firstAt: order, lastAt: order, order, sent: false, ...over,
+  });
+  const OTHER = "9c1c1f3e-8f0e-4c53-9c63-2f1f5e0a7a22";
+  const RESET = "2026-01-01T10:00:00.5+00:00";
+  const store = (over: Partial<LocalTask>) =>
+    localStorage.setItem(
+      "avalux-steps-tr1",
+      JSON.stringify({ resetAt: null, senderId: OTHER, lastOrder: 50, answers: {}, ...over }),
+    );
+  const own = (over: Partial<LocalTask> = {}): LocalTask => ({
+    ...structuredClone(task), lastOrder: 20, answers: { q1: entry("1", 20) }, ...over,
+  });
+
+  it("takes only entries newer than this copy, with the order and the sender", () => {
+    store({ answers: { q1: entry("old", 10), q2: entry("2", 30), gone: entry("9", 20) } });
+    const copy = own();
+    expect(takeInStored("tr1", copy, null)).toEqual({ questionIds: ["q2"], unsettled: [] });
+    expect(Object.fromEntries(Object.entries(copy.answers).map(([q, a]) => [q, a.text]))).toEqual({
+      q1: "1", q2: "2",
+    });
+    expect(copy.lastOrder).toBe(50);
+    expect(copy.senderId).toBe(OTHER);
+  });
+
+  it("keeps the earliest first time of a field typed in both", () => {
+    store({ answers: { q1: entry("4", 30) } });
+    const copy = own();
+    takeInStored("tr1", copy, null);
+    expect(copy.answers.q1).toMatchObject({ text: "4", firstAt: 20, lastAt: 30, order: 30 });
+  });
+
+  it("takes only unsent entries from a tab that had not seen the reset, and says so", () => {
+    store({ answers: { q1: entry("1", 20), q2: entry("2", 30, { sent: true }), q3: entry("3", 40) } });
+    const copy = own({ resetAt: RESET });
+    expect(takeInStored("tr1", copy, RESET)).toEqual({ questionIds: ["q3"], unsettled: ["q3"] });
+    expect(Object.keys(copy.answers)).toEqual(["q1", "q3"]);
+  });
+
+  it("takes a sent one as well when this copy has an older value for that field", () => {
+    store({ answers: { q1: entry("13", 30, { sent: true }), q2: entry("2", 40, { sent: true }) } });
+    const copy = own({ resetAt: RESET });
+    expect(takeInStored("tr1", copy, RESET)).toEqual({ questionIds: ["q1"], unsettled: ["q1"] });
+    expect(copy.answers.q1.text).toBe("13");
+  });
+
+  it("takes everything newer from a tab that has seen a later reset", () => {
+    store({ resetAt: RESET, answers: { q1: entry("1", 20), q2: entry("2", 30, { sent: true }) } });
+    expect(takeInStored("tr1", own(), null)).toEqual({ questionIds: ["q2"], unsettled: [] });
+  });
+
+  it("names an entry the other tab has given up, because its value may be overtaken", () => {
+    store({ answers: { q2: entry("2", 30) } });
+    const copy = own();
+    expect(takeInStored("tr1", copy, null)).toEqual({ questionIds: ["q2"], unsettled: ["q1"] });
+    expect(copy.answers.q1.text).toBe("1");
+    // Once only: nothing was written since.
+    expect(takeInStored("tr1", copy, null)).toEqual({ questionIds: [], unsettled: [] });
+  });
+
+  it("takes a newer value for a field it has, also one older than its own last change", () => {
+    // Possible after storage was cleared, when a copy can miss a change.
+    store({ lastOrder: 20, answers: { q1: entry("4", 18) } });
+    const copy = own({ answers: { q1: entry("1", 10) } });
+    expect(takeInStored("tr1", copy, null).questionIds).toEqual(["q1"]);
+    expect(copy.answers.q1.text).toBe("4");
+  });
+
+  it.each([
+    ["nothing is stored", () => localStorage.clear()],
+    ["the stored copy is corrupt", () => localStorage.setItem("avalux-steps-tr1", "{nope")],
+    ["storage cannot be read", () => {
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+        throw new Error("blocked");
+      });
+    }],
+  ])("leaves the copy as it is when %s, and writes nothing", (_name, arrange) => {
+    arrange();
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    const copy = own();
+    expect(takeInStored("tr1", copy, null)).toEqual({ questionIds: [], unsettled: [] });
+    expect(copy).toEqual(own());
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("keeps its own sender when the stored one is unusable", () => {
+    store({ senderId: "nope", answers: { q1: entry("1", 20), q2: entry("2", 30) } });
+    const copy = own();
+    takeInStored("tr1", copy, null);
+    expect(copy.senderId).toBe(task.senderId);
+    expect(copy.answers.q2.text).toBe("2");
   });
 });
