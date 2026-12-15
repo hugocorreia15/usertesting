@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useParticipantSessions } from "@/hooks/use-participant-sessions";
 import { PageWrapper } from "@/components/layout/page-wrapper";
+import { SessionPages } from "@/components/layout/page-switch";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Link } from "@tanstack/react-router";
 import { CalendarDays } from "lucide-react";
@@ -15,7 +16,8 @@ function ParticipantDashboard() {
   const { data: sessions, isLoading } = useParticipantSessions();
 
   return (
-    <PageWrapper help="participant" title="My Sessions" description="View your assigned testing sessions">
+    <PageWrapper help="participant" title="Sessions" description="The sessions you take part in as a participant.">
+      <SessionPages />
       {isLoading && (
         <p className="text-muted-foreground">Loading sessions...</p>
       )}
@@ -36,24 +38,13 @@ function ParticipantDashboard() {
               to="/my-sessions/$sessionId"
               params={{ sessionId: session.id }}
             >
-              <Card className="bg-transparent backdrop-blur-md transition-all hover:shadow-lg hover:scale-[1.02] cursor-pointer">
+              <Card className="cursor-pointer transition-colors hover:bg-card-hover">
                 <CardContent className="p-5 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-semibold text-base leading-tight">
                       {session.templates?.name ?? "Untitled Template"}
                     </h3>
-                    <Badge
-                      variant={
-                        session.status === "completed"
-                          ? "default"
-                          : session.status === "in_progress"
-                            ? "secondary"
-                            : "outline"
-                      }
-                      className="capitalize shrink-0"
-                    >
-                      {session.status.replace("_", " ")}
-                    </Badge>
+                    <StatusBadge status={session.status} />
                   </div>
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <CalendarDays className="h-3.5 w-3.5" />

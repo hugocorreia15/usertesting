@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { activeProtocol } from "@/lib/active-protocol";
 import { useState } from "react";
 import { PageWrapper } from "@/components/layout/page-wrapper";
+import { TemplatePages } from "@/components/layout/page-switch";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -44,7 +45,7 @@ export const Route = createFileRoute("/templates/")({
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="text-xs uppercase tracking-wider text-muted-foreground/70">{label}</p>
+      <p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p>
       <p className="truncate text-sm">{children}</p>
     </div>
   );
@@ -86,6 +87,7 @@ function TemplatesPage() {
         </Button>
       }
     >
+      <TemplatePages />
       {isLoading && <p className="text-muted-foreground">Loading...</p>}
       {templates && templates.length === 0 && (
         <EmptyState
@@ -106,7 +108,7 @@ function TemplatesPage() {
         {templates?.map((t) => (
           <Card
             key={t.id}
-            className="group relative cursor-pointer bg-transparent backdrop-blur-md transition-all duration-200 hover:bg-muted/50 hover:-translate-y-0.5"
+            className="group relative cursor-pointer transition-all duration-200 hover:bg-card-hover hover:-translate-y-0.5"
             onClick={() => setPreviewTemplate(t)}
           >
             <CardHeader>
@@ -191,7 +193,7 @@ function TemplatesPage() {
           <Separator />
           <div className="space-y-3">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Description
               </p>
               <p className="mt-1 text-sm text-foreground">
@@ -201,7 +203,7 @@ function TemplatesPage() {
             {previewTemplate && (
               <>
                 <div className="space-y-2">
-                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                     Where it has got to
                   </p>
                   <TemplateCardFacts
@@ -334,7 +336,7 @@ function TemplatesPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="hover:bg-destructive hover:text-white hover:border-destructive"
+                  className="hover:border-destructive hover:bg-destructive hover:text-destructive-foreground"
                   onClick={() => {
                     setPreviewTemplate(null);
                     setDeleteTarget(previewTemplate);

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useParticipantSession } from "@/hooks/use-participant-sessions";
 import { useUpdateInterviewAnswer, useUpsertSusAnswer } from "@/hooks/use-sessions";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -40,7 +41,7 @@ function ParticipantSessionDetail() {
   const templateName = session.templates?.name ?? "Session";
 
   return (
-    <PageWrapper help="participant" title={templateName} description={`Status: ${session.status.replace("_", " ")}`}>
+    <PageWrapper help="participant" title={templateName} description={<StatusBadge status={session.status} />}>
       <Tabs defaultValue="tasks">
         <TabsList className="!h-auto w-full flex-wrap justify-start gap-1 p-1.5 sm:w-fit">
           <TabsTrigger value="tasks">Tasks</TabsTrigger>
@@ -84,7 +85,7 @@ function TasksTab({ session }: { session: any }) {
 
   if (sortedTasks.length === 0) {
     return (
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardContent className="py-8 text-center text-muted-foreground">
           No tasks assigned yet.
         </CardContent>
@@ -97,7 +98,7 @@ function TasksTab({ session }: { session: any }) {
       {sortedTasks.map((tr: any, i: number) => {
         const task = tr.template_tasks ?? templateTasks.find((t: any) => t.id === tr.task_id);
         return (
-          <Card key={tr.id} className="bg-transparent backdrop-blur-md">
+          <Card key={tr.id}>
             <CardContent className="p-4">
               <div className="flex items-start gap-3">
                 <div className="mt-0.5">
@@ -139,7 +140,7 @@ function InterviewTab({ session }: { session: any }) {
 
   if (sortedQuestions.length === 0) {
     return (
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardContent className="py-8 text-center text-muted-foreground">
           No interview questions for this session.
         </CardContent>
@@ -196,7 +197,7 @@ function InterviewQuestionCard({
   };
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardContent className="p-4 space-y-3">
         <div className="flex items-start gap-2">
           <MessageSquare className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
@@ -232,7 +233,7 @@ function SusTab({ session }: { session: any }) {
 
   if (hasSus) {
     return (
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardHeader>
           <CardTitle className="text-lg">SUS Score</CardTitle>
         </CardHeader>
@@ -290,7 +291,7 @@ function SusForm({ sessionId, existingAnswers }: { sessionId: string; existingAn
 
   return (
     <div className="space-y-4">
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardHeader>
           <CardTitle className="text-lg">System Usability Scale (SUS)</CardTitle>
           <p className="text-sm text-muted-foreground">
@@ -333,7 +334,7 @@ function SusForm({ sessionId, existingAnswers }: { sessionId: string; existingAn
       </Card>
 
       {score !== null && (
-        <Card className="bg-transparent backdrop-blur-md border-green-500/30">
+        <Card className="border-green-500/30">
           <CardContent className="p-4 flex items-center gap-4">
             <CheckCircle2 className="h-6 w-6 text-green-500 shrink-0" />
             <div>
