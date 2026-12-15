@@ -156,6 +156,22 @@ describe("during-answers-store", () => {
     expect(t.senderId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   });
 
+  it("makes a new sender id when lastOrder is missing or invalid, keeping the entries", () => {
+    const sender = "3b1c1f3e-8f0e-4c53-9c63-2f1f5e0a7a11";
+    const entry = { text: "1", notUnderstood: false, firstAt: 1, lastAt: 1, order: 9, sent: false };
+    for (const lastOrder of [undefined, "x", -1, 1.5]) {
+      localStorage.setItem(
+        "avalux-steps-tr1",
+        JSON.stringify({ resetAt: null, senderId: sender, lastOrder, answers: { a: entry } }),
+      );
+      const t = loadLocalTask("tr1")!;
+      expect(t.senderId).not.toBe(sender);
+      expect(t.lastOrder).toBe(9);
+      expect(t.answers.a.text).toBe("1");
+      localStorage.clear();
+    }
+  });
+
   it("raises a missing or too low lastOrder to the highest entry order", () => {
     const entry = (order: number) => ({ text: "1", notUnderstood: false, firstAt: 1, lastAt: 1, order, sent: false });
     localStorage.setItem(
@@ -168,6 +184,22 @@ describe("during-answers-store", () => {
       }),
     );
     expect(loadLocalTask("tr1")!.lastOrder).toBe(9);
+  });
+
+  it("rejects times Postgres cannot store: after year 9999 or before 1970", () => {
+    const e = (lastAt: number, order: number) => ({
+      text: "1", notUnderstood: false, firstAt: 1, lastAt, order, sent: false,
+    });
+    localStorage.setItem(
+      "avalux-steps-tr1",
+      JSON.stringify({
+        resetAt: null,
+        senderId: "3b1c1f3e-8f0e-4c53-9c63-2f1f5e0a7a11",
+        lastOrder: 4,
+        answers: { last: e(253402300799999, 1), over: e(253402300800000, 2), neg: e(-1, 3) },
+      }),
+    );
+    expect(Object.keys(loadLocalTask("tr1")!.answers)).toEqual(["last"]);
   });
 
   it("treats an entry with a time outside the date range as bad", () => {
