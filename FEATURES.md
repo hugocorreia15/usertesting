@@ -494,7 +494,8 @@ Decisions that are not obvious:
   arrive after the task, when a tablet reconnects, and a correction refuses the
   participant's number for good. So the session page and the edit page read the
   session when they open and again when a light query finds an arrival, and an
-  untouched field follows what is stored.
+  untouched field follows what is stored. A field that is changed and put back
+  as it was writes nothing either (`use-followed.ts`, shared by the whole page).
 - Fields close when the evaluator records the ease rating, or skips the task,
   not when the task is completed, so the participant can finish the last step. Answers that arrive
   after the close are kept and marked late. "Reset Task" stamps the task before
