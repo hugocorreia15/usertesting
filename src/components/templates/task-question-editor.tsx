@@ -160,7 +160,9 @@ export function TaskQuestionEditor({
             </Select>
             <RemoveWithAnswers
               label={q.question_text}
-              noun="answer"
+              // A field that was only left blank is a record of the participant,
+              // not something they wrote.
+              noun={q.answer_timing === "during" ? "participant record" : "answer"}
               count={answerCounts?.get(q.key) ?? 0}
               onRemove={() => remove(q.key)}
             />

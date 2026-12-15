@@ -445,6 +445,9 @@ export function useDuringTaskAnswers(taskResultId: string | undefined, enabled: 
 export function useUpsertTaskQuestionAnswer() {
   const qc = useQueryClient();
   return useMutation({
+    // Offline, the default pauses the call and nobody is told. A correction
+    // must fail, so the evaluator sees the message and can try again.
+    networkMode: "always",
     mutationFn: async (input: {
       task_result_id: string;
       question_id: string;

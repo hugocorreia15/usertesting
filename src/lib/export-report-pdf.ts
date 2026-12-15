@@ -396,23 +396,22 @@ export function exportReportPdf(
         let col = 0; // current column (0 = left, 1 = right)
         const pageH = doc.internal.pageSize.getHeight() - 12;
 
-        // The task being drawn, so a task that flows into another column or
-        // page is named there again and not read as part of its neighbour.
-        let currentTask: string | null = null;
-        const taskHeading = (name: string) => {
+        // A task is placed whole: in this column, else the other, else a new
+        // page. Only a task with during-task fields too tall for any column
+        // flows line by line, naming itself again where it continues.
+        let flowing: string | null = null;
+        const taskHeading = (name: string, wrap: boolean) => {
           doc.setFontSize(8);
           doc.setFont("helvetica", "bold");
           doc.setTextColor(99, 102, 241); // indigo accent
           doc.text(name, colX[col], colY[col], { maxWidth: colW });
-          colY[col] += 4;
+          // A long name wraps, so advance by the lines it takes.
+          const lines = wrap ? doc.splitTextToSize(name, colW).length : 1;
+          colY[col] += 4 + (lines - 1) * 3.5;
           doc.setTextColor(0, 0, 0);
         };
-
-        // Room for `h` mm in the current column, else the other one, else a
-        // new page. Called before every line group, so a task with many
-        // fields flows on instead of running off the page.
         const place = (h: number) => {
-          if (colY[col] + h <= pageH) return;
+          if (flowing === null || colY[col] + h <= pageH) return;
           const other = 1 - col;
           if (colY[other] + h <= pageH) {
             col = other;
@@ -421,9 +420,8 @@ export function exportReportPdf(
             colY = [15, 15];
             col = 0;
           }
-          if (currentTask) taskHeading(`${currentTask} (continued)`);
+          taskHeading(`${flowing} (continued)`, true);
         };
-
         const subheading = (text: string) => {
           place(8);
           doc.setFontSize(6);
@@ -437,13 +435,52 @@ export function exportReportPdf(
         for (const { tr, rows } of reported) {
           const during = rows.filter((r) => r.question.answer_timing === "during");
           const atEnd = rows.filter((r) => r.question.answer_timing !== "during" && r.answer);
+          if (during.length === 0 && atEnd.length === 0) continue;
 
-          // Rough height estimate of the first lines, so a task name is
-          // never left alone at the bottom of a column.
-          place(14);
+          // Estimated height of the whole task. Without during-task fields it
+          // is the rough figure reports have always used.
+          let estimatedH = 5 + atEnd.length * 10;
+          if (during.length > 0) {
+            doc.setFontSize(7);
+            doc.setFont("helvetica", "normal");
+            estimatedH =
+              4 + (doc.splitTextToSize(tr.template_tasks.name, colW).length - 1) * 3.5 +
+              3 +
+              during.reduce(
+                (h, { question: q, answer }) =>
+                  h + doc.splitTextToSize(`${q.question_text}: ${numberAnswerText(answer)}`, colW - 2).length * 3 + 0.5,
+                0,
+              ) +
+              1.5 +
+              (atEnd.length > 0 ? 3 + atEnd.length * 10 : 0);
+          }
 
-          taskHeading(tr.template_tasks.name);
-          currentTask = tr.template_tasks.name;
+          const tooTall = estimatedH > pageH - 15;
+          if (tooTall) {
+            // Starts where it is and flows; room for a name and two lines.
+            if (colY[col] + 14 > pageH) {
+              if (colY[1 - col] + 14 <= pageH) col = 1 - col;
+              else {
+                doc.addPage();
+                colY = [15, 15];
+                col = 0;
+              }
+            }
+          } else if (colY[col] + estimatedH > pageH) {
+            // If current column doesn't fit, try the other column
+            const otherCol = 1 - col;
+            if (colY[otherCol] + estimatedH <= pageH) {
+              col = otherCol;
+            } else {
+              // Both full: new page, reset both columns
+              doc.addPage();
+              colY = [15, 15];
+              col = 0;
+            }
+          }
+
+          taskHeading(tr.template_tasks.name, during.length > 0);
+          if (tooTall) flowing = tr.template_tasks.name;
 
           if (during.length > 0) {
             subheading("During the task");
@@ -486,6 +523,7 @@ export function exportReportPdf(
             const aLines = doc.splitTextToSize(answerText, colW - 2);
 
             place(qLines.length * 3 + aLines.length * 3 + 3.5);
+            doc.setFontSize(7);
             doc.setFont("helvetica", "bold");
             doc.text(qLines, colX[col] + 1, colY[col]);
             colY[col] += qLines.length * 3 + 0.5;
@@ -494,7 +532,7 @@ export function exportReportPdf(
             colY[col] += aLines.length * 3 + 3;
           }
 
-          currentTask = null;
+          flowing = null;
           colY[col] += 2; // gap between tasks
           // Alternate columns for next task
           col = 1 - col;
