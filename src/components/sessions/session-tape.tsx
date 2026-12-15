@@ -5,10 +5,18 @@ import { cn } from "@/lib/utils";
  * A session as a tape, from its start to its end: a tall mark is an error, a
  * short one a hesitation. The same in words for who cannot see it.
  */
-export function SessionTape({ tape, className }: { tape: Tape | undefined; className?: string }) {
+export function SessionTape({
+  tape,
+  className,
+  onClick,
+}: {
+  tape: Tape | undefined;
+  className?: string;
+  onClick?: () => void;
+}) {
   const words = tape && describeTape(tape);
   return (
-    <span className={cn("flex h-[26px] items-center gap-2", className)} title={words}>
+    <span className={cn("flex h-[26px] items-center gap-2", className)} title={words} onClick={onClick}>
       <span aria-hidden="true" className="relative h-full flex-1">
         <span className="absolute inset-x-0 top-1/2 h-px bg-border" />
         {tape?.marks.map((mark, i) => (

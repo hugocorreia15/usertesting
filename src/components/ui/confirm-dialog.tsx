@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import {
   Dialog,
   DialogContent,
@@ -17,6 +18,8 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   onConfirm: () => void;
   variant?: "destructive";
+  /** Where the keyboard goes on closing, when what opened the dialog is gone. */
+  returnFocus?: RefObject<HTMLElement | null>;
 }
 
 export function ConfirmDialog({
@@ -27,10 +30,18 @@ export function ConfirmDialog({
   confirmLabel = "Delete",
   onConfirm,
   variant = "destructive",
+  returnFocus,
 }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onCloseAutoFocus={(e) => {
+          if (!returnFocus?.current) return;
+          e.preventDefault();
+          returnFocus.current.focus();
+        }}
+      >
         <DialogHeader>
           <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 sm:mx-0">
             <AlertTriangle className="h-6 w-6 text-destructive" />

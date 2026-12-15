@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NoNumber, Stat } from "@/components/ui/stat";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useAuth } from "@/hooks/use-auth";
 import { useParticipants } from "@/hooks/use-participants";
 import { useParticipantSessions } from "@/hooks/use-participant-sessions";
 import { useAverageSus, useSessionTapes } from "@/hooks/use-session-tapes";
@@ -14,6 +15,7 @@ import { useSessions } from "@/hooks/use-sessions";
 import { useTemplates } from "@/hooks/use-templates";
 import { latestFirst } from "@/lib/session-date";
 import type { SessionTape } from "@/lib/session-tape";
+import { participantName } from "@/lib/participant-name";
 
 export const Route = createFileRoute("/")({
   component: Dashboard,
@@ -33,7 +35,7 @@ function OpenSession({ session, tape }: { session: ListedSession; tape: SessionT
         <StatusBadge status={session.status} />
         <h2 className="mt-2 text-xl font-bold">{session.templates?.name}</h2>
         <p className="text-muted-foreground">
-          {session.participants?.name ?? "No participant"}
+          {participantName(session)}
           {next && `, task ${next.number} of ${tape.tasks}${next.name && `: ${next.name}`}`}
           {tape && !next && ", every task has an outcome"}
         </p>
@@ -70,9 +72,11 @@ function Dashboard() {
   const { data: takingPart } = useParticipantSessions();
   const sus = useAverageSus();
 
-  const open = sessions?.filter((s) => s.status === "in_progress") ?? [];
+  // Only one's own: a session shared by a colleague can be read, not resumed.
+  const { user } = useAuth();
+  const open = sessions?.filter((s) => s.status === "in_progress" && s.user_id === user?.id) ?? [];
   const recent = sessions?.slice(0, RECENT) ?? [];
-  const shown = [...new Set([...open.slice(0, 1), ...recent].map((s) => s.id))];
+  const shown = [...new Set([...open.slice(0, 1), ...recent])];
   const { data: tapes } = useSessionTapes(shown);
 
   const description =
@@ -91,7 +95,7 @@ function Dashboard() {
           <Button asChild variant="outline">
             <Link to="/templates/new">New Template</Link>
           </Button>
-          <Button asChild variant="outline" className="max-sm:hidden">
+          <Button asChild variant="outline">
             <Link to="/participants/new">New Participant</Link>
           </Button>
           <Button asChild>
@@ -127,7 +131,7 @@ function Dashboard() {
           {sus.data ? (
             sus.data.score.toFixed(1)
           ) : (
-            <NoNumber>None yet</NoNumber>
+            <NoNumber>{sus.isError ? "Not read" : "None yet"}</NoNumber>
           )}
         </Stat>
       </div>

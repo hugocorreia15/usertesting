@@ -278,6 +278,12 @@ function SessionDetailPage() {
         )}
       </div>
 
+      {session.notes && (
+        <p className="mb-4 whitespace-pre-wrap rounded-xl border bg-card px-5 py-4 text-sm">
+          <b>Notes:</b> {session.notes}
+        </p>
+      )}
+
       {session.status === "completed" && (
         <div className="mb-6">
           <ReflectionCard

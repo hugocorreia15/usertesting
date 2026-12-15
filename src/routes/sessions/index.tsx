@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ExternalLink, MoreHorizontal, Play, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -17,10 +17,12 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
+import { useAuth } from "@/hooks/use-auth";
 import { useSessionTapes } from "@/hooks/use-session-tapes";
 import { useDeleteSession, useSessions, useSessionsRealtime } from "@/hooks/use-sessions";
 import type { SessionStatus } from "@/lib/constants";
 import { latestFirst } from "@/lib/session-date";
+import { participantName } from "@/lib/participant-name";
 
 export const Route = createFileRoute("/sessions/")({
   component: SessionsPage,
@@ -48,14 +50,17 @@ function SessionsPage() {
   const [search, setSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<ListedSession | null>(null);
 
-  const ids = useMemo(() => sessions?.map((s) => s.id) ?? [], [sessions]);
-  const { data: tapes } = useSessionTapes(ids);
+  const { data: tapes } = useSessionTapes(sessions ?? [], { refresh: true });
+  const { user } = useAuth();
+  // The menu closes as the dialog opens, so the dialog cannot know by itself
+  // where the keyboard was.
+  const menuButton = useRef<HTMLButtonElement | null>(null);
 
   const wanted = search.trim().toLowerCase();
   const shown = sessions?.filter(
     (s) =>
       (filter === "all" || s.status === filter) &&
-      [s.participants?.name, s.templates?.name, s.evaluator_name]
+      [participantName(s), s.templates?.name, s.evaluator_name]
         .join(" ")
         .toLowerCase()
         .includes(wanted),
@@ -151,13 +156,16 @@ function SessionsPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            aria-label={`Actions for ${s.participants?.name ?? "this session"}`}
+                            onFocus={(e) => {
+                              menuButton.current = e.currentTarget;
+                            }}
+                            aria-label={`Actions for ${participantName(s)}`}
                           >
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          {s.status !== "completed" && (
+                          {s.status !== "completed" && s.user_id === user?.id && (
                             <DropdownMenuItem
                               onSelect={() =>
                                 navigate({ to: "/sessions/$sessionId/live", params: { sessionId: s.id } })
@@ -193,8 +201,9 @@ function SessionsPage() {
       <ConfirmDialog
         open={!!deleteTarget}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
+        returnFocus={menuButton}
         title="Delete session"
-        description={`Delete the session of ${deleteTarget?.participants?.name ?? "this participant"} with everything recorded in it? This action cannot be undone.`}
+        description={`Delete the session of ${deleteTarget ? participantName(deleteTarget) : "this participant"} with everything recorded in it? This action cannot be undone.`}
         onConfirm={() => {
           if (!deleteTarget) return;
           deleteSession.mutate(deleteTarget.id, {
