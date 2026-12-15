@@ -28,6 +28,7 @@ import type { CompletionStatus } from "@/lib/constants";
 import { closingStepsComplete } from "@/lib/participant-live";
 import { duringQuestions, afterQuestions } from "@/lib/answer-timing";
 import { duringIdsOnClose, duringIdsOnSkip, fieldsNotOnScreen, runReset, saveAnswers, timeToSave } from "@/lib/live-decisions";
+import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/sessions/$sessionId/live")({
   component: LiveSessionPage,
@@ -45,6 +46,10 @@ function LiveSessionPage() {
   const qc = useQueryClient();
   const { data: session, isLoading } = useSession(sessionId);
   const { data: template } = useTemplate(session?.template_id);
+  // A session shared by a colleague can be read here, but nothing recorded in
+  // it would be kept: the database takes results only from who runs it.
+  const { user } = useAuth();
+  const mine = !!session && session.user_id === user?.id;
 
   const updateTaskResult = useUpdateTaskResult();
   const createErrorLog = useCreateErrorLog();
@@ -70,7 +75,7 @@ function LiveSessionPage() {
   // Corrections leave no trace in the results, so they are recorded as they
   // happen (migration 055). The marker says this visit was being recorded.
   const logModeration = useModerationLog(sessionId);
-  useModerationLoggingStarted(sessionId, !!session && session.status !== "completed");
+  useModerationLoggingStarted(sessionId, mine && session.status !== "completed");
 
   // Keyboard shortcuts dispatch through a ref so the listener is bound
   // once; the handler body is reassigned each render below (after the
@@ -107,7 +112,7 @@ function LiveSessionPage() {
   // Auto-start session when observer opens live page
   const hasAutoStarted = useRef(false);
   useEffect(() => {
-    if (session && session.status === "planned" && !hasAutoStarted.current) {
+    if (session && mine && session.status === "planned" && !hasAutoStarted.current) {
       hasAutoStarted.current = true;
       updateSession.mutate({
         id: session.id,
@@ -115,7 +120,7 @@ function LiveSessionPage() {
         started_at: new Date().toISOString(),
       });
     }
-  }, [session, updateSession]);
+  }, [session, mine, updateSession]);
 
   // Block advancing while the participant is still answering a prior
   // task's questions; poll so we notice the moment they finish.
@@ -200,8 +205,28 @@ function LiveSessionPage() {
     showDuringPanel && !waitingForSus,
   );
 
-  if (isLoading || !session || !template) {
+  if (isLoading || !session || !template || !user) {
     return <p className="p-6 text-muted-foreground">Loading session...</p>;
+  }
+
+  if (!mine) {
+    return (
+      <div className="mx-auto max-w-md p-4 pt-20">
+        <Card>
+          <CardContent className="space-y-4 text-center">
+            <h1 className="text-xl font-bold">Only {session.evaluator_name || "its evaluator"} can run this session</h1>
+            <p className="text-sm text-muted-foreground">
+              Nothing you record here would be saved. You can follow it while it runs, and add notes.
+            </p>
+            <Button asChild>
+              <Link to="/sessions/$sessionId/observe" params={{ sessionId }}>
+                Observe
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   // Without a join code nobody has the questionnaires open on another screen:
