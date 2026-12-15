@@ -66,8 +66,8 @@ export function useSessionsByTemplate(templateId: string | undefined) {
  * made a report without them and no error.
  */
 const SESSION_WITH_RELATIONS = `*, templates(*), participants(*),
-  task_results(*, template_tasks(*, task_questions(*)), error_logs(*), hesitation_logs(*), task_question_answers(*)),
-  interview_answers(*), sus_answers(*), instrument_answers(*)`;
+  task_results(*, template_tasks(*, task_questions(*)), error_logs(*, template_error_types(code, label)), hesitation_logs(*), task_question_answers(*)),
+  interview_answers(*, template_questions(question_text)), sus_answers(*), instrument_answers(*)`;
 
 /** Every session of a template, newest first. The report numbers them in this order. */
 export async function fetchSessionsWithRelations(

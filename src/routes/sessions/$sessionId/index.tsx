@@ -48,6 +48,7 @@ import {
 import { EventTimeline } from "@/components/charts/event-timeline";
 import { scoreTlx, scoreUeqS } from "@/lib/instruments";
 import type {
+  ErrorLog,
   TaskResultWithRelations,
   InstrumentAnswer,
   TestSessionWithRelations,
@@ -98,6 +99,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { SUS_QUESTIONS, calculateSusScore, getSusLabel } from "@/lib/sus";
 import { administersSus } from "@/lib/instruments";
+import { hasMeasuredTime } from "@/lib/metrics";
 
 export const Route = createFileRoute("/sessions/$sessionId/")({
   component: SessionDetailPage,
@@ -106,6 +108,12 @@ export const Route = createFileRoute("/sessions/$sessionId/")({
 function timeColor(seconds: number | null, optimal: number | null) {
   if (seconds == null || optimal == null) return "";
   return seconds <= optimal ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400";
+}
+
+/** What went wrong: the kind the evaluator pressed, and the note if there is one. */
+function errorText(e: ErrorLog) {
+  const type = e.template_error_types;
+  return [type && `${type.code}: ${type.label}`, e.description].filter(Boolean).join(". ") || "No type recorded";
 }
 
 function errorColor(count: number) {
@@ -325,10 +333,10 @@ function SessionDetailPage() {
                         {tr.completion_status || "—"}
                       </TableCell>
                       <TableCell className={cn(timeColor(
-                        tr.time_seconds != null ? Number(tr.time_seconds) : null,
+                        hasMeasuredTime(tr) ? Number(tr.time_seconds) : null,
                         tr.template_tasks.optimal_time_seconds ?? null,
                       ))}>
-                        {tr.time_seconds != null
+                        {hasMeasuredTime(tr)
                           ? Number(tr.time_seconds).toFixed(1)
                           : "—"}
                       </TableCell>
@@ -530,7 +538,7 @@ function SessionDetailPage() {
                             {tr.template_tasks.name}
                           </p>
                           <p className="text-sm text-muted-foreground">
-                            {e.description || "No description"}
+                            {errorText(e)}
                           </p>
                         </div>
                         {e.timestamp_seconds != null && (
@@ -591,7 +599,9 @@ function SessionDetailPage() {
                 <div className="space-y-4">
                   {session.interview_answers.map((a, i) => (
                     <div key={a.id}>
-                      <p className="text-sm font-medium">Q{i + 1}</p>
+                      <p className="text-sm font-medium">
+                        {a.template_questions?.question_text ?? `Question ${i + 1}`}
+                      </p>
                       <p className="mt-1 text-sm text-muted-foreground">
                         {a.answer_text || "No answer recorded"}
                       </p>
@@ -1072,7 +1082,7 @@ function SessionCharts({
   // --- Time: actual vs optimal ---
   const timeData = taskResults.map((tr) => ({
     taskName: tr.template_tasks.name,
-    actual: tr.time_seconds != null ? Number(tr.time_seconds) : 0,
+    actual: hasMeasuredTime(tr) ? Number(tr.time_seconds) : 0,
     optimal: tr.template_tasks.optimal_time_seconds ?? 0,
   }));
 
@@ -1103,7 +1113,7 @@ function SessionCharts({
     const optTime = tr.template_tasks.optimal_time_seconds;
     const optActions = tr.template_tasks.optimal_actions;
     const timeEff =
-      optTime && tr.time_seconds != null
+      optTime && hasMeasuredTime(tr)
         ? Math.min(100, Math.round((optTime / Number(tr.time_seconds)) * 100))
         : 0;
     const actionEff =

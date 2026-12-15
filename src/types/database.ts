@@ -283,6 +283,8 @@ export interface ErrorLog {
   timestamp_seconds: number | null;
   description: string | null;
   created_at: string;
+  /** Read with a session, also when the type has left the protocol. */
+  template_error_types?: { code: string; label: string } | null;
 }
 
 export interface HesitationLog {
@@ -299,6 +301,8 @@ export interface InterviewAnswer {
   question_id: string;
   answer_text: string | null;
   created_at: string;
+  /** Read with a session, also when the question has left the protocol. */
+  template_questions?: { question_text: string } | null;
 }
 
 export interface InstrumentAnswer {
