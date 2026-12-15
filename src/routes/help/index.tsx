@@ -14,6 +14,7 @@ import {
   FileDown,
   FileText,
   LayoutList,
+  ListOrdered,
   MessageSquareQuote,
   Play,
   PlayCircle,
@@ -109,6 +110,7 @@ function HelpPage() {
                 </li>
                 <li>Media types let the participant record or capture directly in the browser — useful for think-aloud reactions or evidence screenshots.</li>
                 <li>New tasks automatically include an open “Notes” question so participants can always leave free-form comments; remove it if you don’t want it.</li>
+                <li>A <Badge variant="secondary">Number</Badge> question can also be asked <em>During the task</em>, as a field the participant fills in while the task runs. See <a href="#during-task" className="text-primary hover:underline">section 16</a>.</li>
               </ol>
               <HelpScreenshot
                 src="/help/03-task-editor.png"
@@ -239,6 +241,14 @@ function HelpPage() {
               Partial / Failure / Skip buttons stay disabled while they are
               still answering the previous task’s questions — you’ll see a
               notice and get a toast when they’re ready.
+            </p>
+            <p>
+              If the task has number fields to fill in while it runs, a panel
+              shows each number as it arrives. See{" "}
+              <a href="#during-task" className="text-primary hover:underline">
+                section 16
+              </a>
+              .
             </p>
           </HelpSection>
 
@@ -818,6 +828,109 @@ function HelpPage() {
               before the clause, how many never consented, and how many are
               pilots.
             </p>
+          </HelpSection>
+
+          {/* ── 16. Numbers entered during a task ─────────────────── */}
+          <HelpSection
+            id="during-task"
+            title={HELP_SECTIONS["during-task"]}
+            icon={<ListOrdered className="h-5 w-5 text-primary" />}
+          >
+            <p>
+              Some tasks are a list of steps, with one short number to note at
+              each: the participant reads six meters, one after the other, and
+              writes down each value. Instead of paper, the numbers can be
+              entered on the participant’s own device while the task runs.
+            </p>
+            <div>
+              <p className="font-medium">Creating the fields</p>
+              <ol>
+                <li>
+                  In a task’s questions, add a question of type{" "}
+                  <Badge variant="secondary">Number</Badge> and set it to{" "}
+                  <em>During the task</em> (the other choice, <em>At the end</em>,
+                  asks it after the task like any other question).
+                </li>
+                <li>
+                  For several at once, press <em>Add step fields</em>, choose how
+                  many (1 to 20) and a name, and it adds <em>Meter 1</em> to{" "}
+                  <em>Meter 8</em>, for example, each as a number field during
+                  the task.
+                </li>
+              </ol>
+            </div>
+            <div>
+              <p className="font-medium">What the participant sees</p>
+              <p>
+                While the evaluator is on that task, the participant’s screen
+                shows all the fields at once, beside a keypad with 0 to 9, ½, ¼
+                and ¾, and an <em>I didn’t catch it</em> key. Each tap is saved
+                at once, with no submit button. The fields close when the
+                evaluator records the ease rating (SEQ), so the participant has
+                time to finish the last step.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">What the evaluator sees</p>
+              <p>
+                In live mode, an <em>Answers during the task</em> panel lists
+                the fields with each number as it arrives, and a dash for a field
+                that is still blank. It appears only in sessions where the
+                participant uses their own device. Without one, the same fields
+                appear in the end-of-task dialog under <em>During the task</em>,
+                and the evaluator types the numbers when the task ends. Fields
+                left empty there are not saved.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">Three different results</p>
+              <p>
+                <em>I didn’t catch it</em>, 0 and a blank are not the same. A 0
+                is a number the participant entered. <em>I didn’t catch it</em>{" "}
+                says they could not read the value. A blank means they never
+                filled the field. The <em>Questions</em> tab of the session shows
+                the number, <em>Didn’t catch it</em> or <em>Blank</em>, and the
+                export has an <code>answer_state</code> column that says{" "}
+                <code>answered</code>, <code>not_understood</code> or{" "}
+                <code>blank</code>.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">If the connection drops</p>
+              <p>
+                Answers given without a connection stay on the tablet and are
+                sent when it returns. Until then, the tablet shows{" "}
+                <em>Some answers have not been sent yet. Keep this page open.</em>{" "}
+                and holds the thank-you screen back. Keep the page open until
+                that message is gone.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">Resetting and going back</p>
+              <p>
+                <em>Reset Task</em> empties the fields on both sides, and the
+                participant gets them again, blank. Going back to a task that is
+                already closed does not reopen its fields.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">Correcting a number</p>
+              <p>
+                On the session’s <em>Edit Data</em> page, a number or{" "}
+                <em>Didn’t catch it</em> can be corrected. The change is recorded
+                as a correction (the export has a <code>corrected_at</code>{" "}
+                column), and the times of the participant’s own answer are left
+                as they were. If the participant’s tablet sends something later,
+                the correction stands.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">Advice</p>
+              <ul>
+                <li>Use one browser tab per tablet.</li>
+                <li>Do not edit the template while a session is running.</li>
+              </ul>
+            </div>
           </HelpSection>
         </div>
       </div>

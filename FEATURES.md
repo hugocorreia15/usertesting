@@ -443,6 +443,64 @@ static half refetches.
 Four tests in `src/hooks/__tests__/` cover the batching, the column mapping,
 the rejection reaching the caller, and the retry.
 
+### P3.19 Numbers entered during a task — BUILT, NOT YET DEPLOYED
+Some studies have the participant follow numbered steps somewhere else and note
+one short number per step (six meters, one value each). That was done on paper.
+A number question can now be asked "during the task": the participant's screen
+shows all the fields at once beside a keypad (0 to 9, ½, ¼, ¾, delete, "I didn't
+catch it", "Next"), every tap is saved without a submit button, and the
+evaluator watches the numbers arrive in a panel in live mode. The editor creates
+several fields at once ("Add step fields", "Meter 1" to "Meter 8"). The session
+page, the PDF report and the CSV/Excel export show each answer as a number,
+"Didn't catch it" or blank, and which were given during the task. The
+`session-summary` function and the k6 journey skip these answers. Help section 16
+explains it.
+
+Migration 065 adds: `question_type = 'number'` and `answer_timing`
+('after' or 'during') on `task_questions`, with a CHECK that only a number can
+be asked during the task; `number_value`, `not_understood`, `first_answered_at`,
+`last_changed_at`, `received_at`, `corrected_at`, `sender_id` and `sender_order`
+on `task_question_answers`; `closed_at`, `reset_at` and `during_question_ids` on
+`task_results`; a trigger on the answers that rules on every participant write;
+a trigger that sets the task's times from the server's clock; and replacements
+for `template_answer_counts` and `template_protocol_snapshot`. It has not been
+applied to production. It goes first, before the new client.
+
+Decisions that are not obvious:
+
+- **A blank needs a stored list.** The template can change after a session, so
+  working blanks out from the template at export time would report fields nobody
+  was asked and lose real ones when a question is archived. Empty answer rows
+  would count as answers. So the cockpit writes `during_question_ids` when it
+  closes the task, and `template_answer_counts` counts a listed field with no
+  answer as a participant record, so the next template edit archives it instead
+  of deleting it.
+- **The evaluator's correction wins.** A correction sets `corrected_at`, and a
+  later write from the tablet for that field is dropped by the trigger. Otherwise
+  a tablet that was offline could silently undo it when it reconnected. The
+  participant's own times are left alone.
+- **The order comes from the device.** The tablet's clock may be wrong, so the
+  server shifts the tap times by the tablet's own clock at the moment of sending.
+  But a request the tablet gave up on can still arrive after a newer one, and the
+  shifted times cannot tell them apart. Each write therefore carries `sender_id`
+  and `sender_order` (the device's time of the change, raised by one when
+  needed), and an older or repeated one from the same sender is dropped. Two tabs
+  on one device agree because the order is a time, not a counter.
+- Fields close when the evaluator records the ease rating, not when the task is
+  completed, so the participant can finish the last step. Answers that arrive
+  after the close are kept and marked late. "Reset Task" stamps the task before
+  deleting answers, so nothing older can slip in between.
+
+Two older bugs found and fixed on the way: a task that was reset did not ask its
+end-of-task questions again until the participant reloaded, because
+`answeredTaskIds` was never cleared; and in a session without a participant
+device, the question dialog broke on the second task, because it built its state
+once from the first task's questions and stayed mounted. Both have a test.
+
+To do before it is live: apply 065 to production, run
+`scripts/verify/during-task-answers.sql`, merge, deploy `session-summary`, and
+try it once on a real tablet.
+
 ## Backlog (candidate features, ranked 2026-07-15)
 
 1. **Inter-rater reliability mode — SHIPPED** — a co-rater scores a

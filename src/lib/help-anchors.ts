@@ -19,6 +19,7 @@ export const HELP_SECTIONS = {
   "data-protection": "13. Anonymizing Participant Data",
   "class-overview": "14. Class Overview",
   "session-summary": "15. Summarising a Study",
+  "during-task": "16. Numbers Entered During a Task",
 } as const;
 
 export type HelpAnchor = keyof typeof HELP_SECTIONS;
