@@ -61,7 +61,7 @@ export function sessionWith(
     const listed: string[] = [];
     for (let i = 0; i < (t.during ?? 0); i++) {
       const id = `d${ti}-${i}`;
-      questions.push({ id, sort_order: i, question_text: `Pump ${i + 1}`, question_type: "number", answer_timing: "during", options: null });
+      questions.push({ id, sort_order: i, question_text: `Meter ${i + 1}`, question_type: "number", answer_timing: "during", options: null });
       listed.push(id);
       if (i % 2 === 0) answers.push({ id: `a${id}`, question_id: id, answer_text: "1½", number_value: 1.5, not_understood: false });
     }

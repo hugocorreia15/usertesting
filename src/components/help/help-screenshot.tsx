@@ -6,14 +6,24 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+/**
+ * The size reserves the picture's place before it loads. These load as they come
+ * into view, so without it an anchor further down was pushed away from where a
+ * link had just opened the page.
+ */
 export function HelpScreenshot({
   src,
   alt,
   caption,
+  width = 1440,
+  height = 900,
 }: {
   src: string;
   alt: string;
   caption?: string;
+  /** The file's own size in pixels. Most are the desktop size. */
+  width?: number;
+  height?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -34,9 +44,11 @@ export function HelpScreenshot({
           <img
             src={src}
             alt={alt}
+            width={width}
+            height={height}
             loading="lazy"
             onError={() => setMissing(true)}
-            className="w-full cursor-zoom-in object-cover"
+            className="h-auto w-full cursor-zoom-in object-cover"
           />
         </button>
         {caption && (

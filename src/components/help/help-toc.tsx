@@ -113,21 +113,43 @@ function TocLinks({
 
 export function HelpToc({ entries }: { entries: TocEntry[] }) {
   const { active, navigateTo } = useActiveSection(entries);
+  const list = useRef<HTMLDivElement>(null);
+
+  // Moves only this list. scrollIntoView would also scroll <main>, under the
+  // reader's hands.
+  useEffect(() => {
+    const box = list.current;
+    const link = box?.querySelector('[aria-current="location"]');
+    if (!box || !link) return;
+    const shown = box.getBoundingClientRect();
+    const { top, bottom } = link.getBoundingClientRect();
+    if (top < shown.top) box.scrollTop -= shown.top - top;
+    else if (bottom > shown.bottom) box.scrollTop += bottom - shown.bottom;
+  }, [active]);
 
   return (
     <>
-      {/* Desktop: sticky within the grid area, following the scroll */}
+      {/* Desktop: sticky within the grid area, following the scroll. Its height
+          leaves room for the page's title, which is above it at first, so the
+          last entries are never below the window. */}
       <aside className="sticky top-2 hidden lg:block">
-        <div className="rounded-md border bg-transparent p-3 backdrop-blur-md">
+        <div className="flex max-h-[calc(100dvh-12rem)] flex-col rounded-md border bg-transparent p-3 backdrop-blur-md">
           <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             On this page
           </p>
-          <TocLinks
-            entries={entries}
-            active={active}
-            indicatorId="help-toc-desktop"
-            onNavigate={navigateTo}
-          />
+          {/* layoutScroll: the highlight is animated, and has to know of the scroll */}
+          <motion.div
+            ref={list}
+            layoutScroll
+            className="min-h-0 overflow-y-auto overscroll-contain"
+          >
+            <TocLinks
+              entries={entries}
+              active={active}
+              indicatorId="help-toc-desktop"
+              onNavigate={navigateTo}
+            />
+          </motion.div>
         </div>
       </aside>
 

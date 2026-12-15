@@ -58,11 +58,11 @@ describe("a report with during-task fields", () => {
         { name: "Task 3", during: 20 },
       ]),
     ]);
-    const pumps = placed.filter((p) => /^Pump \d+:/.test(p.text));
-    expect(pumps).toHaveLength(60);
+    const meters = placed.filter((p) => /^Meter \d+:/.test(p.text));
+    expect(meters).toHaveLength(60);
     // Never below the bottom margin, on any page.
-    expect(Math.max(...pumps.map((p) => p.y))).toBeLessThanOrEqual(297 - 12);
-    expect(new Set(pumps.map((p) => p.page)).size).toBeGreaterThan(1);
+    expect(Math.max(...meters.map((p) => p.y))).toBeLessThanOrEqual(297 - 12);
+    expect(new Set(meters.map((p) => p.page)).size).toBeGreaterThan(1);
   });
 
   it("moves a task of 20 fields whole to the next column or page, without splitting it", () => {
@@ -70,7 +70,7 @@ describe("a report with during-task fields", () => {
     expect(placed.some((p) => /\(continued\)$/.test(p.text))).toBe(false);
     for (const n of ["Task 1", "Task 2", "Task 3"]) {
       const first = placed.find((p) => p.text === n)!;
-      const last = placed.filter((p) => /^Pump 20:/.test(p.text) && p.page === first.page && p.x > first.x - 1 && p.x < first.x + 5);
+      const last = placed.filter((p) => /^Meter 20:/.test(p.text) && p.page === first.page && p.x > first.x - 1 && p.x < first.x + 5);
       expect(last).toHaveLength(1);
     }
   });
@@ -78,9 +78,9 @@ describe("a report with during-task fields", () => {
   it("flows a task too tall for any column, naming it again where it continues", () => {
     exportReportPdf(templateStub, [sessionWith([{ name: "Task 1", during: 90 }])]);
     expect(placed.some((p) => p.text === "Task 1 (continued)")).toBe(true);
-    const pumps = placed.filter((p) => /^Pump \d+:/.test(p.text));
-    expect(pumps).toHaveLength(90);
-    expect(Math.max(...pumps.map((p) => p.y))).toBeLessThanOrEqual(297 - 12);
+    const meters = placed.filter((p) => /^Meter \d+:/.test(p.text));
+    expect(meters).toHaveLength(90);
+    expect(Math.max(...meters.map((p) => p.y))).toBeLessThanOrEqual(297 - 12);
   });
 
   it("places a task whole when it fits a column, as for any other task", () => {
@@ -99,6 +99,6 @@ describe("a report with during-task fields", () => {
 
   it("writes ½ in the report text", () => {
     exportReportPdf(templateStub, [sessionWith([{ name: "Task 1", during: 2 }])]);
-    expect(placed.some((p) => p.text === "Pump 1: 1½")).toBe(true);
+    expect(placed.some((p) => p.text === "Meter 1: 1½")).toBe(true);
   });
 });

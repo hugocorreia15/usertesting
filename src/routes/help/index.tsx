@@ -265,6 +265,8 @@ function HelpPage() {
             </p>
             <HelpScreenshot
               src="/help/15-participant-questions-mobile.png"
+              width={375}
+              height={812}
               alt="Participant answering task questions on mobile"
               caption="Participant view on a phone: task questions after the evaluator completes a task."
             />
@@ -883,6 +885,11 @@ function HelpPage() {
                 and the evaluator types the numbers when the task ends. Fields
                 left empty there are not saved.
               </p>
+              <p>
+                A participant who is still answering the previous task’s
+                questions gets the fields after that. Until then the panel says{" "}
+                <em>Not on the participant’s screen yet</em>.
+              </p>
             </div>
             <div>
               <p className="font-medium">Three different results</p>
@@ -904,17 +911,22 @@ function HelpPage() {
               <p className="font-medium">If the connection drops</p>
               <p>
                 Answers given without a connection stay on the tablet and are
-                sent when it returns. Until then, the tablet shows{" "}
+                sent when it returns. While the fields are open, the tablet
+                shows{" "}
+                <em>No connection. Your answers are kept on this device.</em>{" "}
+                If some are still unsent when the fields close, the screens after
+                them show{" "}
                 <em>Some answers have not been sent yet. Keep this page open.</em>{" "}
-                and holds the thank-you screen back. Keep the page open until
+                and the thank-you screen is held back. Keep the page open until
                 that message is gone.
               </p>
             </div>
             <div>
               <p className="font-medium">Resetting and going back</p>
               <p>
-                <em>Reset Task</em> empties the fields on both sides, and the
-                participant gets them again, blank. Going back to a task that is
+                <em>Reset Task</em> asks for confirmation first. It then empties
+                the fields on both sides, and the participant gets them again,
+                blank. Going back to a task that is
                 already closed does not reopen its fields.
               </p>
             </div>
