@@ -120,6 +120,13 @@ report blanks for fields nobody was asked, and lose real ones when a question is
 archived. Storing empty answer rows instead would make `template_answer_counts`
 treat them as answers.
 
+A field that was on screen and left blank is still a participant record. With no
+answer row, `template_answer_counts` (063) would call it a draft, and the next
+template edit would delete or reword it, taking the blank with it. Migration 065
+therefore replaces that function: for a task question it counts the answers plus
+the task results that list the question in `during_question_ids` without an
+answer to it. Such a field is then archived, like an answered one.
+
 ### Participant writes
 
 The tablet's clock may be wrong, so the client sends the tap times plus its own
@@ -296,7 +303,7 @@ submit every question and overwrite the during-task answers with nulls.
   `last_changed_at`, `arrived_late`, `changed_after_close`, `corrected_at`.
 - A question in `during_question_ids` without an answer is exported as `blank`,
   even if it has since been archived. Skipped tasks have no list, so they export
-  no blanks.
+  no blanks, also when the edit page is what marked them as skipped.
 - **Session page and PDF** show the number, "Didn't catch it" or "Blank", and
   which answers were given during the task.
 - The `session-summary` function leaves number answers out of the text it sends
