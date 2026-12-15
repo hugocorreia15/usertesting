@@ -76,4 +76,29 @@ describe("DuringAnswersPanel", () => {
     );
     expect(container.querySelector("[aria-live]")).toBeNull();
   });
+
+  it("does not call unknown answers blank while they load, or after a failed load", () => {
+    const { rerender } = render(
+      <DuringAnswersPanel questions={questions} answers={undefined} notOnScreen={false} />,
+    );
+    expect(screen.getByText("Loading answers")).toBeTruthy();
+    expect(screen.queryByText("Blank")).toBeNull();
+    expect(screen.queryByText(/ of 4/)).toBeNull();
+    rerender(<DuringAnswersPanel questions={questions} answers={undefined} failed notOnScreen={false} />);
+    expect(screen.getByText("Could not load the answers")).toBeTruthy();
+    expect(screen.queryByText("Blank")).toBeNull();
+  });
+
+  it("keeps showing the last answers when a later load fails", () => {
+    render(
+      <DuringAnswersPanel questions={questions} answers={[a("q1", { number_value: 2 })]} failed notOnScreen={false} />,
+    );
+    expect(screen.getByText("2")).toBeTruthy();
+    expect(screen.getByText("1 of 4")).toBeTruthy();
+  });
+
+  it("gives a cut-off question text its full text as a title", () => {
+    render(<DuringAnswersPanel questions={questions} answers={[]} notOnScreen={false} />);
+    expect(screen.getByTitle("Meter 1")).toBeTruthy();
+  });
 });

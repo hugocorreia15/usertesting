@@ -79,10 +79,19 @@ describe("useResetTaskResult", () => {
     );
   });
 
-  it("fails when a step fails, and leaves the panel alone", async () => {
+  it("fails when a step fails, and still reads the cached session and panel again", async () => {
     calls.failOn = "delete error_logs";
     const { result, invalidate } = setup();
     await expect(result.current.mutateAsync("r1")).rejects.toBeTruthy();
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["during-answers"] });
+    // Part of the task is already stamped and cleared, so what is cached is stale.
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["during-answers"] }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["sessions"] });
+  });
+
+  it("deletes nothing when the first update fails", async () => {
+    calls.failOn = "update task_results";
+    const { result } = setup();
+    await expect(result.current.mutateAsync("r1")).rejects.toBeTruthy();
+    expect(calls.log).toEqual(["update task_results"]);
   });
 });

@@ -26,14 +26,14 @@ function q(id: string, n: number, extra: Partial<TaskQuestion> = {}): TaskQuesti
 
 const during = (id: string, n: number) => q(id, n, { question_type: "number", answer_timing: "during" });
 
-function setup(questions: TaskQuestion[], taskResultId = "r1") {
+function setup(questions: TaskQuestion[], taskResultId = "r1", saving = false) {
   const onSubmit = vi.fn();
   const view = render(
-    <TaskQuestionsDialog open questions={questions} storagePath="p" taskResultId={taskResultId} onSubmit={onSubmit} />,
+    <TaskQuestionsDialog open questions={questions} storagePath="p" taskResultId={taskResultId} saving={saving} onSubmit={onSubmit} />,
   );
-  const again = (next: TaskQuestion[], id: string) =>
+  const again = (next: TaskQuestion[], id: string, busy = false) =>
     view.rerender(
-      <TaskQuestionsDialog open questions={next} storagePath="p" taskResultId={id} onSubmit={onSubmit} />,
+      <TaskQuestionsDialog open questions={next} storagePath="p" taskResultId={id} saving={busy} onSubmit={onSubmit} />,
     );
   return { onSubmit, again };
 }
@@ -70,7 +70,7 @@ describe("TaskQuestionsDialog", () => {
     fireEvent.click(screen.getByText("Continue"));
     const sent = onSubmit.mock.calls[0][0] as { question_id: string; number_value?: number | null; answer_text?: string }[];
     expect(sent.map((a) => a.question_id)).toEqual(["d1", "a1"]);
-    expect(sent[0]).toMatchObject({ number_value: 1.5, answer_text: "1½" });
+    expect(sent[0]).toEqual({ question_id: "d1", number_value: 1.5, answer_text: "1½", not_understood: false });
     expect(sent[0]).not.toHaveProperty("first_answered_at");
   });
 
@@ -94,9 +94,8 @@ describe("TaskQuestionsDialog", () => {
     fireEvent.click(screen.getByLabelText("Didn't catch it"));
     fireEvent.click(screen.getByText("Continue"));
     expect(onSubmit.mock.calls[0][0]).toEqual([
-      expect.objectContaining({ question_id: "d1", not_understood: true }),
+      { question_id: "d1", answer_text: null, number_value: null, not_understood: true },
     ]);
-    expect(onSubmit.mock.calls[0][0][0].number_value ?? null).toBeNull();
   });
 
   it("explains text that is not a number and disables Continue", () => {
@@ -110,6 +109,33 @@ describe("TaskQuestionsDialog", () => {
     const { onSubmit } = setup([q("n1", 1, { question_type: "number" })]);
     expect(screen.queryByLabelText("Didn't catch it")).toBeNull();
     fireEvent.click(screen.getByText("Continue"));
-    expect(onSubmit.mock.calls[0][0]).toEqual([{ question_id: "n1" }]);
+    expect(onSubmit.mock.calls[0][0]).toEqual([
+      { question_id: "n1", answer_text: null, number_value: null, not_understood: false },
+    ]);
+  });
+
+  it("clears an earlier number when the answer changes to 'didn't catch it', and back", () => {
+    const { onSubmit } = setup([during("d1", 1)]);
+    fireEvent.click(screen.getByLabelText("Didn't catch it"));
+    fireEvent.click(screen.getByText("Continue"));
+    fireEvent.click(screen.getByLabelText("Didn't catch it"));
+    fireEvent.change(screen.getByLabelText("Question d1"), { target: { value: "2" } });
+    fireEvent.click(screen.getByText("Continue"));
+    expect(onSubmit.mock.calls[1][0][0]).toEqual({ question_id: "d1", answer_text: "2", number_value: 2, not_understood: false });
+  });
+
+  it("disables Continue while saving", () => {
+    setup([q("a1", 1)], "r1", true);
+    expect((screen.getByText("Continue") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("copes with a question added to the task after the form was made", () => {
+    const { onSubmit, again } = setup([q("a1", 1)], "r1");
+    again([q("a1", 1), q("a2", 2), during("d9", 3)], "r1");
+    fireEvent.change(screen.getAllByPlaceholderText("Your answer...")[1], { target: { value: "x" } });
+    fireEvent.change(screen.getByLabelText("Question d9"), { target: { value: "1" } });
+    fireEvent.click(screen.getByText("Continue"));
+    const sent = onSubmit.mock.calls[0][0] as { question_id: string }[];
+    expect(sent.map((a) => a.question_id)).toEqual(["d9", "a1", "a2"]);
   });
 });
