@@ -24,6 +24,14 @@
 -- blanks cannot be worked out from it at export time, and empty answer rows
 -- would be counted as answers by template_answer_counts.
 --
+-- A BLANK MUST SURVIVE A TEMPLATE EDIT
+-- A field shown on screen and left blank in every session has no answer row, so
+-- template_answer_counts (063) would call it a draft and the next template edit
+-- would delete or reword it, taking the blank with it. The function is
+-- replaced at the end: for a task question it counts the answer rows plus the
+-- task results that list the question in during_question_ids without an answer
+-- to it. Such a field is then archived, like an answered one.
+--
 -- HOW THE TIMES CAN BE TRUSTED
 -- A tablet's clock may be wrong, so the client sends the tap times and its own
 -- clock at the moment of sending, in received_at. A BEFORE INSERT OR UPDATE
@@ -238,3 +246,51 @@ $$;
 -- protocol. No client calls it, and the review trigger of 054 runs as the
 -- table owner, so nothing depends on those grants.
 REVOKE ALL ON FUNCTION template_protocol_snapshot(uuid) FROM public, anon, authenticated;
+
+-- ── the counts see a field that was shown and left blank ─────
+-- Same signature, guard and other two branches as 063. A question both listed
+-- and answered in one task result counts once, as its answer row.
+CREATE OR REPLACE FUNCTION template_answer_counts(tid uuid)
+RETURNS TABLE (kind text, ref_id uuid, n bigint)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public AS $$
+  SELECT 'task_question'::text, c.id, c.n
+    FROM (
+      SELECT tq.id,
+             (SELECT count(*) FROM task_question_answers tqa
+               WHERE tqa.question_id = tq.id)
+           + (SELECT count(*) FROM task_results tr
+               WHERE tq.id = ANY (tr.during_question_ids)
+                 AND NOT EXISTS (SELECT 1 FROM task_question_answers tqa
+                                  WHERE tqa.task_result_id = tr.id
+                                    AND tqa.question_id = tq.id)) AS n
+        FROM task_questions tq
+        JOIN template_tasks tt ON tt.id = tq.task_id
+       WHERE tt.template_id = tid
+         AND can_use_template(tid)
+    ) c
+   WHERE c.n > 0
+
+  UNION ALL
+
+  SELECT 'interview_question'::text, q.id, count(ia.id)
+    FROM template_questions q
+    LEFT JOIN interview_answers ia ON ia.question_id = q.id
+   WHERE q.template_id = tid
+     AND can_use_template(tid)
+   GROUP BY q.id
+  HAVING count(ia.id) > 0
+
+  UNION ALL
+
+  SELECT 'error_type'::text, et.id, count(el.id)
+    FROM template_error_types et
+    LEFT JOIN error_logs el ON el.error_type_id = et.id
+   WHERE et.template_id = tid
+     AND can_use_template(tid)
+   GROUP BY et.id
+  HAVING count(el.id) > 0;
+$$;
+
+REVOKE ALL ON FUNCTION template_answer_counts(uuid) FROM public;
+GRANT EXECUTE ON FUNCTION template_answer_counts(uuid) TO authenticated;

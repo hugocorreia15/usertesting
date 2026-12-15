@@ -523,6 +523,48 @@ BEGIN
          THEN 'PASS' ELSE 'FAIL' END, '');
 END $corr$;
 
+-- ── 27 to 29. a field shown and left blank is not a draft ───
+-- With no answer row it would count as nothing, and the next template edit would
+-- delete or reword it. template_answer_counts is guarded by can_use_template,
+-- which reads auth.uid(), so the caller has to be the template's owner.
+DO $blank$
+DECLARE
+  v_tpl uuid; v_task2 uuid; v_tr uuid; v_sess uuid; v_owner uuid;
+  v_listed uuid; v_both uuid; v_idle uuid; v_n bigint; v_rows int;
+BEGIN
+  SELECT v::uuid INTO v_tpl FROM _fx WHERE k = 'tpl';
+  SELECT user_id INTO v_owner FROM templates WHERE id = v_tpl;
+  SELECT id INTO v_sess FROM test_sessions WHERE template_id = v_tpl LIMIT 1;
+
+  INSERT INTO template_tasks (template_id, name, sort_order)
+    VALUES (v_tpl, 'ZZ blank task', 1) RETURNING id INTO v_task2;
+  INSERT INTO task_questions (task_id, question_text, question_type, answer_timing, sort_order)
+    VALUES (v_task2, 'Listed, no answer', 'number', 'during', 0) RETURNING id INTO v_listed;
+  INSERT INTO task_questions (task_id, question_text, question_type, answer_timing, sort_order)
+    VALUES (v_task2, 'Listed and answered', 'number', 'during', 1) RETURNING id INTO v_both;
+  INSERT INTO task_questions (task_id, question_text, question_type, answer_timing, sort_order)
+    VALUES (v_task2, 'Neither', 'number', 'during', 2) RETURNING id INTO v_idle;
+
+  INSERT INTO task_results (session_id, task_id, during_question_ids)
+    VALUES (v_sess, v_task2, ARRAY[v_listed, v_both]) RETURNING id INTO v_tr;
+  INSERT INTO task_question_answers (task_result_id, question_id, answer_text, number_value)
+    VALUES (v_tr, v_both, '2', 2);
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_owner::text)::text, true);
+
+  SELECT n INTO v_n FROM template_answer_counts(v_tpl) WHERE ref_id = v_listed;
+  INSERT INTO _result VALUES (27, 'a field listed without an answer is counted',
+    CASE WHEN v_n = 1 THEN 'PASS' ELSE 'FAIL' END, 'n=' || COALESCE(v_n::text, 'null'));
+
+  SELECT n INTO v_n FROM template_answer_counts(v_tpl) WHERE ref_id = v_both;
+  INSERT INTO _result VALUES (28, 'a field both listed and answered counts once',
+    CASE WHEN v_n = 1 THEN 'PASS' ELSE 'FAIL' END, 'n=' || COALESCE(v_n::text, 'null'));
+
+  SELECT count(*) INTO v_rows FROM template_answer_counts(v_tpl) WHERE ref_id = v_idle;
+  INSERT INTO _result VALUES (29, 'a field neither listed nor answered is not returned',
+    CASE WHEN v_rows = 0 THEN 'PASS' ELSE 'FAIL' END, 'rows=' || v_rows);
+END $blank$;
+
 DO $after$
 DECLARE v_tr uuid; v_q1 uuid; r record;
 BEGIN
