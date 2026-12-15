@@ -35,8 +35,9 @@ export const Route = createFileRoute("/sessions/$sessionId/live")({
 
 type UndoEntry =
   | { kind: "action" }
-  | { kind: "error"; logId: string }
-  | { kind: "hesitation"; logId: string };
+  // In the order of the presses, not of the server's answers: `saved` gives the
+  // id of the log once it is there, or null when it never got there.
+  | { kind: "error" | "hesitation"; press: number; saved: Promise<string | null> };
 
 function LiveSessionPage() {
   const { sessionId } = Route.useParams();
@@ -62,7 +63,9 @@ function LiveSessionPage() {
   const [waitingForSus, setWaitingForSus] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [savingAnswers, setSavingAnswers] = useState(false);
-  const upsertTaskQuestionAnswer = useUpsertTaskQuestionAnswer();
+  // While a result is on its way nothing more can be added to its task.
+  const [savingResult, setSavingResult] = useState(false);
+  const upsertTaskQuestionAnswer = useUpsertTaskQuestionAnswer({ waitForRead: false });
   const resetTaskResult = useResetTaskResult();
   // Corrections leave no trace in the results, so they are recorded as they
   // happen (migration 055). The marker says this visit was being recorded.
@@ -175,6 +178,9 @@ function LiveSessionPage() {
   ) ?? [];
   const currentTaskResult = taskResults[currentTaskIndex];
 
+  const shownTask = useRef<string | undefined>(undefined);
+  shownTask.current = currentTaskResult?.id;
+
   const counts = useLiveCounts(currentTaskResult, `avalux-live-actions-${sessionId}-${currentTaskIndex}`);
 
   // A task that was closed before shows the time it was saved with, like its
@@ -265,7 +271,7 @@ function LiveSessionPage() {
   }
 
   const handleComplete = (status: CompletionStatus) => {
-    if (blockedForParticipant) return;
+    if (blockedForParticipant || savingResult) return;
     timer.pause();
     setPendingStatus(status);
     // A clock that was never started is a slip far more often than a fact, and
@@ -277,6 +283,7 @@ function LiveSessionPage() {
   // The outcome was pressed by mistake: the task goes on, and so does its
   // clock, as if the button had never been touched.
   const handleBackToTask = () => {
+    if (savingResult) return;
     setShowSeq(false);
     setShowNoTime(false);
     setPendingStatus(null);
@@ -285,23 +292,26 @@ function LiveSessionPage() {
 
   // False when it could not be saved: the task stays on screen as it was.
   const saveResult = async (result: Parameters<typeof updateTaskResult.mutateAsync>[0]) => {
+    setSavingResult(true);
     try {
       await updateTaskResult.mutateAsync(result);
       return true;
     } catch {
       toast.error("The result was not saved. Try again.");
       return false;
+    } finally {
+      setSavingResult(false);
     }
   };
 
   const handleSkip = async () => {
-    if (blockedForParticipant) return;
+    if (blockedForParticipant || savingResult) return;
     timer.pause();
     if (currentTaskResult) {
       const saved = await saveResult({
         id: currentTaskResult.id,
         completion_status: "skipped",
-        time_seconds: timer.seconds,
+        time_seconds: timeToSave(timer.seconds),
         action_count: counts.actionCount,
         // The log keeps what happened before the skip, so its row says the same.
         error_count: counts.errorTotal,
@@ -309,13 +319,16 @@ function LiveSessionPage() {
         // A skipped task has no list, also one left by an earlier close.
         during_question_ids: duringIdsOnSkip(showDuringPanel),
       });
-      if (!saved) return;
+      if (!saved) {
+        timer.undoPause();
+        return;
+      }
     }
     advanceToNext();
   };
 
   const handleSeqSelect = async (rating: number) => {
-    setShowSeq(false);
+    if (savingResult) return;
     if (currentTaskResult && pendingStatus) {
       const saved = await saveResult({
         id: currentTaskResult.id,
@@ -333,12 +346,10 @@ function LiveSessionPage() {
           currentTaskResult.during_question_ids,
         ),
       });
-      // Back to the question, so the same press can be tried again.
-      if (!saved) {
-        setShowSeq(true);
-        return;
-      }
+      // The question stays open until then, so the same press can be tried again.
+      if (!saved) return;
     }
+    setShowSeq(false);
     // If session has a join_code, participant answers questions on their side
     if (session.join_code) {
       advanceToNext();
@@ -387,23 +398,28 @@ function LiveSessionPage() {
     }
     setCurrentTaskIndex(nextIndex);
     updateSession.mutate({ id: sessionId, current_task_index: nextIndex });
-    leaveTask();
+    leaveTask({ finished: true });
   };
 
   // What belongs to the task on screen and not to the next one. Its counters
-  // need nothing here: they follow the task (useLiveCounts).
-  const leaveTask = () => {
+  // need nothing here: they follow the task (useLiveCounts). Its clock does the
+  // same when the task is left unfinished; a finished one has its time saved.
+  const leaveTask = ({ finished }: { finished: boolean }) => {
     setUndoStack([]);
     setPendingStatus(null);
     setShowSeq(false);
     setShowNoTime(false);
     setShowTaskQuestions(false);
-    timer.reset();
+    if (finished) timer.reset();
+    else timer.pause();
   };
 
   // Go back one task. It shows what was saved for it, and closing it again
-  // saves the same unless something changed; Reset Task starts it afresh.
+  // saves the same unless something changed; Reset Task starts it afresh. The
+  // task left behind keeps its clock, stopped, beside the counts it keeps: a
+  // clock back at zero under them would look like a whole measurement.
   const handlePrevious = () => {
+    if (savingResult) return;
     const prevIndex = Math.max(0, currentTaskIndex - 1);
     if (prevIndex === currentTaskIndex) return;
     logModeration("step_back", {
@@ -413,7 +429,7 @@ function LiveSessionPage() {
     });
     setCurrentTaskIndex(prevIndex);
     updateSession.mutate({ id: sessionId, current_task_index: prevIndex });
-    leaveTask();
+    leaveTask({ finished: false });
   };
 
   // Wipe the current task back to unattempted (metrics, answers, logs).
@@ -429,53 +445,65 @@ function LiveSessionPage() {
       return;
     }
     counts.clear();
-    leaveTask();
+    leaveTask({ finished: true });
     toast.success("Task reset");
   };
 
   const handleAction = () => {
+    if (savingResult) return;
     counts.addAction(1);
     setUndoStack((s) => [...s, { kind: "action" }]);
   };
 
-  const handleLogError = async (errorTypeId: string) => {
-    const press = counts.addError(errorTypeId);
-    if (currentTaskResult) {
-      try {
-        const log = await createErrorLog.mutateAsync({
-          task_result_id: currentTaskResult.id,
-          error_type_id: errorTypeId,
-          timestamp_seconds: parseFloat(timer.seconds.toFixed(1)),
-          description: null,
-        });
-        counts.logged(press, log.id);
-        setUndoStack((s) => [...s, { kind: "error", logId: log.id }]);
-      } catch {
-        toast.error("Failed to log error");
-      }
-    }
+  /** Counts now, and remembers the press so that it can be undone at once. */
+  const keepPress = (
+    kind: "error" | "hesitation",
+    press: number,
+    log: Promise<{ id: string }>,
+  ) => {
+    const saved = log.then(
+      ({ id }) => {
+        counts.logged(press, id);
+        return id;
+      },
+      () => {
+        toast.error(`Failed to log ${kind}`);
+        return null;
+      },
+    );
+    setUndoStack((s) => [...s, { kind, press, saved }]);
   };
 
-  const handleLogHesitation = async () => {
-    const press = counts.addHesitation();
-    if (currentTaskResult) {
-      try {
-        const log = await createHesitationLog.mutateAsync({
-          task_result_id: currentTaskResult.id,
-          timestamp_seconds: parseFloat(timer.seconds.toFixed(1)),
-          note: null,
-        });
-        counts.logged(press, log.id);
-        setUndoStack((s) => [...s, { kind: "hesitation", logId: log.id }]);
-      } catch {
-        toast.error("Failed to log hesitation");
-      }
-    }
+  const handleLogError = (errorTypeId: string) => {
+    if (savingResult || !currentTaskResult) return;
+    keepPress(
+      "error",
+      counts.addError(errorTypeId),
+      createErrorLog.mutateAsync({
+        task_result_id: currentTaskResult.id,
+        error_type_id: errorTypeId,
+        timestamp_seconds: parseFloat(timer.seconds.toFixed(1)),
+        description: null,
+      }),
+    );
   };
 
-  const handleUndo = () => {
+  const handleLogHesitation = () => {
+    if (savingResult || !currentTaskResult) return;
+    keepPress(
+      "hesitation",
+      counts.addHesitation(),
+      createHesitationLog.mutateAsync({
+        task_result_id: currentTaskResult.id,
+        timestamp_seconds: parseFloat(timer.seconds.toFixed(1)),
+        note: null,
+      }),
+    );
+  };
+
+  const handleUndo = async () => {
     const entry = undoStack[undoStack.length - 1];
-    if (!entry) return;
+    if (!entry || savingResult) return;
     setUndoStack((s) => s.slice(0, -1));
     logModeration(
       entry.kind === "action" ? "undo_action" : entry.kind === "error" ? "undo_error" : "undo_hesitation",
@@ -486,16 +514,19 @@ function LiveSessionPage() {
       toast.info("Action undone");
       return;
     }
-    counts.remove(entry.logId);
-    // Still in the log, so it counts again and can be undone again.
-    const onError = () => {
-      counts.restore(entry.logId);
-      setUndoStack((s) => [...s, entry]);
-      toast.error("It was not undone. Try again.");
-    };
-    if (entry.kind === "error") deleteErrorLog.mutate(entry.logId, { onError });
-    else deleteHesitationLog.mutate(entry.logId, { onError });
+    counts.undo(entry.press);
     toast.info(entry.kind === "error" ? "Error undone" : "Hesitation undone");
+    const task = currentTaskResult?.id;
+    const logId = await entry.saved;
+    if (logId === null) return;
+    try {
+      await (entry.kind === "error" ? deleteErrorLog : deleteHesitationLog).mutateAsync(logId);
+    } catch {
+      // Still in the log, so it counts again and can be undone again.
+      counts.redo(entry.press);
+      if (shownTask.current === task) setUndoStack((s) => [...s, entry]);
+      toast.error("It was not undone. Try again.");
+    }
   };
 
   const currentTask = currentTaskResult?.template_tasks;
@@ -504,7 +535,7 @@ function LiveSessionPage() {
   // Cockpit shortcuts: logging must not require looking away from the
   // participant. Disabled while typing or while any dialog is open.
   const shortcutsActive =
-    !showSeq && !showNoTime && !showTaskQuestions && !showResetConfirm && !waitingForSus;
+    !showSeq && !showNoTime && !showTaskQuestions && !showResetConfirm && !waitingForSus && !savingResult;
   shortcutHandler.current = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
@@ -639,7 +670,7 @@ function LiveSessionPage() {
           setShowSeq(true);
         }}
       />
-      <SeqRating open={showSeq} onSelect={handleSeqSelect} onBack={handleBackToTask} />
+      <SeqRating open={showSeq} saving={savingResult} onSelect={handleSeqSelect} onBack={handleBackToTask} />
       <TaskQuestionsDialog
         open={showTaskQuestions}
         questions={currentTaskResult?.template_tasks?.task_questions ?? []}

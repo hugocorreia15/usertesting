@@ -10,12 +10,14 @@ import { ChevronLeft } from "lucide-react";
 
 interface SeqRatingProps {
   open: boolean;
+  /** The rating is on its way: it stays open until the task is saved. */
+  saving?: boolean;
   onSelect: (rating: number) => void;
   /** The outcome was pressed by mistake: nothing is saved and the task goes on. */
   onBack: () => void;
 }
 
-export function SeqRating({ open, onSelect, onBack }: SeqRatingProps) {
+export function SeqRating({ open, saving = false, onSelect, onBack }: SeqRatingProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onBack()}>
       <DialogContent className="sm:max-w-md" onPointerDownOutside={(e) => e.preventDefault()}>
@@ -32,6 +34,7 @@ export function SeqRating({ open, onSelect, onBack }: SeqRatingProps) {
               aria-label={`${n} of 7`}
               variant="outline"
               className="h-12 w-12 text-lg transition-all duration-200 hover:text-primary hover:border-accent hover:bg-primary/5"
+              disabled={saving}
               onClick={() => onSelect(n)}
             >
               {n}
@@ -42,7 +45,7 @@ export function SeqRating({ open, onSelect, onBack }: SeqRatingProps) {
           <span>Very difficult</span>
           <span>Very easy</span>
         </div>
-        <Button variant="ghost" size="sm" className="self-start" onClick={onBack}>
+        <Button variant="ghost" size="sm" className="self-start" disabled={saving} onClick={onBack}>
           <ChevronLeft className="h-4 w-4" />
           Back to the task
         </Button>

@@ -377,9 +377,9 @@ export function useUpdateSession() {
         .eq("id", id);
       if (error) throw error;
     },
-    onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ["sessions"] });
-      qc.invalidateQueries({ queryKey: ["sessions", vars.id] });
+    onSuccess: (_data, { id, ...updates }) => {
+      qc.setQueryData<TestSessionWithRelations>(["sessions", id], (s) => s && { ...s, ...updates });
+      void qc.invalidateQueries({ queryKey: ["sessions"] });
     },
   });
 }
@@ -400,7 +400,18 @@ export function useUpdateTaskResult() {
       if (error) throw error;
       return data as TaskResult;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+    // Into the session already read, so that the cockpit goes on at once and
+    // with the right state: on a slow line reading it all again takes seconds,
+    // and whoever waits for this would wait for that too.
+    onSuccess: (row) => {
+      qc.setQueryData<TestSessionWithRelations>(["sessions", row.session_id], (s) =>
+        s && {
+          ...s,
+          task_results: s.task_results.map((tr) => (tr.id === row.id ? { ...tr, ...row } : tr)),
+        },
+      );
+      void qc.invalidateQueries({ queryKey: ["sessions"] });
+    },
   });
 }
 
@@ -474,7 +485,9 @@ export function useCreateErrorLog() {
       if (error) throw error;
       return data as ErrorLog;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["sessions"] });
+    },
   });
 }
 
@@ -486,7 +499,9 @@ export function useDeleteErrorLog() {
       const { error } = await supabase.from("error_logs").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["sessions"] });
+    },
   });
 }
 
@@ -497,7 +512,9 @@ export function useDeleteHesitationLog() {
       const { error } = await supabase.from("hesitation_logs").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["sessions"] });
+    },
   });
 }
 
@@ -515,7 +532,9 @@ export function useCreateHesitationLog() {
       if (error) throw error;
       return data as HesitationLog;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["sessions"] });
+    },
   });
 }
 
@@ -599,7 +618,12 @@ export function useDuringTaskAnswers(taskResultId: string | undefined, enabled: 
   });
 }
 
-export function useUpsertTaskQuestionAnswer() {
+/**
+ * A page that shows the saved answers waits until they were read again. The
+ * cockpit only moves on, so there `waitForRead` is false: with several answers
+ * on a slow line it would otherwise stand still for that long after each one.
+ */
+export function useUpsertTaskQuestionAnswer({ waitForRead = true } = {}) {
   const qc = useQueryClient();
   return useMutation({
     // Offline, the default pauses the call and nobody is told. A correction
@@ -636,7 +660,10 @@ export function useUpsertTaskQuestionAnswer() {
         );
       if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+    onSuccess: () => {
+      const read = qc.invalidateQueries({ queryKey: ["sessions"] });
+      return waitForRead ? read : undefined;
+    },
   });
 }
 

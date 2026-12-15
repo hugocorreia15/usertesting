@@ -12,13 +12,15 @@ interface Press {
   press: number;
   /** The row it became in the log, once the server has answered. */
   id?: string;
+  /** Taken back by the evaluator; the server may still be sending its log. */
+  undone?: boolean;
 }
 
 interface Local {
   key: string;
   errors: (Press & { type: string })[];
   hesitations: Press[];
-  /** Logs taken back here that the server may still be sending. */
+  /** Logs cleared by a reset that the server may still be sending. */
   removed: readonly string[];
   /** Actions counted on this page; null while the saved number stands. */
   actions: number | null;
@@ -51,9 +53,10 @@ function merge<S extends { id: string }, P extends Press>(
   removed: readonly string[],
 ) {
   const known = new Set(server.map((l) => l.id));
+  const undone = new Set(presses.flatMap((p) => (p.undone && p.id ? p.id : [])));
   return {
-    logs: server.filter((l) => !removed.includes(l.id)),
-    presses: presses.filter((p) => !p.id || (!known.has(p.id) && !removed.includes(p.id))),
+    logs: server.filter((l) => !removed.includes(l.id) && !undone.has(l.id)),
+    presses: presses.filter((p) => !p.undone && !(p.id && known.has(p.id))),
   };
 }
 
@@ -115,17 +118,16 @@ export function useLiveCounts(task: CountedTask | undefined, key: string) {
     setLocal((l) => ({ ...l, hesitations: [...l.hesitations, { press }] }));
     return press;
   };
-  /** The press is in the log now, so it is not counted a second time. */
-  const logged = useCallback((press: number, id: string) => {
-    const mark = <P extends Press>(p: P) => (p.press === press ? { ...p, id } : p);
+  const change = useCallback((press: number, to: Partial<Press>) => {
+    const mark = <P extends Press>(p: P) => (p.press === press ? { ...p, ...to } : p);
     setLocal((l) => ({ ...l, errors: l.errors.map(mark), hesitations: l.hesitations.map(mark) }));
   }, []);
-  const remove = useCallback((id: string) => {
-    setLocal((l) => ({ ...l, removed: [...l.removed, id] }));
-  }, []);
-  const restore = useCallback((id: string) => {
-    setLocal((l) => ({ ...l, removed: l.removed.filter((r) => r !== id) }));
-  }, []);
+  /** The press is in the log now, so it is not counted a second time. */
+  const logged = useCallback((press: number, id: string) => change(press, { id }), [change]);
+  /** Stops counting at once, also while the press is still on its way to the log. */
+  const undo = useCallback((press: number) => change(press, { undone: true }), [change]);
+  /** It could not be taken back, so it counts again. */
+  const redo = useCallback((press: number) => change(press, { undone: false }), [change]);
 
   /** After a reset: nothing recorded so far counts, also what this page still holds. */
   const clear = () => {
@@ -153,8 +155,8 @@ export function useLiveCounts(task: CountedTask | undefined, key: string) {
     addError,
     addHesitation,
     logged,
-    remove,
-    restore,
+    undo,
+    redo,
     clear,
     /** The result holds the number now. */
     saved: forget,
