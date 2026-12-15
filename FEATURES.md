@@ -444,7 +444,7 @@ static half refetches.
 Four tests in `src/hooks/__tests__/` cover the batching, the column mapping,
 the rejection reaching the caller, and the retry.
 
-### P3.19 Numbers entered during a task — BUILT, NOT YET DEPLOYED
+### P3.19 Numbers entered during a task — SHIPPED
 Some studies have the participant follow numbered steps somewhere else and note
 one short number per step (six meters, one value each). That was done on paper.
 A number question can now be asked "during the task": the participant's screen
