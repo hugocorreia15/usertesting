@@ -6,7 +6,7 @@ afterEach(cleanup);
 
 /** A field, what it sent, and the stored value the page can read again. */
 function field(first = "") {
-  const { result, rerender } = renderHook(({ stored }) => useFollowed(stored), { initialProps: { stored: first } });
+  const { result, rerender } = renderHook(({ stored }) => useFollowed(stored, (a, b) => a === b), { initialProps: { stored: first } });
   const send = vi.fn<(v: string) => Promise<void>>().mockResolvedValue(undefined);
   const failed = vi.fn();
   return {

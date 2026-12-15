@@ -144,6 +144,17 @@ describe("a session page", () => {
     expect(server.session.reads).toBe(1);
   });
 
+  it.each([
+    ["without during-task questions", { timing: "after" }],
+    ["without a join code", { join_code: null }],
+  ])("does not read a kept session %s again when it opens", async (_name, over) => {
+    server.session.value = makeSession([], over);
+    (await open()).unmount();
+    await pass(5_000);
+    await open();
+    expect(server.session.reads).toBe(1);
+  });
+
   it("stops asking when it closes", async () => {
     const { unmount } = await open();
     unmount();

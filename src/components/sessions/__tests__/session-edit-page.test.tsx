@@ -1,363 +1,359 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ComponentType } from "react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import type { ComponentType, ReactNode } from "react";
 
 /**
- * The edit page reads the session again while it is open. Its other fields save
- * when they are left and differ from what is stored, so one that kept showing the
- * old value would write it over the answer that had just arrived.
+ * The edit page with its real session hook, against a small server.
+ *
+ * Only its number fields follow what is stored. Every other field copies the
+ * stored value when it appears and compares with the current one when it is left.
+ * So whatever is read again while the page is open must not bring such a field a
+ * newer answer: being looked at would then write the old one over it.
  */
-const page = vi.hoisted(() => ({
-  session: null as unknown,
-  saveAnswer: vi.fn(),
-  saveInterview: vi.fn(),
-  saveTask: vi.fn(),
-  saveSus: vi.fn(),
+type Row = Record<string, unknown>;
+const server = vi.hoisted(() => ({
+  session: null as unknown as Row & { task_results: (Row & { task_question_answers: Row[] })[]; interview_answers: Row[] },
+  reads: 0,
+  answerReads: 0,
+  writes: [] as unknown[],
+  failRead: false,
+  /** Holds back the answer to a request of this kind, already taken from the server. */
+  hold: { session: null as Promise<void> | null, answers: null as Promise<void> | null },
 }));
 
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    from: (table: string) => ({
+      select: () =>
+        table === "test_sessions"
+          ? {
+              eq: () => ({
+                single: async () => {
+                  server.reads++;
+                  const data = structuredClone(server.session);
+                  const fail = server.failRead;
+                  await server.hold.session;
+                  return fail ? { data: null, error: new Error("down") } : { data, error: null };
+                },
+              }),
+            }
+          : {
+              in: async (_column: string, ids: unknown[]) => {
+                server.answerReads++;
+                const data = structuredClone(
+                  server.session.task_results.filter((t) => ids.includes(t.id)).flatMap((t) => t.task_question_answers),
+                );
+                await server.hold.answers;
+                return { data, error: null };
+              },
+            },
+      upsert: async (row: Row) => {
+        server.writes.push(row.answer_text);
+        store(row.question_id as string, row);
+        return { error: null };
+      },
+      update: (row: Row) => ({
+        eq: async () => {
+          server.writes.push(row.answer_text);
+          Object.assign(server.session.interview_answers[0], row);
+          return { error: null };
+        },
+      }),
+    }),
+  },
+}));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: object) => ({ options, useParams: () => ({ sessionId: "s" }) }),
 }));
 vi.mock("@/components/layout/page-wrapper", () => ({
-  PageWrapper: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+  PageWrapper: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
 vi.mock("@/components/live/media-capture", () => ({ MediaCapture: () => null }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-// The real one opens a layer that jsdom cannot lay out.
-vi.mock("@/components/ui/select", () => {
-  const Part = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
-  return {
-    Select: ({ value, onValueChange, children }: { value: string; onValueChange: (v: string) => void; children: React.ReactNode }) => (
-      <select value={value} onChange={(e) => onValueChange(e.target.value)}>
-        <option value="" />
-        {children}
-      </select>
-    ),
-    SelectTrigger: () => null,
-    SelectValue: () => null,
-    SelectContent: Part,
-    SelectItem: ({ value, children }: { value: string; children: React.ReactNode }) => <option value={value}>{children}</option>,
-  };
-});
-vi.mock("@/hooks/use-sessions", () => ({
-  useOpenSession: () => ({ data: page.session, isLoading: false }),
-  useUpdateTaskResult: () => ({ mutateAsync: page.saveTask }),
-  useUpdateInterviewAnswer: () => ({ mutateAsync: page.saveInterview }),
-  useUpdateSession: () => ({ mutateAsync: vi.fn() }),
-  useUpsertSusAnswer: () => ({ mutateAsync: page.saveSus }),
-  useUpsertTaskQuestionAnswer: () => ({ mutateAsync: page.saveAnswer }),
-}));
 
+import { useOpenSession } from "@/hooks/use-sessions";
 import { Route } from "@/routes/sessions/$sessionId/edit";
 
 const Page = (Route as unknown as { options: { component: ComponentType } }).options.component;
 
-const question = (id: string, question_type: string, over = {}) => ({
-  id, question_type, question_text: id, sort_order: 0, answer_timing: "after", options: null,
-  rating_min: 1, rating_max: 5, ...over,
+/** An answer as the server has it, new, changed or (null) removed by a reset. */
+function store(question_id: string, over: Row | null) {
+  const tr = server.session.task_results[0];
+  const old = tr.task_question_answers.find((a) => a.question_id === question_id);
+  tr.task_question_answers = tr.task_question_answers.filter((a) => a !== old);
+  if (over) tr.task_question_answers.push({ id: `a-${question_id}`, task_result_id: "tr1", question_id, ...old, ...over });
+}
+const number = (value: number) => ({ answer_text: String(value), number_value: value, not_understood: false, received_at: `t${value}` });
+
+const question = (id: string, question_type: string, answer_timing: string) => ({
+  id, question_type, question_text: id, sort_order: 0, answer_timing, options: null,
 });
-const session = (over: {
-  answers?: Record<string, unknown>[];
-  interview?: string | null;
-  task?: Record<string, unknown>;
-  sus?: number;
-} = {}) => ({
-  user_id: "u",
+const makeSession = () => ({
+  id: "s", user_id: "u", join_code: "abc" as string | null,
   templates: { name: "Meters example" },
   participants: { name: "P1" },
-  interview_answers: [{ id: "i1", answer_text: over.interview ?? null }],
-  sus_answers: over.sus ? [{ question_number: 1, score: over.sus }] : [],
+  interview_answers: [{ id: "i1", answer_text: null }],
+  sus_answers: [],
   task_results: [
     {
-      id: "tr1", session_id: "s", sort_order: 0, completion_status: "success", notes: null, seq_rating: null,
-      time_seconds: null, action_count: null,
-      during_question_ids: null, ...over.task,
+      id: "tr1", session_id: "s", sort_order: 0, completion_status: "success", during_question_ids: null,
       template_tasks: {
         name: "Read the meters",
-        task_questions: [
-          question("open", "open"),
-          question("rating", "rating"),
-          question("choice", "single_choice", { options: ["Yes", "No"] }),
-        ],
+        task_questions: [question("Meter 1", "number", "during"), question("Meter 2", "number", "during"), question("open", "open", "after")],
       },
-      task_question_answers: over.answers ?? [],
+      task_question_answers: [] as Row[],
     },
   ],
 });
+/** The same session in a study that does not use numbers during a task. */
+const withoutNumbers = () => {
+  const s = makeSession();
+  s.task_results[0].template_tasks.task_questions.splice(0, 2);
+  return s;
+};
+
+let client: QueryClient;
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={client}>{children}</QueryClientProvider>
+);
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const expand = () => fireEvent.click(screen.getByText(/Read the meters/));
+const open = async () => {
+  const page = render(<Page />, { wrapper });
+  await pass(50);
+  expand();
+  return page;
+};
+/** The session as another page left it in the cache a few seconds ago. */
+const keep = async () => {
+  client.setQueryData(["sessions", "s"], structuredClone(server.session));
+  await pass(5_000);
+};
+const loading = () => screen.queryByText("Loading...") !== null;
+const area = (n: number) => screen.getAllByRole("textbox").filter((e) => e.tagName === "TEXTAREA")[n] as HTMLTextAreaElement;
+const openText = () => area(1);
+const interview = () => area(2);
+const meter = (n: number) =>
+  screen.getAllByRole("textbox").filter((e) => e.tagName === "INPUT")[n - 1] as HTMLInputElement;
+const type = (el: Element, value: string) => fireEvent.change(el, { target: { value } });
+const lookAt = async (el: Element) => {
+  fireEvent.focus(el);
+  fireEvent.blur(el);
+  await pass(50);
+};
+const leave = async (el: Element) => {
+  fireEvent.blur(el);
+  await pass(50);
+};
+const held = () => {
+  let release!: () => void;
+  return { promise: new Promise<void>((resolve) => (release = resolve)), release: () => release() };
+};
 
 beforeEach(() => {
-  for (const save of [page.saveAnswer, page.saveInterview, page.saveTask, page.saveSus]) save.mockResolvedValue(undefined);
+  vi.useFakeTimers();
+  onlineManager.setOnline(true);
+  client = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, retry: false } } });
+  Object.assign(server, {
+    session: makeSession(), reads: 0, answerReads: 0, writes: [], failRead: false,
+    hold: { session: null, answers: null },
+  });
 });
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  client.clear();
+  onlineManager.setOnline(true);
+  vi.useRealTimers();
 });
 
-function open(first = session()) {
-  page.session = first;
-  const { rerender } = render(<Page />);
-  fireEvent.click(screen.getByText(/Read the meters/));
-  return (next: ReturnType<typeof session>) => {
-    page.session = next;
-    rerender(<Page />);
-  };
-}
-const answer = (question_id: string, over: object) => ({
-  id: `a-${question_id}`, question_id, answer_text: null, selected_options: null, rating_value: null, ...over,
-});
-/** Notes, the open question and the interview answer, in page order. */
-const areas = () => {
-  const [notes, openText, interview] = screen
-    .getAllByRole("textbox")
-    .filter((e) => e.tagName === "TEXTAREA") as HTMLTextAreaElement[];
-  return { notes, openText, interview };
-};
-
-describe("the edit page when the session is read again", () => {
-  it("shows answers that arrived, and leaving their fields writes nothing", async () => {
-    const readAgain = open();
-    fireEvent.focus(areas().openText);
-    readAgain(
-      session({
-        answers: [
-          answer("open", { answer_text: "It was fine" }),
-          answer("rating", { rating_value: 4 }),
-          answer("choice", { selected_options: ["No"] }),
-        ],
-        interview: "Nothing to add",
-      }),
-    );
-    expect(areas().openText.value).toBe("It was fine");
-    expect(areas().interview.value).toBe("Nothing to add");
-    expect(screen.getByRole("radio", { name: "No" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("button", { name: "4" }).getAttribute("data-variant")).toBe("default");
-    fireEvent.blur(areas().openText);
-    fireEvent.blur(areas().interview);
-    await act(async () => {});
-    expect(page.saveAnswer).not.toHaveBeenCalled();
-    expect(page.saveInterview).not.toHaveBeenCalled();
+describe("opening the edit page", () => {
+  it.each([
+    ["without during-task questions", withoutNumbers()],
+    ["without a join code", { ...makeSession(), join_code: null }],
+  ])("reads a kept session %s no more than any other page", async (_name, session) => {
+    server.session = session as never;
+    await keep();
+    render(<Page />, { wrapper });
+    expect(loading()).toBe(false);
+    await pass(40_000);
+    expect(server.reads).toBe(0);
+    expect(server.answerReads).toBe(0);
   });
 
-  it("keeps what is being typed, and saves that", async () => {
-    const readAgain = open();
-    fireEvent.change(areas().openText, { target: { value: "My note" } });
-    readAgain(session({ answers: [answer("open", { answer_text: "It was fine" })] }));
-    expect(areas().openText.value).toBe("My note");
-    fireEvent.blur(areas().openText);
-    await waitFor(() => expect(page.saveAnswer).toHaveBeenCalledTimes(1));
-    expect(page.saveAnswer.mock.calls[0][0]).toMatchObject({ question_id: "open", answer_text: "My note" });
-    // Saved and read again: the field follows what is stored from here on.
-    readAgain(session({ answers: [answer("open", { answer_text: "My note" })] }));
-    readAgain(session({ answers: [answer("open", { answer_text: "Changed elsewhere" })] }));
-    expect(areas().openText.value).toBe("Changed elsewhere");
+  it("waits for what is stored now, so that looking at a field writes nothing", async () => {
+    store("open", { answer_text: "Old" });
+    await keep();
+    store("open", { answer_text: "It was fine" });
+    server.session.interview_answers[0].answer_text = "Nothing to add";
+    render(<Page />, { wrapper });
+    expect(loading()).toBe(true);
+    await pass(50);
+    expect(server.reads).toBe(1);
+    expand();
+    expect(openText().value).toBe("It was fine");
+    expect(interview().value).toBe("Nothing to add");
+    await lookAt(openText());
+    await lookAt(interview());
+    expect(server.writes).toEqual([]);
   });
 
-  it("saves the task with the stored values, not those from when the page opened", async () => {
-    const readAgain = open();
-    fireEvent.change(areas().notes, { target: { value: "Stopped twice" } });
-    readAgain(session({ task: { seq_rating: 6, time_seconds: 42 } }));
-    fireEvent.click(screen.getByRole("button", { name: "Save Task" }));
-    await waitFor(() => expect(page.saveTask).toHaveBeenCalled());
-    expect(page.saveTask.mock.calls[0][0]).toMatchObject({
-      id: "tr1", seq_rating: 6, time_seconds: 42, notes: "Stopped twice",
-    });
-  });
-});
-
-const settle = () => act(async () => {});
-const change = (el: Element, value: string) => fireEvent.change(el, { target: { value } });
-
-/** The two kinds of text that are saved when the field is left. */
-const texts = [
-  {
-    name: "an open question",
-    field: () => areas().openText,
-    read: (text: string | null) => session({ answers: text === null ? [] : [answer("open", { answer_text: text })] }),
-    saved: () => page.saveAnswer.mock.calls.map((c) => c[0].answer_text),
-  },
-  {
-    name: "an interview answer",
-    field: () => areas().interview,
-    read: (text: string | null) => session({ interview: text }),
-    saved: () => page.saveInterview.mock.calls.map((c) => c[0].answer_text),
-  },
-];
-
-describe.each(texts)("undoing an edit of $name", ({ field, read, saved }) => {
-  it("typed and deleted around an arrival: the arrived text stays and shows", async () => {
-    const readAgain = open();
-    change(field(), "My note");
-    readAgain(read("It was fine"));
-    expect(field().value).toBe("My note");
-    change(field(), "");
-    fireEvent.blur(field());
-    await settle();
-    expect(saved()).toEqual([]);
-    expect(field().value).toBe("It was fine");
+  it("shows the kept session when that read fails", async () => {
+    store("open", { answer_text: "Old" });
+    await keep();
+    server.failRead = true;
+    render(<Page />, { wrapper });
+    await pass(50);
+    expect(loading()).toBe(false);
+    expand();
+    expect(openText().value).toBe("Old");
   });
 
-  it("changed and put back over a stored text: the same", async () => {
-    const readAgain = open(read("Fine"));
-    change(field(), "Fine, I think");
-    change(field(), "Fine");
-    readAgain(read("It was hard"));
-    fireEvent.blur(field());
-    await settle();
-    expect(saved()).toEqual([]);
-    expect(field().value).toBe("It was hard");
+  it("shows the kept session at once without a connection, and stays when it returns", async () => {
+    await keep();
+    onlineManager.setOnline(false);
+    render(<Page />, { wrapper });
+    expect(loading()).toBe(false);
+    expand();
+    type(openText(), "Half a sent");
+    store("open", { answer_text: "It was fine" });
+    await act(async () => onlineManager.setOnline(true));
+    expect(loading()).toBe(false);
+    await pass(50);
+    expect(openText().value).toBe("Half a sent");
+    // No read that the fields beside it do not expect.
+    expect(server.reads).toBe(0);
   });
 
-  it("deleted after its save, left after the save is read back: the undo is saved", async () => {
-    const readAgain = open();
-    change(field(), "My note");
-    fireEvent.blur(field());
-    await settle();
-    change(field(), "");
-    readAgain(read("My note"));
-    expect(field().value).toBe("");
-    fireEvent.blur(field());
-    await settle();
-    expect(saved()).toEqual(["My note", ""]);
-    readAgain(read(""));
-    expect(field().value).toBe("");
-  });
-
-  it("deleted after its save, left before the save is read back: the undo is saved", async () => {
-    const readAgain = open();
-    change(field(), "My note");
-    fireEvent.blur(field());
-    await settle();
-    change(field(), "");
-    fireEvent.blur(field());
-    await settle();
-    expect(saved()).toEqual(["My note", ""]);
-    readAgain(read("My note")); // a read from between the two saves
-    expect(field().value).toBe("");
-    readAgain(read(""));
-    expect(field().value).toBe("");
-  });
-
-  it("deleted while its save is on its way: the undo goes out after it", async () => {
-    let done!: () => void;
-    const first = new Promise<void>((resolve) => (done = resolve));
-    page.saveAnswer.mockReturnValueOnce(first);
-    page.saveInterview.mockReturnValueOnce(first);
-    const readAgain = open();
-    change(field(), "My note");
-    fireEvent.blur(field());
-    await settle();
-    change(field(), "");
-    fireEvent.blur(field());
-    await settle();
-    // Two at once could reach the database in either order.
-    expect(saved()).toEqual(["My note"]);
-    readAgain(read("My note"));
-    await act(async () => done());
-    await settle();
-    expect(saved()).toEqual(["My note", ""]);
-    expect(field().value).toBe("");
-  });
-
-  it("looked at after its save, before and after another evaluator's text: nothing is saved", async () => {
-    const readAgain = open();
-    change(field(), "My note");
-    fireEvent.blur(field());
-    await settle();
-    fireEvent.blur(field());
-    await settle();
-    expect(field().value).toBe("My note");
-    readAgain(read("Changed elsewhere"));
-    expect(field().value).toBe("Changed elsewhere");
-    fireEvent.blur(field());
-    await settle();
-    expect(saved()).toEqual(["My note"]);
+  it("does not go back to Loading when a later read starts", async () => {
+    await keep();
+    onlineManager.setOnline(false);
+    render(<Page />, { wrapper });
+    expand();
+    type(openText(), "Half a sent");
+    onlineManager.setOnline(true);
+    const slow = held();
+    server.hold.session = slow.promise;
+    act(() => void client.invalidateQueries({ queryKey: ["sessions", "s"] }));
+    await pass(50);
+    expect(loading()).toBe(false);
+    expect(openText().value).toBe("Half a sent");
+    slow.release();
   });
 });
 
-describe("fields that are saved at once", () => {
-  it("a rating put back before its save is read back is saved, and stays on the screen", async () => {
-    const readAgain = open(session({ answers: [answer("rating", { rating_value: 3 })] }));
-    const shown = () => ["3", "4"].filter((n) => screen.getByRole("button", { name: n }).getAttribute("data-variant") === "default");
-    fireEvent.click(screen.getByRole("button", { name: "4" }));
-    await settle();
-    fireEvent.click(screen.getByRole("button", { name: "3" }));
-    await settle();
-    expect(page.saveAnswer.mock.calls.map((c) => c[0].rating_value)).toEqual([4, 3]);
-    readAgain(session({ answers: [answer("rating", { rating_value: 4 })] }));
-    expect(shown()).toEqual(["3"]);
+describe("an answer that arrives while the edit page is open", () => {
+  it.each([
+    ["an end-of-task answer", openText, () => store("open", { answer_text: "It was fine", received_at: "t1" })],
+    ["an interview answer", interview, () => void (server.session.interview_answers[0].answer_text = "Nothing to add")],
+  ])("%s is not overwritten by looking at its field, also when a number arrives with it", async (_name, field, arrive) => {
+    await open();
+    arrive();
+    await pass(11_000);
+    await lookAt(field());
+    expect(server.writes).toEqual([]);
+    store("Meter 1", number(7));
+    await pass(11_000);
+    expect(meter(1).value).toBe("7");
+    await lookAt(field());
+    expect(server.writes).toEqual([]);
   });
 
-  it("a SUS score put back before its save is read back is saved, and stays on the screen", async () => {
-    const readAgain = open(session({ sus: 3 }));
-    const score = () => screen.getAllByRole("combobox").slice(-10)[0] as HTMLSelectElement;
-    change(score(), "4");
-    await settle();
-    change(score(), "3");
-    await settle();
-    expect(page.saveSus.mock.calls.map((c) => c[0].score)).toEqual([4, 3]);
-    readAgain(session({ sus: 4 }));
-    expect(score().value).toBe("3");
-    readAgain(session({ sus: 5 }));
-    expect(score().value).toBe("5");
+  it("a number shows in its untouched field, changes there, and goes blank after a reset, without reading the session", async () => {
+    await open();
+    expect(server.reads).toBe(1);
+    store("Meter 2", number(7));
+    await pass(11_000);
+    expect(meter(2).value).toBe("7");
+    store("Meter 2", number(8));
+    await pass(10_000);
+    expect(meter(2).value).toBe("8");
+    expect(meter(1).value).toBe("");
+    store("Meter 2", null);
+    await pass(10_000);
+    expect(meter(2).value).toBe("");
+    await lookAt(meter(2));
+    expect(server.writes).toEqual([]);
+    expect(server.reads).toBe(1);
+  });
+
+  it("an end-of-task answer alone starts no repeated requests", async () => {
+    await open();
+    await pass(30_000);
+    const before = server.answerReads;
+    store("open", { answer_text: "It was fine", received_at: "t1" });
+    await pass(60_000);
+    expect(server.answerReads - before).toBe(6); // one every 10 s, as before it
+    expect(server.reads).toBe(1);
+  });
+
+  it("a number typed and deleted around an arrival stays the participant's", async () => {
+    await open();
+    type(meter(1), "4");
+    store("Meter 1", number(7));
+    await pass(11_000);
+    expect(meter(1).value).toBe("4");
+    type(meter(1), "");
+    await leave(meter(1));
+    expect(server.writes).toEqual([]);
+    expect(meter(1).value).toBe("7");
+  });
+
+  it("an answer to the small query that is older than the session does not bring back an old number", async () => {
+    store("Meter 1", number(2));
+    await open();
+    const slow = held();
+    server.hold.answers = slow.promise;
+    await pass(10_000); // asked, and answered with 2, but still on its way
+    server.hold.answers = null;
+    type(meter(1), "4");
+    await leave(meter(1)); // saved, and the session read again
+    expect(server.reads).toBe(2);
+    slow.release();
+    await pass(50);
+    expect(meter(1).value).toBe("4");
+    expand();
+    expand(); // the field appears anew, from what the page holds
+    expect(meter(1).value).toBe("4");
+    await pass(20_000);
+    expect(meter(1).value).toBe("4");
+    expect(server.writes).toEqual(["4"]);
+  });
+
+  it("leaves the kept session alone, so the session page reads all of it", async () => {
+    const page = await open();
+    store("Meter 1", number(7));
+    await pass(11_000);
+    expect(meter(1).value).toBe("7");
+    page.unmount();
+    const before = server.reads;
+    const { result } = renderHook(() => useOpenSession("s"), { wrapper });
+    await pass(50);
+    expect(server.reads).toBe(before + 1);
+    store("open", { answer_text: "It was fine", received_at: "t1" });
+    await pass(11_000);
+    expect(server.reads).toBe(before + 2);
+    expect(result.current.data?.task_results[0].task_question_answers.map((a) => a.answer_text)).toEqual(["7", "It was fine"]);
   });
 });
 
-describe("fields that wait for Save Task", () => {
-  const status = () => screen.getAllByRole("combobox")[0] as HTMLSelectElement;
-  const time = () => screen.getAllByRole("spinbutton")[0] as HTMLInputElement;
-  const save = async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Save Task" }));
-    await settle();
-    return page.saveTask.mock.calls.slice(-1)[0][0];
-  };
-
-  it.each([true, false])("a value put back does not go over the one that arrived (field left first: %s)", async (left) => {
-    const readAgain = open();
-    change(time(), "42");
-    change(areas().notes, "x");
-    readAgain(session({ task: { time_seconds: 50, notes: "Stopped twice", completion_status: "partial" } }));
-    change(time(), "");
-    change(areas().notes, "");
-    if (left) {
-      fireEvent.blur(time());
-      fireEvent.blur(areas().notes);
-      expect(time().value).toBe("50");
-      expect(areas().notes.value).toBe("Stopped twice");
-    }
-    expect(await save()).toMatchObject({ time_seconds: 50, notes: "Stopped twice", completion_status: "partial" });
-  });
-
-  it("a status put back shows the one that arrived", () => {
-    const readAgain = open();
-    change(status(), "failure");
-    readAgain(session({ task: { completion_status: "partial" } }));
-    expect(status().value).toBe("failure");
-    change(status(), "success");
-    expect(status().value).toBe("partial");
-  });
-
-  it("a value put back after it was saved is saved again, and does not return", async () => {
-    const readAgain = open();
-    change(time(), "42");
-    change(status(), "failure");
-    expect(await save()).toMatchObject({ time_seconds: 42, completion_status: "failure" });
-    change(time(), "");
-    fireEvent.blur(time());
-    change(status(), "success");
-    readAgain(session({ task: { time_seconds: 42, completion_status: "failure" } }));
-    expect(time().value).toBe("");
-    expect(status().value).toBe("success");
-    expect(await save()).toMatchObject({ time_seconds: null, completion_status: "success" });
-  });
-
-  it("a failed save keeps what was typed, and the next one sends it", async () => {
-    page.saveTask.mockRejectedValueOnce(new Error("offline"));
-    const readAgain = open();
-    change(time(), "42");
-    await save();
-    readAgain(session({ task: { time_seconds: 50 } }));
-    expect(time().value).toBe("42");
-    expect(await save()).toMatchObject({ time_seconds: 42 });
-    expect(page.saveTask).toHaveBeenCalledTimes(2);
+describe("the fields that are not numbers", () => {
+  it("send every edit at once, whether or not the session has been read again", async () => {
+    server.session = withoutNumbers() as never;
+    await open();
+    const slow = held();
+    server.hold.session = slow.promise;
+    type(openText(), "1");
+    await leave(openText());
+    type(openText(), "2");
+    await leave(openText());
+    expand();
+    expand();
+    type(openText(), "3");
+    await leave(openText());
+    expect(server.writes).toEqual(["1", "2", "3"]);
+    slow.release();
+    await pass(50);
+    expect(server.session.task_results[0].task_question_answers[0].answer_text).toBe("3");
   });
 });

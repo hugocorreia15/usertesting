@@ -1,7 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
 export interface Followed<T> {
   value: T;
   change: (value: T) => void;
@@ -33,7 +31,7 @@ export interface Followed<T> {
  */
 export function useFollowed<T>(
   stored: T,
-  same: (kept: T, next: T) => boolean = sameJson,
+  same: (kept: T, next: T) => boolean,
 ): Followed<T> {
   const [value, setValue] = useState(stored);
   const field = useRef({

@@ -17,14 +17,13 @@ import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
-  useOpenSession,
+  useSessionToEdit,
   useUpdateTaskResult,
   useUpdateInterviewAnswer,
   useUpdateSession,
   useUpsertSusAnswer,
   useUpsertTaskQuestionAnswer,
 } from "@/hooks/use-sessions";
-import { useFollowed } from "@/hooks/use-followed";
 import { COMPLETION_STATUS, SEQ_SCALE } from "@/lib/constants";
 import { SUS_QUESTIONS } from "@/lib/sus";
 import { fieldsToCorrect } from "@/lib/answer-state";
@@ -40,7 +39,7 @@ export const Route = createFileRoute("/sessions/$sessionId/edit")({
 
 function SessionEditPage() {
   const { sessionId } = Route.useParams();
-  const { data: session, isLoading } = useOpenSession(sessionId);
+  const { data: session, isLoading } = useSessionToEdit(sessionId);
   const updateTaskResult = useUpdateTaskResult();
   const updateInterviewAnswer = useUpdateInterviewAnswer();
   const updateSession = useUpdateSession();
@@ -73,9 +72,8 @@ function SessionEditPage() {
     try {
       await updateTaskResult.mutateAsync({ id: trId, ...updates } as any);
       toast.success("Task result saved");
-    } catch (error) {
+    } catch {
       toast.error("Failed to save");
-      throw error;
     }
   };
 
@@ -210,30 +208,15 @@ function TaskResultEditor({
     },
   ) => Promise<void>;
 }) {
-  const status = useFollowed<string>(taskResult.completion_status || "");
-  const time = useFollowed<string>(taskResult.time_seconds?.toString() ?? "");
-  const actions = useFollowed<string>(taskResult.action_count?.toString() ?? "");
-  const seq = useFollowed<string>(taskResult.seq_rating?.toString() ?? "");
-  const notes = useFollowed<string>(taskResult.notes ?? "");
-
-  // One write for the five of them, with what each holds once it is left: one
-  // that was put back as it was sends what is stored now.
-  const saveTask = () => {
-    const timeText = time.leave().value;
-    const actionsText = actions.leave().value;
-    const seqText = seq.leave().value;
-    const sending = onSave({
-      completion_status: status.leave().value || null,
-      time_seconds: timeText ? parseFloat(timeText) : null,
-      action_count: actionsText ? parseInt(actionsText) : null,
-      seq_rating: seqText ? parseInt(seqText) : null,
-      notes: notes.leave().value || null,
-    });
-    sending.catch(() => {}); // The page has told.
-    for (const field of [status, time, actions, seq, notes]) {
-      field.save(() => sending)?.catch(() => {});
-    }
-  };
+  const [status, setStatus] = useState(taskResult.completion_status || "");
+  const [time, setTime] = useState(
+    taskResult.time_seconds?.toString() ?? "",
+  );
+  const [actions, setActions] = useState(
+    taskResult.action_count?.toString() ?? "",
+  );
+  const [seq, setSeq] = useState(taskResult.seq_rating?.toString() ?? "");
+  const [notes, setNotes] = useState(taskResult.notes ?? "");
 
   const taskQuestions: TaskQuestion[] = taskResult.template_tasks?.task_questions ?? [];
   const questionAnswers: TaskQuestionAnswer[] = taskResult.task_question_answers ?? [];
@@ -259,9 +242,9 @@ function TaskResultEditor({
         <span className="font-medium">
           {index + 1}. {taskResult.template_tasks.name}
         </span>
-        {status.value && (
+        {status && (
           <span className="ml-auto text-sm capitalize text-muted-foreground">
-            {status.value}
+            {status}
           </span>
         )}
       </div>
@@ -270,13 +253,7 @@ function TaskResultEditor({
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-2">
               <Label>Status</Label>
-              <Select
-                value={status.value}
-                onValueChange={(v) => {
-                  status.change(v);
-                  status.leave();
-                }}
-              >
+              <Select value={status} onValueChange={setStatus}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select" />
                 </SelectTrigger>
@@ -293,29 +270,21 @@ function TaskResultEditor({
               <Label>Time (seconds)</Label>
               <Input
                 type="number"
-                value={time.value}
-                onChange={(e) => time.change(e.target.value)}
-                onBlur={time.leave}
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
               />
             </div>
             <div className="space-y-2">
               <Label>Actions</Label>
               <Input
                 type="number"
-                value={actions.value}
-                onChange={(e) => actions.change(e.target.value)}
-                onBlur={actions.leave}
+                value={actions}
+                onChange={(e) => setActions(e.target.value)}
               />
             </div>
             <div className="space-y-2">
               <Label>SEQ (1-7)</Label>
-              <Select
-                value={seq.value}
-                onValueChange={(v) => {
-                  seq.change(v);
-                  seq.leave();
-                }}
-              >
+              <Select value={seq} onValueChange={setSeq}>
                 <SelectTrigger>
                   <SelectValue placeholder="—" />
                 </SelectTrigger>
@@ -332,9 +301,8 @@ function TaskResultEditor({
           <div className="space-y-2">
             <Label>Notes</Label>
             <Textarea
-              value={notes.value}
-              onChange={(e) => notes.change(e.target.value)}
-              onBlur={notes.leave}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
               rows={2}
             />
           </div>
@@ -374,7 +342,18 @@ function TaskResultEditor({
           )}
 
           <div className="flex justify-end">
-            <Button size="sm" onClick={saveTask}>
+            <Button
+              size="sm"
+              onClick={() =>
+                onSave({
+                  completion_status: status || null,
+                  time_seconds: time ? parseFloat(time) : null,
+                  action_count: actions ? parseInt(actions) : null,
+                  seq_rating: seq ? parseInt(seq) : null,
+                  notes: notes || null,
+                })
+              }
+            >
               Save Task
             </Button>
           </div>
@@ -403,12 +382,23 @@ function EditableQuestionAnswer({
     corrected_at?: string | null;
   }) => Promise<void>;
 }) {
-  const text = useFollowed(existing?.answer_text ?? "");
-  const selected = useFollowed<string[]>((existing?.selected_options as string[]) ?? []);
-  const rating = useFollowed<number | null>(existing?.rating_value ?? null);
-  const mediaUrl = useFollowed<string | null>(existing?.media_url ?? null);
+  const [text, setText] = useState(existing?.answer_text ?? "");
+  const [selected, setSelected] = useState<string[]>(
+    (existing?.selected_options as string[]) ?? [],
+  );
+  const [rating, setRating] = useState<number | null>(existing?.rating_value ?? null);
+  const [mediaUrl, setMediaUrl] = useState<string | null>(existing?.media_url ?? null);
   const options = (question.options as string[]) ?? [];
   const isMedia = question.question_type === "audio" || question.question_type === "video" || question.question_type === "photo";
+
+  const save = (data: {
+    answer_text?: string | null;
+    selected_options?: string[] | null;
+    rating_value?: number | null;
+    media_url?: string | null;
+  }) => {
+    onSave(data);
+  };
 
   return (
     <div className="space-y-2 rounded-md border p-3">
@@ -425,19 +415,23 @@ function EditableQuestionAnswer({
 
       {question.question_type === "open" && (
         <Textarea
-          value={text.value}
-          onChange={(e) => text.change(e.target.value)}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
           rows={2}
-          onBlur={() => void text.save((v) => onSave({ answer_text: v }))}
+          onBlur={() => {
+            if (text !== (existing?.answer_text ?? "")) {
+              save({ answer_text: text });
+            }
+          }}
         />
       )}
 
       {question.question_type === "single_choice" && (
         <RadioGroup
-          value={selected.value[0] ?? ""}
+          value={selected[0] ?? ""}
           onValueChange={(v) => {
-            selected.change([v]);
-            void selected.save((options) => onSave({ selected_options: options }));
+            setSelected([v]);
+            save({ selected_options: [v] });
           }}
         >
           {options.map((opt) => (
@@ -454,17 +448,17 @@ function EditableQuestionAnswer({
       {question.question_type === "multiple_choice" && (
         <div className="space-y-2">
           {options.map((opt) => {
-            const checked = selected.value.includes(opt);
+            const checked = selected.includes(opt);
             return (
               <div key={opt} className="flex items-center gap-2">
                 <Checkbox
                   checked={checked}
                   onCheckedChange={(c) => {
                     const next = c
-                      ? [...selected.value, opt]
-                      : selected.value.filter((o) => o !== opt);
-                    selected.change(next);
-                    void selected.save((options) => onSave({ selected_options: options }));
+                      ? [...selected, opt]
+                      : selected.filter((o) => o !== opt);
+                    setSelected(next);
+                    save({ selected_options: next });
                   }}
                   id={`edit-${question.id}-${opt}`}
                 />
@@ -488,12 +482,12 @@ function EditableQuestionAnswer({
                 <Button
                   key={i}
                   type="button"
-                  variant={rating.value === i ? "default" : "outline"}
+                  variant={rating === i ? "default" : "outline"}
                   size="sm"
                   className="h-8 w-8"
                   onClick={() => {
-                    rating.change(i);
-                    void rating.save((v) => onSave({ rating_value: v }));
+                    setRating(i);
+                    save({ rating_value: i });
                   }}
                 >
                   {i}
@@ -508,10 +502,10 @@ function EditableQuestionAnswer({
       {isMedia && (
         <MediaCapture
           type={question.question_type as "audio" | "video" | "photo"}
-          value={mediaUrl.value}
+          value={mediaUrl}
           onChange={(url) => {
-            mediaUrl.change(url);
-            void mediaUrl.save((v) => onSave({ media_url: v }));
+            setMediaUrl(url);
+            save({ media_url: url });
           }}
           storagePath={storagePath}
         />
@@ -529,16 +523,20 @@ function InterviewAnswerEditor({
   answer: any;
   onSave: (text: string) => Promise<void>;
 }) {
-  const text = useFollowed<string>(answer.answer_text ?? "");
+  const [text, setText] = useState(answer.answer_text ?? "");
 
   return (
     <div className="space-y-2">
       <Label>Question {index + 1}</Label>
       <Textarea
-        value={text.value}
-        onChange={(e) => text.change(e.target.value)}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
         rows={2}
-        onBlur={() => void text.save(onSave)}
+        onBlur={() => {
+          if (text !== (answer.answer_text ?? "")) {
+            onSave(text);
+          }
+        }}
       />
     </div>
   );
@@ -555,7 +553,7 @@ function SusAnswerEditor({
   currentScore: number | null;
   onSave: (score: number) => Promise<void>;
 }) {
-  const score = useFollowed(currentScore?.toString() ?? "");
+  const [score, setScore] = useState(currentScore?.toString() ?? "");
 
   return (
     <div className="flex items-center gap-4">
@@ -563,10 +561,10 @@ function SusAnswerEditor({
         <span className="font-medium">{questionNumber}.</span> {questionText}
       </p>
       <Select
-        value={score.value}
+        value={score}
         onValueChange={(val) => {
-          score.change(val);
-          void score.save((v) => onSave(parseInt(v)));
+          setScore(val);
+          onSave(parseInt(val));
         }}
       >
         <SelectTrigger className="w-20">
