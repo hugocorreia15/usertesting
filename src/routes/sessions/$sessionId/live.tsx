@@ -234,7 +234,7 @@ function LiveSessionPage() {
   if (waitingForSus && !susCompleted && !session.join_code) {
     return (
       <div className="mx-auto max-w-md p-4 pt-20">
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardContent className="flex flex-col items-center gap-5 pt-8 pb-8">
             <ClipboardCheck className="h-14 w-14 text-primary" />
             <div className="text-center space-y-2">
@@ -266,7 +266,7 @@ function LiveSessionPage() {
   if (waitingForSus && !susCompleted) {
     return (
       <div className="mx-auto max-w-md p-4 pt-20">
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardContent className="flex flex-col items-center gap-5 pt-8 pb-8">
             <ClipboardCheck className="h-14 w-14 text-primary" />
             <div className="text-center space-y-2">
@@ -610,7 +610,7 @@ function LiveSessionPage() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <div className="flex items-center justify-center rounded-lg border border-primary/20 bg-card p-6 glow-sm shadow-lg shadow-primary/5">
+        <div className="flex items-center justify-center rounded-xl border bg-card p-6 shadow-sm">
           <TimerDisplay
             seconds={timer.seconds}
             isRunning={timer.isRunning}
@@ -636,18 +636,22 @@ function LiveSessionPage() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
+        {/* Keyed by task, so that moving to a task that already has marks does
+            not flash as if one had just been logged. */}
         <ErrorLogger
+          key={`errors-${currentTaskIndex}`}
           errorTypes={template.template_error_types}
           errorCounts={counts.errorCounts}
           onLogError={handleLogError}
         />
         <HesitationLogger
+          key={`hesitations-${currentTaskIndex}`}
           count={counts.hesitationCount}
           onLog={handleLogHesitation}
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed bg-card px-3 py-2">
         <p className="text-xs text-muted-foreground">
           Shortcuts: <kbd className="rounded border px-1">A</kbd> action ·{" "}
           <kbd className="rounded border px-1">1</kbd>–

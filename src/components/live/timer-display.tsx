@@ -1,5 +1,3 @@
-import { useRef, useEffect } from "react";
-import gsap from "gsap";
 import { Button } from "@/components/ui/button";
 import { Play, Pause, RotateCcw } from "lucide-react";
 
@@ -18,21 +16,6 @@ export function TimerDisplay({
   onPause,
   onReset,
 }: TimerDisplayProps) {
-  const digitRef = useRef<HTMLSpanElement>(null);
-  const prevSeconds = useRef(Math.floor(seconds));
-
-  useEffect(() => {
-    const current = Math.floor(seconds);
-    if (current !== prevSeconds.current && digitRef.current) {
-      gsap.fromTo(
-        digitRef.current,
-        { scale: 1.1 },
-        { scale: 1, duration: 0.2, ease: "power2.out" },
-      );
-      prevSeconds.current = current;
-    }
-  }, [seconds]);
-
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   const ms = Math.floor((seconds % 1) * 10);
@@ -40,8 +23,7 @@ export function TimerDisplay({
   return (
     <div className="flex flex-col items-center gap-3">
       <span
-        ref={digitRef}
-        className="font-mono text-6xl font-bold tabular-nums tracking-tight text-primary drop-shadow-[0_0_12px_rgba(99,102,241,0.3)]"
+        className={`font-mono text-6xl font-bold tabular-nums tracking-tight ${isRunning ? "text-primary" : "text-foreground"}`}
       >
         {String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")}.
         {ms}

@@ -6,6 +6,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -59,9 +60,9 @@ function useLiveSession(sessionId: string) {
 
 const STATUS_CHIP_CLASSES: Record<string, string> = {
   success:
-    "border-green-600/40 bg-green-500/10 text-green-600 dark:text-green-400",
+    "border-green-600/40 bg-green-500/10 text-green-700 dark:text-green-400",
   partial:
-    "border-amber-600/40 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    "border-amber-600/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
   failure: "border-red-600/40 bg-red-500/10 text-red-600 dark:text-red-400",
   skipped:
     "border-slate-500/40 bg-slate-500/10 text-slate-600 dark:text-slate-400",
@@ -118,9 +119,7 @@ function ObserveSessionPage() {
       description={`${participantName(session)} — evaluator ${session.evaluator_name}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="secondary" className="capitalize">
-            {session.status.replace("_", " ")}
-          </Badge>
+          <StatusBadge status={session.status} />
           <Button asChild variant="outline">
             <Link to="/sessions/$sessionId" params={{ sessionId }}>
               <FileText className="mr-2 h-4 w-4" />
@@ -130,7 +129,7 @@ function ObserveSessionPage() {
         </div>
       }
     >
-      <div className="flex items-center gap-3 rounded-md border bg-muted/50 px-4 py-3 backdrop-blur-md">
+      <div className="flex items-center gap-3 rounded-md border bg-card px-4 py-3">
         <Eye className="h-4 w-4 shrink-0 text-muted-foreground" />
         <p className="text-sm text-muted-foreground">
           Spectator view — you are not affecting the session.
@@ -139,7 +138,7 @@ function ObserveSessionPage() {
 
       <CurrentTaskCard session={session} taskResults={taskResults} />
 
-      <div className="overflow-x-auto rounded-md border bg-transparent backdrop-blur-md">
+      <div className="overflow-x-auto rounded-md border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
@@ -211,7 +210,7 @@ function CurrentTaskCard({
 }) {
   if (session.status === "planned") {
     return (
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardContent className="flex items-center gap-3 py-4">
           <Hourglass className="h-5 w-5 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">
@@ -224,9 +223,9 @@ function CurrentTaskCard({
 
   if (session.status === "completed") {
     return (
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardContent className="flex items-center gap-3 py-4">
-          <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />
+          <CheckCircle2 className="h-5 w-5 text-green-700 dark:text-green-400" />
           <p className="text-sm">This session is completed.</p>
         </CardContent>
       </Card>
@@ -236,7 +235,7 @@ function CurrentTaskCard({
   const current = taskResults[session.current_task_index];
 
   return (
-    <Card className="border-primary/30 bg-transparent backdrop-blur-md">
+    <Card className="border-primary/30">
       <CardHeader className="pb-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base">
@@ -317,7 +316,7 @@ function ObserverNotesSection({
   };
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle>Observer Notes</CardTitle>
       </CardHeader>

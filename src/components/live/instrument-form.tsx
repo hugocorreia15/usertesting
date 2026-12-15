@@ -35,7 +35,7 @@ export function InstrumentForm({
       </div>
 
       {def.items.map((item) => (
-        <Card key={item.number} className="bg-transparent backdrop-blur-md">
+        <Card key={item.number}>
           <CardContent className="space-y-3 pt-4 pb-3">
             {item.prompt && (
               <CardTitle className="text-sm font-medium">

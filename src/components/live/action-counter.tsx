@@ -1,5 +1,3 @@
-import { useRef, useEffect } from "react";
-import gsap from "gsap";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Minus, Plus } from "lucide-react";
@@ -17,23 +15,11 @@ export function ActionCounter({
   onIncrement,
   onDecrement,
 }: ActionCounterProps) {
-  const countRef = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    if (countRef.current) {
-      gsap.fromTo(
-        countRef.current,
-        { scale: 1.2 },
-        { scale: 1, duration: 0.15, ease: "power2.out" },
-      );
-    }
-  }, [count]);
-
   const deviation =
     optimalActions != null ? count - optimalActions : null;
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="pb-2">
         <CardTitle className="text-sm">Actions</CardTitle>
       </CardHeader>
@@ -44,13 +30,12 @@ export function ActionCounter({
             size="icon"
             onClick={onDecrement}
             disabled={count <= 0}
-            className="h-12 w-12 border-accent/50 hover:border-accent hover:bg-accent/10"
+            className="h-12 w-12"
           >
             <Minus className="h-5 w-5" />
           </Button>
           <span
-            ref={countRef}
-            className="min-w-[3ch] text-center font-mono text-4xl font-bold text-primary"
+            className="min-w-[3ch] text-center font-mono text-4xl font-bold tabular-nums"
           >
             {count}
           </span>
@@ -58,7 +43,7 @@ export function ActionCounter({
             variant="outline"
             size="icon"
             onClick={onIncrement}
-            className="h-12 w-12 border-accent/50 hover:border-accent hover:bg-accent/10"
+            className="h-12 w-12"
           >
             <Plus className="h-5 w-5" />
           </Button>
@@ -67,9 +52,9 @@ export function ActionCounter({
           <p
             className={`mt-2 text-center text-sm ${
               deviation > 0
-                ? "text-red-500"
+                ? "text-destructive"
                 : deviation === 0
-                  ? "text-green-500"
+                  ? "text-good"
                   : "text-muted-foreground"
             }`}
           >

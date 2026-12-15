@@ -75,7 +75,7 @@ function CoRatePage() {
       }
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-3 rounded-md border border-dashed bg-muted/30 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-dashed bg-card px-4 py-3">
           <Scale className="h-5 w-5 shrink-0 text-primary" />
           <p className="min-w-0 text-sm text-muted-foreground">
             Independent scoring — record your own judgment of each task. Your
@@ -153,7 +153,7 @@ function TaskRatingCard({
   };
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardContent className="space-y-4 pt-5">
         <p className="font-semibold">
           {index + 1}. {name}
@@ -238,7 +238,7 @@ function TaskRatingCard({
 
         <div className="flex items-center justify-end gap-2">
           {saved && (
-            <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
+            <span className="flex items-center gap-1 text-sm text-green-700 dark:text-green-400">
               <Check className="h-4 w-4" />
               Saved
             </span>

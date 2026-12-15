@@ -128,8 +128,8 @@ export function DuringTaskFields({
                   aria-label={`${q.question_text}: ${shown || dict.live.stepBlank}`}
                   onClick={() => select(q.id)}
                   className={cn(
-                    "flex min-h-14 w-full touch-manipulation select-none items-center justify-between gap-3 rounded-lg border bg-background/60 px-4 py-2 text-left text-xl outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                    isSelected && "border-primary bg-primary/10 ring-2 ring-primary",
+                    "flex min-h-14 w-full touch-manipulation select-none items-center justify-between gap-3 rounded-lg border bg-card px-4 py-2 text-left text-xl outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                    isSelected && "border-primary bg-secondary ring-2 ring-primary",
                   )}
                 >
                   <span className="min-w-0 break-words font-medium">{q.question_text}</span>
@@ -175,7 +175,12 @@ export function DuringTaskFields({
           </div>
           {status !== "offline" && (
             <p className="text-muted-foreground">
-              {status === "saving" ? dict.live.stepsSaving : dict.live.stepsSaved}
+              {/* Nothing is saved before there is something to save. */}
+              {status === "saving"
+                ? dict.live.stepsSaving
+                : allEmpty
+                  ? null
+                  : dict.live.stepsSaved}
             </p>
           )}
         </div>
@@ -212,8 +217,8 @@ export function NumberAnswerField({
           setFresh(true);
         }}
         className={cn(
-          "flex min-h-14 w-full touch-manipulation select-none items-center justify-end rounded-lg border bg-background/60 px-4 py-2 text-2xl font-semibold tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-          open && "border-primary bg-primary/10 ring-2 ring-primary",
+          "flex min-h-14 w-full touch-manipulation select-none items-center justify-end rounded-lg border bg-card px-4 py-2 text-2xl font-semibold tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          open && "border-primary bg-secondary ring-2 ring-primary",
         )}
       >
         {text}

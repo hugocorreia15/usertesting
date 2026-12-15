@@ -173,7 +173,7 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
   // Waiting for session to start
   if (session.status === "planned") {
     return withNotice(
-      <Card className="mx-auto max-w-md bg-transparent backdrop-blur-md">
+      <Card className="mx-auto max-w-md">
         <CardContent className="flex flex-col items-center gap-4 pt-6">
           <Clock className="h-12 w-12 animate-pulse text-muted-foreground" />
           <p className="text-lg font-medium">{dict.live.waitingEvaluator}</p>
@@ -347,7 +347,7 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
     if (step === "thank-you" && during.hasUnsent) {
       // participantStep stays the evaluator's rule; the thank-you is held here.
       return (
-        <Card className="mx-auto max-w-md bg-transparent backdrop-blur-md">
+        <Card className="mx-auto max-w-md">
           <CardContent className="flex flex-col items-center gap-4 pt-6">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
             <p className="text-center text-lg font-medium">{dict.live.stepsSendingLast}</p>
@@ -359,7 +359,7 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
 
     if (step === "thank-you") {
       return (
-        <Card className="mx-auto max-w-md bg-transparent backdrop-blur-md">
+        <Card className="mx-auto max-w-md">
           <CardContent className="flex flex-col items-center gap-4 pt-6">
             <CheckCircle2 className="h-12 w-12 text-green-500" />
             <p className="text-lg font-medium">{dict.live.thankYou}</p>
@@ -433,7 +433,7 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
                 </Badge>
               </div>
             </div>
-            <Card className="mx-auto bg-transparent backdrop-blur-md">
+            <Card className="mx-auto">
               <CardContent className="flex flex-col items-center gap-3 pt-6">
                 <Loader2 className="h-7 w-7 animate-spin text-primary" />
                 <p className="text-center text-sm text-muted-foreground">
@@ -448,7 +448,7 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
 
     // Waiting for observer to finish more tasks
     return withNotice(
-      <Card className="mx-auto max-w-md bg-transparent backdrop-blur-md">
+      <Card className="mx-auto max-w-md">
         <CardContent className="flex flex-col items-center gap-4 pt-6">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
           <p className="text-lg font-medium">{dict.live.waitingNextTask}</p>
@@ -571,7 +571,7 @@ function TaskQuestionForm({
   };
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle className="text-lg">{dict.live.questions}</CardTitle>
       </CardHeader>
@@ -803,7 +803,7 @@ function InterviewQuestionsForm({
 
       <div className="space-y-3">
         {questions.map((q, i) => (
-          <Card key={q.id} className="bg-transparent backdrop-blur-md">
+          <Card key={q.id}>
             <CardContent className="space-y-2 pt-4 pb-3">
               <Label className="text-sm font-medium">
                 {i + 1}. {q.question_text}
