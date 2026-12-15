@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSession, useUpdateTaskResult, useCreateErrorLog, useCreateHesitationLog, useDeleteErrorLog, useDeleteHesitationLog, useUpdateSession, useUpsertTaskQuestionAnswer, useResetTaskResult } from "@/hooks/use-sessions";
+import { useSession, useUpdateTaskResult, useCreateErrorLog, useCreateHesitationLog, useDeleteErrorLog, useDeleteHesitationLog, useUpdateSession, useUpsertTaskQuestionAnswer, useResetTaskResult, useDuringTaskAnswers } from "@/hooks/use-sessions";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { participantStillAnswering } from "@/lib/session-gating";
 import { setSessionContext } from "@/lib/monitoring";
@@ -14,6 +14,7 @@ import { ErrorLogger } from "@/components/live/error-logger";
 import { HesitationLogger } from "@/components/live/hesitation-logger";
 import { SeqRating } from "@/components/live/seq-rating";
 import { TaskQuestionsDialog, type TaskQuestionAnswerData } from "@/components/live/task-questions";
+import { DuringAnswersPanel } from "@/components/live/during-answers-panel";
 import { AutoEventsPanel } from "@/components/live/auto-events-panel";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import { toast } from "sonner";
 import type { CompletionStatus } from "@/lib/constants";
 
 import { closingStepsComplete } from "@/lib/participant-live";
+import { duringQuestions, afterQuestions } from "@/lib/answer-timing";
 export const Route = createFileRoute("/sessions/$sessionId/live")({
   component: LiveSessionPage,
 });
@@ -165,6 +167,16 @@ function LiveSessionPage() {
     }
   }, [waitingForSus, susCompleted, navigate, sessionId]);
 
+  const taskResults = session?.task_results?.sort(
+    (a, b) => a.sort_order - b.sort_order,
+  ) ?? [];
+  const currentTaskResult = taskResults[currentTaskIndex];
+
+  // Fields shown on the participant's tablet only exist in join-code sessions.
+  const fields = duringQuestions(currentTaskResult?.template_tasks?.task_questions);
+  const showDuringPanel = !!session?.join_code && fields.length > 0;
+  const { data: duringAnswers } = useDuringTaskAnswers(currentTaskResult?.id, showDuringPanel);
+
   if (isLoading || !session || !template) {
     return <p className="p-6 text-muted-foreground">Loading session...</p>;
   }
@@ -202,12 +214,6 @@ function LiveSessionPage() {
     );
   }
 
-  const taskResults = session.task_results?.sort(
-    (a, b) => a.sort_order - b.sort_order,
-  ) ?? [];
-
-  const currentTaskResult = taskResults[currentTaskIndex];
-
   const handleComplete = (status: CompletionStatus) => {
     if (blockedForParticipant) return;
     timer.pause();
@@ -241,6 +247,9 @@ function LiveSessionPage() {
         error_count: totalErrors,
         hesitation_count: hesitationCount,
         seq_rating: rating,
+        // Which fields were on screen, so a blank can be told from a field
+        // nobody was asked. A skipped task has none.
+        ...(showDuringPanel && { during_question_ids: fields.map((q) => q.id) }),
       });
     }
     // If session has a join_code, participant answers questions on their side
@@ -249,8 +258,8 @@ function LiveSessionPage() {
       return;
     }
     // Otherwise (direct mode), show task questions to the observer
-    const taskQuestions = currentTaskResult?.template_tasks?.task_questions ?? [];
-    if (taskQuestions.length > 0) {
+    const taskQuestions = currentTaskResult?.template_tasks?.task_questions;
+    if (duringQuestions(taskQuestions).length + afterQuestions(taskQuestions).length > 0) {
       setShowTaskQuestions(true);
     } else {
       advanceToNext();
@@ -327,7 +336,13 @@ function LiveSessionPage() {
       timerSeconds: timer.seconds,
     });
     if (currentTaskResult) {
-      await resetTaskResult.mutateAsync(currentTaskResult.id);
+      try {
+        await resetTaskResult.mutateAsync(currentTaskResult.id);
+      } catch {
+        // Counters stay: part of the task may still be in the database.
+        toast.error("The task was not fully reset. Try again.");
+        return;
+      }
     }
     resetLiveCounters();
     toast.success("Task reset");
@@ -434,15 +449,24 @@ function LiveSessionPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4">
-      <TaskNavigator
-        tasks={taskResults.map((tr) => tr.template_tasks)}
-        currentIndex={currentTaskIndex}
-        onComplete={handleComplete}
-        onSkip={handleSkip}
-        onPrevious={handlePrevious}
-        onReset={() => setShowResetConfirm(true)}
-        blocked={blockedForParticipant}
-      />
+      <div className={showDuringPanel ? "grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_18rem]" : undefined}>
+        <TaskNavigator
+          tasks={taskResults.map((tr) => tr.template_tasks)}
+          currentIndex={currentTaskIndex}
+          onComplete={handleComplete}
+          onSkip={handleSkip}
+          onPrevious={handlePrevious}
+          onReset={() => setShowResetConfirm(true)}
+          blocked={blockedForParticipant}
+        />
+        {showDuringPanel && (
+          <DuringAnswersPanel
+            questions={fields}
+            answers={duringAnswers ?? []}
+            notOnScreen={blockedForParticipant}
+          />
+        )}
+      </div>
 
       <div className="grid gap-4 md:grid-cols-2">
         <div className="flex items-center justify-center rounded-lg border border-primary/20 bg-card p-6 glow-sm shadow-lg shadow-primary/5">
@@ -526,6 +550,7 @@ function LiveSessionPage() {
         open={showTaskQuestions}
         questions={currentTaskResult?.template_tasks?.task_questions ?? []}
         storagePath={`${session.user_id}/${sessionId}/${currentTaskResult?.id}`}
+        taskResultId={currentTaskResult?.id ?? ""}
         onSubmit={handleTaskQuestionsSubmit}
       />
     </div>

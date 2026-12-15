@@ -9,6 +9,7 @@ import type {
   HesitationLog,
   InterviewAnswer,
   SusAnswer,
+  TaskQuestionAnswer,
 } from "@/types";
 import { orderSessionTasks, type TaskOrderStrategy } from "@/lib/task-order";
 
@@ -250,10 +251,30 @@ export function useUpdateTaskResult() {
 
 // Reset a task result back to its initial (unattempted) state:
 // clears metrics, deletes its answers and error/hesitation logs.
+//
+// The task is stamped first: the database refuses a participant's answer older
+// than reset_at, so nothing from before the reset can arrive between the
+// deletes and the stamp and survive.
 export function useResetTaskResult() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (taskResultId: string) => {
+      const { error } = await supabase
+        .from("task_results")
+        .update({
+          completion_status: null,
+          time_seconds: null,
+          action_count: null,
+          error_count: 0,
+          hesitation_count: 0,
+          seq_rating: null,
+          // The server replaces this with its own time (migration 065).
+          reset_at: new Date().toISOString(),
+          during_question_ids: null,
+        })
+        .eq("id", taskResultId);
+      if (error) throw error;
+
       const { error: aErr } = await supabase
         .from("task_question_answers")
         .delete()
@@ -271,21 +292,12 @@ export function useResetTaskResult() {
         .delete()
         .eq("task_result_id", taskResultId);
       if (hErr) throw hErr;
-
-      const { error } = await supabase
-        .from("task_results")
-        .update({
-          completion_status: null,
-          time_seconds: null,
-          action_count: null,
-          error_count: 0,
-          hesitation_count: 0,
-          seq_rating: null,
-        })
-        .eq("id", taskResultId);
-      if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["sessions"] });
+      // So the cockpit's panel does not show old numbers until its next poll.
+      qc.invalidateQueries({ queryKey: ["during-answers"] });
+    },
   });
 }
 
@@ -407,6 +419,27 @@ export function useUpsertSusAnswer() {
   });
 }
 
+/**
+ * The numbers arriving for one task, for the cockpit's panel. Its own small
+ * query: useSession's nested select is too heavy to repeat every 2 seconds.
+ * A failed poll keeps the last data on screen.
+ */
+export function useDuringTaskAnswers(taskResultId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["during-answers", taskResultId],
+    enabled: enabled && !!taskResultId,
+    refetchInterval: 2000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("task_question_answers")
+        .select("*")
+        .eq("task_result_id", taskResultId!);
+      if (error) throw error;
+      return (data ?? []) as TaskQuestionAnswer[];
+    },
+  });
+}
+
 export function useUpsertTaskQuestionAnswer() {
   const qc = useQueryClient();
   return useMutation({
@@ -417,6 +450,9 @@ export function useUpsertTaskQuestionAnswer() {
       selected_options?: string[] | null;
       rating_value?: number | null;
       media_url?: string | null;
+      number_value?: number | null;
+      not_understood?: boolean;
+      corrected_at?: string | null;
     }) => {
       const { error } = await supabase
         .from("task_question_answers")
@@ -428,6 +464,11 @@ export function useUpsertTaskQuestionAnswer() {
             selected_options: input.selected_options ?? null,
             rating_value: input.rating_value ?? null,
             media_url: input.media_url ?? null,
+            // Only when given, so a write that knows nothing about numbers
+            // leaves them as they are.
+            ...(input.number_value !== undefined && { number_value: input.number_value }),
+            ...(input.not_understood !== undefined && { not_understood: input.not_understood }),
+            ...(input.corrected_at !== undefined && { corrected_at: input.corrected_at }),
           },
           { onConflict: "task_result_id,question_id" },
         );
