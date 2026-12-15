@@ -50,12 +50,43 @@ describe("useLiveCounts", () => {
     expect(result.current.hesitationCount).toBe(1);
   });
 
-  it("an undone log stops counting before the server has removed it, and counts again if that fails", () => {
-    const { result } = renderHook(() => useLiveCounts(task({ error_logs: [err("e1"), err("e2")] }), KEY));
-    act(() => result.current.remove("e1"));
-    expect(result.current.errorTotal).toBe(1);
-    act(() => result.current.restore("e1"));
+  it("an undone press stops counting before the server has removed it, and counts again if that fails", () => {
+    const { result, rerender } = renderHook(({ t }) => useLiveCounts(t, KEY), {
+      initialProps: { t: task({ error_logs: [err("e1")] }) },
+    });
+    let press!: number;
+    act(() => {
+      press = result.current.addError("slip");
+    });
+    act(() => result.current.logged(press, "e2"));
+    rerender({ t: task({ error_logs: [err("e1"), err("e2", "slip")] }) });
     expect(result.current.errorTotal).toBe(2);
+    act(() => result.current.undo(press));
+    expect(result.current.errorCounts).toEqual({ "wrong-page": 1 });
+    act(() => result.current.redo(press));
+    expect(result.current.errorTotal).toBe(2);
+  });
+
+  it("a press undone before the server answered does not come back with its log", () => {
+    const { result, rerender } = renderHook(({ t }) => useLiveCounts(t, KEY), {
+      initialProps: { t: task() },
+    });
+    let hesitation!: number;
+    let mistake!: number;
+    act(() => {
+      hesitation = result.current.addHesitation();
+      mistake = result.current.addError("wrong-page");
+    });
+    act(() => result.current.undo(mistake));
+    expect(result.current.errorTotal).toBe(0);
+    expect(result.current.hesitationCount).toBe(1);
+    act(() => {
+      result.current.logged(hesitation, "h1");
+      result.current.logged(mistake, "e1");
+    });
+    rerender({ t: task({ error_logs: [err("e1")], hesitation_logs: [{ id: "h1" }] }) });
+    expect(result.current.errorTotal).toBe(0);
+    expect(result.current.hesitationCount).toBe(1);
   });
 
   it("keeps the actions when the page is left and opened again", () => {
