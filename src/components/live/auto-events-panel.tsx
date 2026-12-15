@@ -35,7 +35,7 @@ export function AutoEventsPanel({
       : null;
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardContent className="space-y-2 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Button

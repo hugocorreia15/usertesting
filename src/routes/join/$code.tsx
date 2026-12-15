@@ -149,7 +149,7 @@ function JoinPage() {
   if (invitationError || !invitation) {
     return (
       <div className="mx-auto max-w-2xl pt-12">
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardContent className="pt-6 text-center">
             <p className="text-lg font-medium text-destructive">
               {dict.join.invalidLink}
@@ -231,7 +231,7 @@ function JoinPage() {
         </div>
       </div>
 
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardHeader>
           <CardTitle>{template.name}</CardTitle>
         </CardHeader>
@@ -251,7 +251,7 @@ function JoinPage() {
 
       <form onSubmit={handleSubmit(onSubmit)}>
         {needsConsent && (
-          <Card className="mb-4 bg-transparent backdrop-blur-md">
+          <Card className="mb-4">
             <CardHeader>
               <CardTitle className="text-lg">
                 {dict.join.consentTitle}
@@ -273,7 +273,7 @@ function JoinPage() {
           </Card>
         )}
         {hasAnyField && (
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader>
               <CardTitle className="text-lg">{dict.join.yourInfo}</CardTitle>
             </CardHeader>
@@ -380,7 +380,7 @@ function JoinPage() {
         )}
 
         {customFields.length > 0 && (
-          <Card className="mt-4 bg-transparent backdrop-blur-md">
+          <Card className="mt-4">
             <CardHeader>
               <CardTitle className="text-lg">{dict.join.additionalInfo}</CardTitle>
             </CardHeader>

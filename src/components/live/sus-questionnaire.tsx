@@ -35,7 +35,7 @@ export function SusQuestionnaire({ onSubmit, submitting }: SusQuestionnaireProps
         {dict.sus.questions.map((question, i) => {
           const qNum = i + 1;
           return (
-            <Card key={qNum} className="bg-transparent backdrop-blur-md">
+            <Card key={qNum}>
               <CardContent className="space-y-3 pt-4 pb-3">
                 <p className="text-sm font-medium">
                   {qNum}. {question}

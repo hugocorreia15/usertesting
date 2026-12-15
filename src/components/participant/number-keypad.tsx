@@ -6,7 +6,7 @@ import type { KeypadKey } from "@/lib/number-answer";
 // hurried, so every key is at least 64 px, and touch-action stops two quick
 // taps from zooming the page instead of pressing twice.
 const key =
-  "flex h-16 min-w-16 touch-manipulation select-none items-center justify-center rounded-lg border bg-background text-2xl font-semibold shadow-xs outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-input/30 dark:hover:bg-input/60 active:bg-primary active:text-primary-foreground dark:active:bg-primary dark:active:text-primary-foreground";
+  "flex h-16 min-w-16 touch-manipulation select-none items-center justify-center rounded-lg border bg-card text-2xl font-semibold shadow-sm outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-40 active:bg-primary active:text-primary-foreground dark:active:bg-primary dark:active:text-primary-foreground";
 
 const DIGITS: KeypadKey[][] = [
   ["1", "2", "3", "½"],

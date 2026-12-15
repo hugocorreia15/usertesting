@@ -1,4 +1,4 @@
-import gsap from "gsap";
+import { useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,37 +10,35 @@ interface ErrorLoggerProps {
   onLogError: (errorTypeId: string) => void;
 }
 
-const ERROR_COLORS = [
-  "border-red-400/40 hover:bg-red-50 dark:hover:bg-red-500/10",
-  "border-orange-400/40 hover:bg-orange-50 dark:hover:bg-orange-500/10",
-  "border-amber-400/40 hover:bg-amber-50 dark:hover:bg-amber-500/10",
-  "border-rose-400/40 hover:bg-rose-50 dark:hover:bg-rose-500/10",
-];
+/**
+ * Lights a button for a moment when its count goes up, so that a press, a key
+ * and a word said aloud are all seen to arrive in the same place.
+ */
+export function LoggedFlash({ count, color }: { count: number; color: string }) {
+  const [seen, setSeen] = useState(count);
+  const [flash, setFlash] = useState(0);
+  if (count !== seen) {
+    setSeen(count);
+    if (count > seen) setFlash(flash + 1);
+  }
+  if (flash === 0) return null;
+  return (
+    <span
+      key={flash}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 animate-flash rounded-[inherit] bg-transparent"
+      style={{ "--flash": `color-mix(in srgb, ${color} 45%, transparent)` } as CSSProperties}
+    />
+  );
+}
 
 export function ErrorLogger({
   errorTypes,
   errorCounts,
   onLogError,
 }: ErrorLoggerProps) {
-  const handleClick = (id: string, el: HTMLButtonElement | null, index: number) => {
-    if (el) {
-      const colors = [
-        "rgba(239,68,68,0.3)",
-        "rgba(249,115,22,0.3)",
-        "rgba(245,158,11,0.3)",
-        "rgba(244,63,94,0.3)",
-      ];
-      gsap.fromTo(
-        el,
-        { backgroundColor: colors[index % colors.length] },
-        { backgroundColor: "transparent", duration: 0.4 },
-      );
-    }
-    onLogError(id);
-  };
-
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="pb-2">
         <CardTitle className="text-sm">Errors</CardTitle>
       </CardHeader>
@@ -51,21 +49,20 @@ export function ErrorLogger({
           </p>
         ) : (
           <div className="grid grid-cols-2 gap-2">
-            {errorTypes.map((et, index) => (
+            {errorTypes.map((et) => (
               <Button
                 key={et.id}
                 variant="outline"
-                className={`relative min-h-[48px] justify-start ${ERROR_COLORS[index % ERROR_COLORS.length]}`}
-                onClick={(e) =>
-                  handleClick(et.id, e.currentTarget, index)
-                }
+                className="relative min-h-[48px] justify-start"
+                onClick={() => onLogError(et.id)}
               >
-                <span className="font-mono text-xs">{et.code}</span>
-                <span className="ml-2 truncate text-xs">{et.label}</span>
+                <LoggedFlash count={errorCounts[et.id] || 0} color="var(--color-mark-error)" />
+                <span className="relative font-mono text-xs">{et.code}</span>
+                <span className="relative ml-2 truncate text-xs">{et.label}</span>
                 {(errorCounts[et.id] || 0) > 0 && (
                   <Badge
                     variant="destructive"
-                    className="absolute -right-1 -top-1 h-5 w-5 rounded-full p-0 text-[10px]"
+                    className="absolute -right-1 -top-1 h-5 min-w-5 rounded-full px-1 text-[11px] tabular-nums"
                   >
                     {errorCounts[et.id]}
                   </Badge>

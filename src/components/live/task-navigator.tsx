@@ -36,7 +36,7 @@ export function TaskNavigator({
   if (!task) return null;
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">
@@ -80,12 +80,12 @@ export function TaskNavigator({
           {tasks.map((_, i) => (
             <div
               key={i}
-              className={`h-2 flex-1 rounded-full transition-all duration-300 ${
+              className={`h-2 flex-1 rounded-full transition-colors duration-200 ${
                 i < currentIndex
-                  ? "bg-gradient-to-r from-indigo-500 to-teal-400"
+                  ? "bg-primary"
                   : i === currentIndex
-                    ? "bg-primary/50 animate-pulse"
-                    : "bg-muted"
+                    ? "bg-primary/50"
+                    : "bg-border"
               }`}
             />
           ))}
@@ -113,7 +113,7 @@ export function TaskNavigator({
         </div>
 
         {blocked && (
-          <p className="rounded-md bg-amber-500/10 px-3 py-2 text-center text-sm text-amber-600 dark:text-amber-400">
+          <p className="rounded-md bg-amber-500/15 px-3 py-2 text-center text-sm text-amber-800 dark:text-amber-300">
             Waiting for the participant to finish answering the previous
             task's questions…
           </p>
@@ -123,7 +123,7 @@ export function TaskNavigator({
           <Button
             onClick={() => onComplete("success")}
             disabled={blocked}
-            className="bg-green-600 hover:bg-green-700 min-h-[48px]"
+            className="min-h-[48px] bg-[#008236] text-white hover:bg-[#00692c]"
           >
             <CheckCircle className="mr-1 h-4 w-4" />
             Success
@@ -131,7 +131,7 @@ export function TaskNavigator({
           <Button
             onClick={() => onComplete("partial")}
             disabled={blocked}
-            className="bg-yellow-600 hover:bg-yellow-700 min-h-[48px]"
+            className="min-h-[48px] bg-[#a65f00] text-white hover:bg-[#8a4f00]"
           >
             <AlertTriangle className="mr-1 h-4 w-4" />
             Partial
@@ -139,8 +139,7 @@ export function TaskNavigator({
           <Button
             onClick={() => onComplete("failure")}
             disabled={blocked}
-            variant="destructive"
-            className="min-h-[48px]"
+            className="min-h-[48px] bg-[#b91c1c] text-white hover:bg-[#9a1717]"
           >
             <XCircle className="mr-1 h-4 w-4" />
             Failure

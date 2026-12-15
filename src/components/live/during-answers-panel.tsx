@@ -23,7 +23,7 @@ export function DuringAnswersPanel({ questions, answers, failed = false, notOnSc
   const given = questions.filter((q) => answerState(byQuestion.get(q.id)) !== "blank").length;
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="pb-2">
         <div className="flex items-baseline justify-between gap-2">
           <CardTitle className="text-sm">Answers during the task</CardTitle>
