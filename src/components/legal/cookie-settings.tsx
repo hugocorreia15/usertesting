@@ -225,7 +225,7 @@ export function CookieBanner() {
       role="region"
       aria-label="Cookie choices"
       className={cn(
-        "fixed inset-x-0 z-50 bg-background/95 p-4 shadow-lg backdrop-blur",
+        "fixed inset-x-0 z-50 bg-popover p-4 shadow-lg",
         atTop ? "top-0 border-b" : "bottom-0 border-t",
       )}
     >

@@ -144,7 +144,7 @@ function SessionEditPage() {
       </div>
 
       {session.interview_answers.length > 0 && (
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardHeader>
             <CardTitle>Interview Answers</CardTitle>
           </CardHeader>
@@ -166,7 +166,7 @@ function SessionEditPage() {
         </Card>
       )}
 
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardHeader>
           <CardTitle>SUS Questionnaire</CardTitle>
         </CardHeader>
@@ -279,7 +279,7 @@ function TaskResultEditor({
     .sort((a, b) => a.sort_order - b.sort_order);
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <div
         className="flex cursor-pointer items-center gap-3 p-4"
         onClick={onToggle}

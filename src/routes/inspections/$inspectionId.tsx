@@ -138,7 +138,7 @@ function InspectionPage() {
         </div>
 
         {collecting && (
-          <Card className="border-primary/30 bg-transparent backdrop-blur-md">
+          <Card className="border-primary/30">
             <CardContent className="p-4 text-sm leading-relaxed">
               <p className="flex items-start gap-2">
                 <Lock className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -154,7 +154,7 @@ function InspectionPage() {
         )}
 
         {!me && collecting && user && (
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
               <span>You are not one of the evaluators on this inspection.</span>
               <Button
@@ -195,10 +195,10 @@ function InspectionPage() {
         )}
 
         {me && collecting && mySubmitted && (
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardContent className="space-y-2 p-4 text-sm">
               <p className="flex items-center gap-2 font-medium">
-                <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />
+                <CheckCircle2 className="h-4 w-4 text-green-700 dark:text-green-400" />
                 Your pass is in, with {myFindings.length}{" "}
                 {myFindings.length === 1 ? "finding" : "findings"}.
               </p>
@@ -254,7 +254,7 @@ function InspectionPage() {
         )}
 
         {collecting && othersFindings.length > 0 && (
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader>
               <CardTitle className="text-base">
                 Other submitted passes ({othersFindings.length})
@@ -337,7 +337,7 @@ function PassEditor({
   const canAdd = description.trim().length > 0;
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle className="text-base">Your pass</CardTitle>
       </CardHeader>
@@ -525,7 +525,7 @@ function Consolidation({
     });
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle className="text-base">Merge into one problem list</CardTitle>
       </CardHeader>

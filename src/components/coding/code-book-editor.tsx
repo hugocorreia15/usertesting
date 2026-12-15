@@ -63,7 +63,7 @@ export function CodeBookEditor({ templateId }: CodeBookEditorProps) {
   };
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle className="text-base">Code book</CardTitle>
         <p className="text-sm text-muted-foreground">

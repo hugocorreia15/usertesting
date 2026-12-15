@@ -61,7 +61,7 @@ export function ParticipantForm({
 
   return (
     <form onSubmit={handleSubmit}>
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardContent className="space-y-4 pt-6">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
@@ -98,7 +98,7 @@ export function ParticipantForm({
                 value={form.gender}
                 onValueChange={(v) => set("gender", v)}
               >
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select gender" />
                 </SelectTrigger>
                 <SelectContent>
@@ -122,7 +122,7 @@ export function ParticipantForm({
                 value={form.tech_proficiency}
                 onValueChange={(v) => set("tech_proficiency", v)}
               >
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select level" />
                 </SelectTrigger>
                 <SelectContent>

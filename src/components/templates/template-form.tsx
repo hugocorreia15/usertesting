@@ -225,7 +225,7 @@ export function TemplateForm({
       >
         {/* Pill styling keeps this readable as sub-navigation rather than
             competing with the template's own tab row above it. */}
-        <TabsList className="!h-auto w-full flex-wrap justify-start gap-1 rounded-full bg-muted/60 p-1.5">
+        <TabsList className="!h-auto w-full flex-wrap justify-start gap-1 rounded-full bg-muted p-1.5">
           {sections.map((s) => (
             <TabsTrigger
               key={s.id}
@@ -243,7 +243,7 @@ export function TemplateForm({
         </TabsList>
 
         <TabsContent value="basics">
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader>
               <CardTitle>Basic Info</CardTitle>
             </CardHeader>
@@ -334,7 +334,7 @@ export function TemplateForm({
         </TabsContent>
 
         <TabsContent value="tasks">
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader>
               <CardTitle>Tasks</CardTitle>
             </CardHeader>
@@ -351,7 +351,7 @@ export function TemplateForm({
         </TabsContent>
 
         <TabsContent value="errors">
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader>
               <CardTitle>Error Types</CardTitle>
             </CardHeader>
@@ -366,7 +366,7 @@ export function TemplateForm({
         </TabsContent>
 
         <TabsContent value="interview">
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader>
               <CardTitle>Interview Questions</CardTitle>
             </CardHeader>
@@ -381,7 +381,7 @@ export function TemplateForm({
         </TabsContent>
 
         <TabsContent value="participant">
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader>
               <CardTitle>Participant Fields</CardTitle>
             </CardHeader>
@@ -395,7 +395,7 @@ export function TemplateForm({
         </TabsContent>
 
         <TabsContent value="questionnaires">
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader>
               <CardTitle>Questionnaires</CardTitle>
             </CardHeader>
@@ -445,7 +445,7 @@ export function TemplateForm({
 
       {/* Save stays reachable from every section instead of living under the
           full task list. */}
-      <div className="sticky bottom-0 -mx-1 flex items-center justify-between gap-3 border-t bg-background/80 px-1 py-3 backdrop-blur-md">
+      <div className="sticky bottom-0 -mx-1 flex items-center justify-between gap-3 border-t bg-background px-1 py-3">
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           {dirty ? (
             <>

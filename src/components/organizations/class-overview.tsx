@@ -27,7 +27,7 @@ export function ClassOverview({ orgId }: { orgId: string }) {
   const { data, isLoading, error } = useClassOverview(orgId);
 
   return (
-    <Card data-animate-card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           <LayoutList className="h-4 w-4 text-primary" />
@@ -274,7 +274,7 @@ function AttentionList({ items }: { items: Attention[] }) {
             <AlertTriangle
               className={cn(
                 "mt-0.5 h-3 w-3 shrink-0",
-                a.level === "action" ? "text-primary" : "text-amber-600 dark:text-amber-400",
+                a.level === "action" ? "text-primary" : "text-amber-700 dark:text-amber-400",
               )}
             />
           )}

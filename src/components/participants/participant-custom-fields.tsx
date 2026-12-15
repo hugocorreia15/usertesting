@@ -46,7 +46,7 @@ export function ParticipantCustomFields({
       {data.groups.map((group) => (
         <Card
           key={group.template_id}
-          className="bg-transparent backdrop-blur-md"
+         
         >
           <CardHeader>
             <CardTitle>{group.template_name} — Extra Info</CardTitle>

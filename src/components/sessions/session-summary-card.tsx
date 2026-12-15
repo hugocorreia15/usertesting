@@ -53,7 +53,7 @@ export function SessionSummaryCard({
   );
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           <Sparkles className="h-4 w-4 text-primary" />

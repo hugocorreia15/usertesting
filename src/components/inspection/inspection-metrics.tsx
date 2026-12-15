@@ -20,7 +20,7 @@ export function InspectionMetrics({
 
   if (s.totalProblems === 0) {
     return (
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardContent className="p-6 text-sm text-muted-foreground">
           Nothing to measure yet. The statistics appear once the passes are in
           and findings have been merged into problems.
@@ -34,7 +34,7 @@ export function InspectionMetrics({
 
   return (
     <div className="space-y-4">
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <BarChart3 className="h-4 w-4 text-primary" />
@@ -68,7 +68,7 @@ export function InspectionMetrics({
           )}
 
           {s.uniqueShare > 0.5 && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
+            <p className="text-xs text-amber-700 dark:text-amber-400">
               More than half of the problems were seen by only one person. Ask
               what each of you was looking at that the others were not.
             </p>
@@ -76,7 +76,7 @@ export function InspectionMetrics({
         </CardContent>
       </Card>
 
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardHeader>
           <CardTitle className="text-base">How many evaluators is enough?</CardTitle>
         </CardHeader>
@@ -126,7 +126,7 @@ export function InspectionMetrics({
       </Card>
 
       {s.severity.n > 0 && (
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardHeader>
             <CardTitle className="text-base">Agreement on how bad it is</CardTitle>
           </CardHeader>
@@ -150,7 +150,7 @@ export function InspectionMetrics({
         </Card>
       )}
 
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardHeader>
           <CardTitle className="text-base">Who found what</CardTitle>
         </CardHeader>

@@ -66,7 +66,7 @@ function GroupDetailPage() {
   if (!org || !group) {
     return (
       <div className="mx-auto max-w-lg pt-12">
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
             <Building2 className="h-10 w-10 text-muted-foreground" />
             <p className="font-medium">Group not found</p>
@@ -109,7 +109,7 @@ function GroupDetailPage() {
         {/* Templates */}
         <div className="min-w-0 space-y-4 lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+            <h2 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               <FolderKanban className="h-3.5 w-3.5" />
               Group templates
             </h2>
@@ -173,7 +173,7 @@ function GroupDetailPage() {
           ) : (
             <div className="space-y-2">
               {templates!.map((t) => (
-                <Card key={t.id} className="bg-transparent backdrop-blur-md">
+                <Card key={t.id}>
                   <CardContent className="flex flex-wrap items-center gap-2 py-3">
                     <div className="min-w-0 flex-1">
                       <Link
@@ -226,7 +226,7 @@ function GroupDetailPage() {
         <div className="min-w-0 space-y-6">
           <GroupRepositoryCard group={group} orgId={orgId} isOwner={isOwner} />
 
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-3">
               <CardTitle className="text-base">
                 Members ({group.org_group_members.length})
@@ -365,7 +365,7 @@ function GroupRepositoryCard({
   if (!isOwner && !group.repo_url) return null;
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <Github className="h-4 w-4 text-primary" />

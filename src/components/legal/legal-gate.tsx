@@ -32,7 +32,7 @@ export function LegalGate() {
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-lg bg-transparent backdrop-blur-md">
+      <Card className="w-full max-w-lg">
         <CardHeader>
           <CardTitle className="text-lg">Before you continue</CardTitle>
         </CardHeader>

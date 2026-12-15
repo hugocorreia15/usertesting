@@ -96,7 +96,7 @@ function OrgDetailPage() {
     // Not found or not a member (RLS hides orgs I don't belong to).
     return (
       <div className="mx-auto max-w-md pt-12">
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
             <Building2 className="h-10 w-10 text-muted-foreground" />
             <div>
@@ -163,7 +163,7 @@ function OrgDetailPage() {
         <div className="min-w-0 space-y-4 lg:col-span-2">
           <GroupsSection org={org} isOwner={isOwner} />
 
-          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             All shared templates
           </h2>
 
@@ -255,7 +255,7 @@ function ProjectCard({
   const assigned = project.template_members;
 
   return (
-    <Card data-animate-card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-3">
         <div className="min-w-0 flex-1">
           <CardTitle className="text-base">
@@ -309,7 +309,7 @@ function ProjectCard({
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="space-y-1.5">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Assigned students
           </p>
           {assigned.length === 0 ? (
@@ -419,7 +419,7 @@ function GroupsSection({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+        <h2 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
           <FolderKanban className="h-3.5 w-3.5" />
           Groups
         </h2>
@@ -437,8 +437,8 @@ function GroupsSection({
           {groups!.map((g) => (
             <Card
               key={g.id}
-              data-animate-card
-              className="bg-transparent backdrop-blur-md"
+             
+             
             >
               <CardContent className="flex items-center justify-between gap-2 py-3">
                 <Link
@@ -633,7 +633,7 @@ function MembersCard({
   };
 
   return (
-    <Card data-animate-card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-base">
           Members ({org.organization_members.length})
@@ -644,7 +644,7 @@ function MembersCard({
 
         {students.length > 0 && (
           <div className="space-y-1.5">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Students
             </p>
             <ul className="space-y-1.5">{students.map(renderRow)}</ul>
@@ -728,7 +728,7 @@ function InvitesCard({ org }: { org: OrganizationWithRelations }) {
   };
 
   return (
-    <Card data-animate-card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-base">Pending invites</CardTitle>
       </CardHeader>

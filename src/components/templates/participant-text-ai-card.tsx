@@ -48,7 +48,7 @@ export function ParticipantTextAiCard({
   const overview = consentOverview(sessions, template.ai_participant_text_from ?? null);
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <ShieldCheck className="h-4 w-4 text-primary" />

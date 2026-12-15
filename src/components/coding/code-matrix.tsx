@@ -26,7 +26,7 @@ export function CodeMatrix({ codes, sessions }: CodeMatrixProps) {
   const grandTotal = rows.reduce((sum, r) => sum + r.total, 0);
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle className="text-base">
           Code frequency matrix
@@ -85,7 +85,7 @@ export function CodeMatrix({ codes, sessions }: CodeMatrixProps) {
                           className={
                             count > 0
                               ? "text-center font-medium"
-                              : "text-center text-muted-foreground/50"
+                              : "text-center text-muted-foreground"
                           }
                         >
                           {count}

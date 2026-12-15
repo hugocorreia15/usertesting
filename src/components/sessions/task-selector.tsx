@@ -89,7 +89,7 @@ function TaskItem({
       value={task}
       dragListener={false}
       dragControls={controls}
-      className="flex items-center gap-3 rounded-md border bg-card/50 backdrop-blur-sm px-3 py-2"
+      className="flex items-center gap-3 rounded-md border bg-card px-3 py-2"
     >
       <div
         onPointerDown={(e) => controls.start(e)}
