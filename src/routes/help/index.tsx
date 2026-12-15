@@ -228,8 +228,8 @@ function HelpPage() {
               <li><strong>Errors</strong> — one tap per error type logs a timestamped error of that category.</li>
               <li><strong>Hesitations</strong> — log each moment of visible doubt; timestamped.</li>
               <li>
-                Finish the task with <Badge className="bg-green-600">Success</Badge>{" "}
-                <Badge className="bg-yellow-600">Partial</Badge>{" "}
+                Finish the task with <Badge className="bg-[#008236] text-white">Success</Badge>{" "}
+                <Badge className="bg-[#a65f00] text-white">Partial</Badge>{" "}
                 <Badge variant="destructive">Failure</Badge> or <em>Skip</em> —
                 then rate perceived difficulty (SEQ 1–7).
               </li>

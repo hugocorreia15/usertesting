@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import {
   Card,
@@ -34,15 +35,6 @@ import {
 export const Route = createFileRoute("/profile")({
   component: ProfilePage,
 });
-
-const statusStyles: Record<string, string> = {
-  planned:
-    "ring-1 ring-amber-400/30 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/20",
-  in_progress:
-    "ring-1 ring-indigo-400/30 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-400/20",
-  completed:
-    "ring-1 ring-emerald-400/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/20",
-};
 
 const MAX_ITEMS = 5;
 
@@ -167,7 +159,7 @@ function ProfilePage() {
         {/* Left column */}
         <div className="space-y-6">
           {/* Profile Information */}
-          <Card data-animate-card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <CardTitle>Profile Information</CardTitle>
               {!editing && (
@@ -198,7 +190,7 @@ function ProfilePage() {
                         className="h-24 w-24 rounded-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-teal-400 text-3xl font-medium text-white">
+                      <div className="flex h-24 w-24 items-center justify-center rounded-full bg-linear-to-br from-[#4f46e5] to-[#0f766e] text-3xl font-medium text-white">
                         {initial}
                       </div>
                     )}
@@ -316,7 +308,7 @@ function ProfilePage() {
           </Card>
 
           {/* Danger Zone */}
-          <Card data-animate-card className="bg-transparent backdrop-blur-md border-destructive/50">
+          <Card className="border-destructive/50">
             <CardHeader>
               <CardTitle className="text-destructive">Danger Zone</CardTitle>
               <CardDescription>
@@ -338,7 +330,7 @@ function ProfilePage() {
         {/* Right column */}
         <div className="space-y-6">
           {/* My Sessions (Observer) */}
-          <Card data-animate-card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <div className="flex items-center gap-2">
                 <ClipboardList className="h-4 w-4 text-muted-foreground" />
@@ -379,11 +371,7 @@ function ProfilePage() {
                           {new Date(s.created_at).toLocaleDateString()}
                         </p>
                       </div>
-                      <span
-                        className={`ml-2 shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusStyles[s.status] || ""}`}
-                      >
-                        {s.status.replace("_", " ")}
-                      </span>
+                      <StatusBadge status={s.status} className="ml-2" />
                     </Link>
                   ))}
                 </div>
@@ -396,7 +384,7 @@ function ProfilePage() {
           </Card>
 
           {/* Sessions as Participant */}
-          <Card data-animate-card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <div className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-muted-foreground" />
@@ -430,11 +418,7 @@ function ProfilePage() {
                             {new Date(s.created_at).toLocaleDateString()}
                           </p>
                         </div>
-                        <span
-                          className={`ml-2 shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusStyles[s.status] || ""}`}
-                        >
-                          {s.status.replace("_", " ")}
-                        </span>
+                        <StatusBadge status={s.status} className="ml-2" />
                       </Link>
                     ))}
                 </div>
@@ -447,7 +431,7 @@ function ProfilePage() {
           </Card>
 
           {/* My Templates */}
-          <Card data-animate-card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-muted-foreground" />

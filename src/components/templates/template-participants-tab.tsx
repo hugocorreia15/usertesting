@@ -89,7 +89,7 @@ export function TemplateParticipantsTab({
   }
 
   return (
-    <div className="rounded-md border bg-transparent backdrop-blur-md">
+    <div className="rounded-md border bg-card">
       <Table>
         <TableHeader>
           <TableRow>

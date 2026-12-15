@@ -13,7 +13,7 @@ export function HelpSection({
   children: ReactNode;
 }) {
   return (
-    <Card id={id} className="scroll-mt-20 bg-transparent backdrop-blur-md">
+    <Card id={id} className="scroll-mt-20">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-xl">
           {icon}

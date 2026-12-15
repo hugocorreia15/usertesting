@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
 import {
   Collapsible,
   CollapsibleContent,
@@ -67,13 +66,10 @@ function useActiveSection(entries: TocEntry[]) {
 function TocLinks({
   entries,
   active,
-  indicatorId,
   onNavigate,
 }: {
   entries: TocEntry[];
   active: string | null;
-  /** distinct per rendered list so the pill never jumps between them */
-  indicatorId: string;
   onNavigate: (id: string) => void;
 }) {
   return (
@@ -90,20 +86,13 @@ function TocLinks({
               onNavigate(e.id);
             }}
             className={cn(
-              "relative block rounded-md px-2 py-1.5 text-sm transition-colors duration-200",
+              "block rounded-md px-2 py-1.5 text-sm transition-colors duration-200",
               isActive
-                ? "text-sidebar-accent-foreground"
+                ? "bg-secondary font-medium text-secondary-foreground"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
-            {isActive && (
-              <motion.div
-                layoutId={indicatorId}
-                className="absolute inset-0 rounded-md border-l-2 border-primary bg-sidebar-accent shadow-[inset_0_0_12px_rgba(99,102,241,0.08)]"
-                transition={{ type: "spring", stiffness: 350, damping: 30 }}
-              />
-            )}
-            <span className="relative z-10">{e.label}</span>
+            {e.label}
           </a>
         );
       })}
@@ -133,28 +122,25 @@ export function HelpToc({ entries }: { entries: TocEntry[] }) {
           leaves room for the page's title, which is above it at first, so the
           last entries are never below the window. */}
       <aside className="sticky top-2 hidden lg:block">
-        <div className="flex max-h-[calc(100dvh-12rem)] flex-col rounded-md border bg-transparent p-3 backdrop-blur-md">
+        <div className="flex max-h-[calc(100dvh-12rem)] flex-col rounded-md border bg-card p-3">
           <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             On this page
           </p>
-          {/* layoutScroll: the highlight is animated, and has to know of the scroll */}
-          <motion.div
+          <div
             ref={list}
-            layoutScroll
             className="min-h-0 overflow-y-auto overscroll-contain"
           >
             <TocLinks
               entries={entries}
               active={active}
-              indicatorId="help-toc-desktop"
               onNavigate={navigateTo}
             />
-          </motion.div>
+          </div>
         </div>
       </aside>
 
       {/* Mobile: collapsible block at top of content */}
-      <Collapsible className="rounded-md border bg-transparent backdrop-blur-md lg:hidden">
+      <Collapsible className="rounded-md border bg-card lg:hidden">
         <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium">
           <span className="flex items-center gap-2">
             <List className="h-4 w-4" />
@@ -166,7 +152,6 @@ export function HelpToc({ entries }: { entries: TocEntry[] }) {
           <TocLinks
             entries={entries}
             active={active}
-            indicatorId="help-toc-mobile"
             onNavigate={navigateTo}
           />
         </CollapsibleContent>

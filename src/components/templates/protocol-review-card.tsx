@@ -32,7 +32,7 @@ export function ProtocolReviewCard({
   const { warnings, notes } = summarizeReview(findings);
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           <ClipboardCheck className="h-4 w-4 text-primary" />

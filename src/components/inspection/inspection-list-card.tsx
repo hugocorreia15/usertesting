@@ -63,7 +63,7 @@ export function InspectionListCard({
   const chosenSet = setId || builtin?.id || "";
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           <ScanSearch className="h-4 w-4 text-primary" />

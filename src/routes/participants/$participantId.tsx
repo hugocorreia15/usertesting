@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import {
   ParticipantForm,
@@ -95,7 +96,7 @@ function ParticipantDetailPage() {
       title="Edit Participant"
       description={participant.name}
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {hasPortalAccess && (
             <Badge variant="secondary" className="gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5" />
@@ -125,7 +126,7 @@ function ParticipantDetailPage() {
       <ParticipantCustomFields participantId={participantId} />
 
       {sessions && sessions.length > 0 && (
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardHeader>
             <CardTitle>Session History</CardTitle>
           </CardHeader>
@@ -143,9 +144,7 @@ function ParticipantDetailPage() {
                     {new Date(s.created_at).toLocaleDateString()}
                   </p>
                 </div>
-                <Badge variant="secondary" className="shrink-0 capitalize">
-                  {s.status}
-                </Badge>
+                <StatusBadge status={s.status} />
               </Link>
             ))}
           </CardContent>

@@ -52,8 +52,8 @@ const STATUS_ICON = {
 
 const STATUS_TONE: Record<string, string> = {
   draft: "text-muted-foreground",
-  submitted: "text-amber-600 dark:text-amber-400",
-  approved: "text-green-600 dark:text-green-400",
+  submitted: "text-amber-700 dark:text-amber-400",
+  approved: "text-green-700 dark:text-green-400",
   changes_requested: "text-destructive",
 };
 
@@ -87,7 +87,7 @@ export function ReviewGateCard({
   const busy = setMode.isPending || requestReview.isPending || review.isPending;
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           <ClipboardCheck className="h-4 w-4 text-primary" />
@@ -148,7 +148,7 @@ export function ReviewGateCard({
         )}
 
         {template.approval_invalidated_at && template.review_status === "draft" && (
-          <p className="text-xs text-amber-600 dark:text-amber-400">
+          <p className="text-xs text-amber-700 dark:text-amber-400">
             The protocol changed after it was last submitted, so it returned to
             draft on{" "}
             {new Date(template.approval_invalidated_at).toLocaleString()}.

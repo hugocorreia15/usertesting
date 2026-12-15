@@ -69,7 +69,7 @@ export function ReflectionCard({
   const showForm = !mine?.submitted_at && (tookPart || writing || !!mine);
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           <MessageSquareQuote className="h-4 w-4 text-primary" />
@@ -246,7 +246,7 @@ function ReflectionForm({
                 }
               />
               {len > 0 && len < MIN_ANSWER_LENGTH && (
-                <p className="text-xs text-amber-600 dark:text-amber-400">
+                <p className="text-xs text-amber-700 dark:text-amber-400">
                   A little more: say which task, and what happened.
                 </p>
               )}

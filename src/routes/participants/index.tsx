@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -125,7 +126,7 @@ function ParticipantsPage() {
       )}
 
       {filtered && filtered.length > 0 && viewMode === "table" && (
-        <div className="rounded-md border bg-transparent backdrop-blur-md">
+        <div className="rounded-md border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -196,7 +197,7 @@ function ParticipantsPage() {
           {filtered.map((p) => (
             <Card
               key={p.id}
-              className="cursor-pointer bg-transparent backdrop-blur-md transition-colors hover:bg-muted/50"
+              className="cursor-pointer transition-colors hover:bg-card-hover"
               onClick={() => setPreviewParticipant(p)}
             >
               <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-3">
@@ -274,7 +275,7 @@ function ParticipantsPage() {
           <Separator />
           <div className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm break-words sm:grid-cols-2">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Age
               </p>
               <p className="mt-0.5 text-foreground">
@@ -282,7 +283,7 @@ function ParticipantsPage() {
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Gender
               </p>
               <p className="mt-0.5 text-foreground">
@@ -290,7 +291,7 @@ function ParticipantsPage() {
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Occupation
               </p>
               <p className="mt-0.5 text-foreground">
@@ -298,7 +299,7 @@ function ParticipantsPage() {
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Tech Proficiency
               </p>
               <p className="mt-0.5 capitalize text-foreground">
@@ -310,7 +311,7 @@ function ParticipantsPage() {
             <>
               <Separator />
               <div>
-                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   Notes
                 </p>
                 <p className="mt-1 text-sm text-foreground">
@@ -321,7 +322,7 @@ function ParticipantsPage() {
           )}
           <Separator />
           <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Session History
             </p>
             {participantSessions && participantSessions.length > 0 ? (
@@ -340,9 +341,7 @@ function ParticipantsPage() {
                         {new Date(s.created_at).toLocaleDateString()}
                       </p>
                     </div>
-                    <Badge variant="secondary" className="capitalize text-xs">
-                      {s.status}
-                    </Badge>
+                    <StatusBadge status={s.status} />
                   </Link>
                 ))}
               </div>
@@ -373,7 +372,7 @@ function ParticipantsPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="hover:bg-destructive hover:text-white hover:border-destructive"
+                  className="hover:border-destructive hover:bg-destructive hover:text-destructive-foreground"
                   onClick={() => {
                     setPreviewParticipant(null);
                     setDeleteTarget(previewParticipant);

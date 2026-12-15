@@ -43,7 +43,7 @@ export function ModerationCard({
     s.silentSuccesses.length === 0;
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           <Activity className="h-4 w-4 text-primary" />

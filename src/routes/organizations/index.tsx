@@ -247,7 +247,7 @@ function OrgCard({
   };
 
   return (
-    <Card data-animate-card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-3">
         <div className="min-w-0">
           <CardTitle className="truncate text-base">{org.name}</CardTitle>
@@ -272,7 +272,7 @@ function OrgCard({
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-1.5">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Members
           </p>
           <ul className="space-y-1.5">
@@ -331,7 +331,7 @@ function OrgCard({
 
         {isOwner && (
           <div className="space-y-1.5 border-t pt-3">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Pending invites
             </p>
             {pendingInvites.length === 0 && (

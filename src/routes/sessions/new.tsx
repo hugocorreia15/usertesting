@@ -193,7 +193,7 @@ function NewSessionPage() {
 
   return (
     <PageWrapper help="sessions" title="New Session" description="Set up a usability test session">
-      <Card className="bg-transparent backdrop-blur-md">
+      <Card>
         <CardContent className="space-y-4 pt-6">
           <div className="space-y-2">
             <Label>Template</Label>

@@ -42,7 +42,7 @@ export function RemoveWithAnswers({
         aria-label={count > 0 ? `Remove ${label}, ${count} ${plural} recorded` : `Remove ${label}`}
         className={
           count > 0
-            ? "text-amber-600 hover:text-destructive dark:text-amber-400"
+            ? "text-amber-700 hover:text-destructive dark:text-amber-400"
             : "text-muted-foreground hover:text-destructive"
         }
         tooltip={

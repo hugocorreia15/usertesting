@@ -354,7 +354,7 @@ function TemplateDetailPage() {
             <Button
               variant="outline"
               size="sm"
-              className="hover:bg-destructive hover:text-white hover:border-destructive"
+              className="hover:border-destructive hover:bg-destructive hover:text-destructive-foreground"
               onClick={() => setShowDeleteConfirm(true)}
             >
               <Trash2 className="mr-2 h-4 w-4" />
