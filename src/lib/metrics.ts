@@ -26,19 +26,26 @@ export interface SessionAveragesResult {
   avgSeq: string | null;
 }
 
-// Skipped tasks have time_seconds = 0; including them either skews
-// avgTime or, worse, divides by zero in the efficiency formula and
-// yields Infinity. Exclude them from both time metrics.
+/**
+ * Whether a result holds a time someone measured. A zero is a clock that was
+ * never started, and a skipped task has none. Every average, ratio and chart
+ * asks here, so two pages cannot show two averages of the same study.
+ */
+export function hasMeasuredTime(
+  r: Pick<MetricTaskResult, "time_seconds" | "completion_status">,
+): boolean {
+  return (
+    r.time_seconds != null &&
+    Number(r.time_seconds) > 0 &&
+    r.completion_status !== "skipped"
+  );
+}
+
 export function computeSessionAverages(
   allResults: MetricTaskResult[],
 ): SessionAveragesResult {
   const results = excludePractice(allResults);
-  const timeTasks = results.filter(
-    (r) =>
-      r.time_seconds != null &&
-      Number(r.time_seconds) > 0 &&
-      r.completion_status !== "skipped",
-  );
+  const timeTasks = results.filter(hasMeasuredTime);
   const avgTime =
     timeTasks.length > 0
       ? timeTasks.reduce((s, r) => s + Number(r.time_seconds), 0) /
