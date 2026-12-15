@@ -51,7 +51,9 @@ switch between table and cards, and the preview window, are gone, because a row
 now shows what they showed and opens the session. **(call)**
 
 **Cockpit.** Same controls in the same places. Nothing pulses; a logged mark
-flashes once.
+flashes once. The error buttons no longer have a colour each, because orange now
+means error everywhere. **(call)** It opens only for the person who runs the
+session; a colleague is led to the observer's page. **(call)**
 
 **Participant's screen.** Same layout and key sizes, solid fields and keys.
 
