@@ -298,7 +298,9 @@ submit every question and overwrite the during-task answers with nulls.
   a small query (ids and `received_at` only, every 10 s) looks for arrivals, and
   the session is read once for each change it finds. `useSession` itself is not
   polled. A field nobody has touched shows the new answer, and one being edited
-  keeps what was typed.
+  keeps what was typed. Whether leaving a field saves anything is decided against
+  what it was changed from, not against what is stored now: put back as it was,
+  it writes nothing and shows the new answer, and undoing a save is itself saved.
 - **"Reset task"** updates `task_results` before deleting the answers, the
   reverse of today, so that nothing older can slip in between.
 

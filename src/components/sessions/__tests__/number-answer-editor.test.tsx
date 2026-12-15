@@ -319,4 +319,179 @@ describe("an answer that arrives while the page is open", () => {
     expect(input().value).toBe("1½");
     expect(onSave.mock.calls[1][0]).toMatchObject({ number_value: 1.5, not_understood: false });
   });
+
+  describe("undoing an edit", () => {
+    it("typed and deleted around an arrival: the arrived number stays and shows", async () => {
+      const onSave = ok();
+      const arrive = open(onSave);
+      type("4");
+      arrive(arrived("7", 7));
+      type("");
+      blur();
+      await settle();
+      expect(onSave).not.toHaveBeenCalled();
+      expect(input().value).toBe("7");
+      // And it follows again.
+      arrive(arrived("8", 8));
+      expect(input().value).toBe("8");
+    });
+
+    it("typed and deleted before an arrival: the same", async () => {
+      const onSave = ok();
+      const arrive = open(onSave);
+      type("4");
+      type("");
+      arrive(arrived("7", 7));
+      blur();
+      await settle();
+      expect(onSave).not.toHaveBeenCalled();
+      expect(input().value).toBe("7");
+    });
+
+    it("changed and put back over a stored number: the same", async () => {
+      const onSave = ok();
+      const arrive = open(onSave, arrived("2", 2));
+      type("25");
+      type("2");
+      arrive(arrived("3", 3));
+      blur();
+      await settle();
+      expect(onSave).not.toHaveBeenCalled();
+      expect(input().value).toBe("3");
+    });
+
+    it("a number put back by its value, written another way, is also no change", async () => {
+      const onSave = ok();
+      const arrive = open(onSave, stored);
+      type("15");
+      type("1.5");
+      arrive(arrived("3", 3));
+      blur();
+      await settle();
+      expect(onSave).not.toHaveBeenCalled();
+      expect(input().value).toBe("3");
+    });
+
+    it("after a failed save, deleting the number leaves the one that arrived", async () => {
+      const onSave = ok().mockRejectedValueOnce(new Error("offline"));
+      const arrive = open(onSave);
+      type("4");
+      blur();
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      arrive(arrived("7", 7));
+      type("");
+      blur();
+      await settle();
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(input().value).toBe("7");
+    });
+
+    it.each(["before", "after"])("a saved number deleted again, left %s the save is read back, is saved as blank", async (when) => {
+      const onSave = ok();
+      const arrive = open(onSave);
+      type("4");
+      blur();
+      await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+      type("");
+      if (when === "after") arrive(arrived("4", 4));
+      expect(input().value).toBe("");
+      blur();
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+      expect(onSave.mock.calls[1][0]).toMatchObject({ answer_text: null, number_value: null, not_understood: false });
+      await settle();
+      if (when === "before") arrive(arrived("4", 4)); // a read from between the two saves
+      expect(input().value).toBe("");
+      arrive({ ...stored, answer_text: null, number_value: null });
+      expect(input().value).toBe("");
+      arrive(arrived("9", 9)); // another evaluator
+      expect(input().value).toBe("9");
+    });
+
+    it("deleted while its save is still on its way: the blank is saved after it", async () => {
+      const slow = defer();
+      const onSave = vi.fn<(d: Data) => Promise<void>>().mockReturnValueOnce(slow.promise).mockResolvedValue(undefined);
+      const arrive = open(onSave);
+      type("4");
+      blur();
+      await settle();
+      type("");
+      blur();
+      await settle();
+      expect(onSave).toHaveBeenCalledTimes(1);
+      arrive(arrived("4", 4));
+      expect(input().value).toBe("");
+      await act(async () => slow.resolve());
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+      expect(onSave.mock.calls.map((c) => c[0].number_value)).toEqual([4, null]);
+      expect(input().value).toBe("");
+    });
+
+    it("a read from before the save does not replace the number just saved", async () => {
+      const slow = defer();
+      const onSave = vi.fn<(d: Data) => Promise<void>>().mockReturnValueOnce(slow.promise);
+      const arrive = open(onSave);
+      type("4");
+      blur();
+      await settle();
+      arrive(arrived("7", 7));
+      await act(async () => slow.resolve());
+      expect(input().value).toBe("4");
+      arrive(arrived("4", 4));
+      blur();
+      await settle();
+      expect(input().value).toBe("4");
+      expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it("a tick that was not saved, taken back, leaves the 'Didn't catch it' that arrived", async () => {
+      const onSave = ok().mockRejectedValueOnce(new Error("offline"));
+      const arrive = open(onSave);
+      fireEvent.click(box());
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      arrive(missedAnswer);
+      fireEvent.click(box());
+      await settle();
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(box().getAttribute("aria-checked")).toBe("true");
+    });
+
+    it("an untick that was not saved, ticked again, leaves the number that arrived", async () => {
+      const onSave = ok().mockRejectedValueOnce(new Error("offline"));
+      const arrive = open(onSave, missedAnswer);
+      fireEvent.click(box());
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      arrive(arrived("7", 7));
+      fireEvent.click(box());
+      await settle();
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(input().value).toBe("7");
+      expect(box().getAttribute("aria-checked")).toBe("false");
+    });
+
+    it("ticking back to the stored 'Didn't catch it' clears the message about unreadable text", async () => {
+      const onSave = ok();
+      open(onSave, missedAnswer);
+      type("abc");
+      blur();
+      expect(screen.getByRole("alert")).toBeTruthy();
+      fireEvent.click(box());
+      await settle();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it("a tick saved over an arrived number still gives that number back", async () => {
+      const onSave = ok().mockRejectedValueOnce(new Error("offline"));
+      const arrive = open(onSave);
+      fireEvent.click(box());
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      arrive(arrived("7", 7));
+      arrive(arrived("8", 8));
+      fireEvent.blur(box()); // tries again, and is saved
+      await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+      fireEvent.click(box());
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(3));
+      expect(onSave.mock.calls[2][0]).toMatchObject({ number_value: 8, not_understood: false });
+    });
+  });
 });
