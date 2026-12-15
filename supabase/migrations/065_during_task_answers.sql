@@ -38,9 +38,10 @@
 -- A request the tablet gave up on (15 s) can still reach the server after a
 -- newer one, and the shifted times cannot tell them apart because the shift
 -- includes the delay. Each write therefore also carries sender_id (one per
--- device and task) and sender_order (a counter on the device that rises with
--- every change in the task); on UPDATE a write from the stored sender whose
--- order is not higher is dropped.
+-- device and task) and sender_order (the device's time of the change in
+-- milliseconds, raised by one when needed so that it always rises within the
+-- task, also after a clock goes back); on UPDATE a write from the stored sender
+-- whose order is not higher is dropped.
 -- Two devices have different clocks, so order is never compared across senders.
 --
 -- Writes with no received_at, or an unchanged one on UPDATE, are the
@@ -92,7 +93,7 @@ COMMENT ON COLUMN task_question_answers.corrected_at IS
 COMMENT ON COLUMN task_question_answers.sender_id IS
   'Made by the participant''s device for each task it stores answers for. Null on an evaluator write or from a client that does not send it.';
 COMMENT ON COLUMN task_question_answers.sender_order IS
-  'A counter on the device that rises with every change in the task. Not a time, so a clock that goes back cannot break it. Only compared within one sender_id, because two devices have different clocks.';
+  'The device''s time of the change in milliseconds, raised by one when needed so that it always rises within the task, also after a clock goes back. A time and not a counter, because two tabs on one device would count separately. Only compared within one sender_id, because two devices have different clocks.';
 
 -- ── task_results ─────────────────────────────────────────────
 

@@ -66,11 +66,11 @@ export function newLocalTask(resetAt: string | null): LocalTask {
 }
 
 const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** The range `Date` accepts; outside it `toISOString` throws. */
-const MAX_TIME = 8.64e15;
+/** Year 9999 is the last one Postgres accepts in a timestamp; `Date` accepts more. */
+const MAX_TIME = 253402300799999;
 
 const validTime = (x: unknown): x is number =>
-  typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= MAX_TIME;
+  typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= MAX_TIME;
 const validOrder = (x: unknown): x is number =>
   typeof x === "number" && Number.isSafeInteger(x) && x >= 1;
 
@@ -106,7 +106,10 @@ function readTask(value: unknown): { task: LocalTask; upgraded: boolean } | null
     answers[q] = entry;
     if (validOrder(entry.order)) highest = Math.max(highest, entry.order);
   }
-  const hasSender = typeof v.senderId === "string" && UUID_FORM.test(v.senderId);
+  // Without a usable lastOrder the old sender could restart low and be refused
+  // silently, so it starts over under a new sender.
+  const hasSender =
+    typeof v.senderId === "string" && UUID_FORM.test(v.senderId) && validOrder(v.lastOrder);
   let lastOrder = validOrder(v.lastOrder) ? v.lastOrder : 0;
   if (lastOrder < highest) lastOrder = highest;
   for (const entry of Object.values(answers)) {

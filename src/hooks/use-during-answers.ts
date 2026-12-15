@@ -175,6 +175,7 @@ export function useDuringAnswers(input: {
    * never stays. Polls and their identity play no part.
    */
   const driveResets = (): boolean => {
+    if (!alive.current) return false;
     let changed = false;
     for (const [id, pending] of pendingResets.current) {
       const task = tasks.current.get(id);
@@ -197,6 +198,7 @@ export function useDuringAnswers(input: {
       const unsent = Object.keys(pending.snapshot).some((q) => !task.answers[q].sent);
       if (unsent || pending.readOpen) continue;
 
+      clearTimeout(pending.readRetry);
       pending.readOpen = true;
       const token = ++pending.token;
       const stale = () => !alive.current || pending.token !== token || pendingResets.current.get(id) !== pending;
@@ -368,13 +370,18 @@ export function useDuringAnswers(input: {
       if (!taskResultId) return;
       const task = tasks.current.get(taskResultId) ?? newLocalTask(polledResetAt(taskResultId));
       const existing = task.answers[questionId];
-      const shown = existing ?? serverValue(taskResultId, questionId) ?? EMPTY;
+      // What the participant sees: the local entry, else the last value shown,
+      // which may be newer than the polled data a discard has just made current.
+      const shown = existing ?? lastValues.current[questionId] ?? EMPTY;
       if (shown.text === value.text && shown.notUnderstood === value.notUnderstood) return;
 
-      // A counter for the whole task, so it rises even if the clock goes back or
-      // an entry was discarded: the database refuses a write whose order is not higher.
-      const order = ++task.lastOrder;
+      // The database refuses a write whose order is not higher, so the order
+      // must rise for the whole task, also when the clock goes back.
       const now = Date.now();
+      // Two tabs of one device share the sender and count separately, so the
+      // order follows the clock and is only raised past the last one when needed.
+      const order = Math.max(now, task.lastOrder + 1);
+      task.lastOrder = order;
       task.answers[questionId] = {
         text: value.text,
         notUnderstood: value.notUnderstood,
