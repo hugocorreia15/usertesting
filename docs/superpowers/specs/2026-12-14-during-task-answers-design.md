@@ -101,7 +101,7 @@ may also be asked at the end.
 | `received_at` | `timestamptz`, see below |
 | `corrected_at` | `timestamptz`, set when the evaluator corrects a number on the edit page |
 | `sender_id` | `uuid`, made by the participant's device for each task it stores answers for |
-| `sender_order` | `bigint`, a counter on the device that rises with every change in the task. Not a time, so a clock that goes back cannot break it |
+| `sender_order` | `bigint`, the device's time of the change in milliseconds, raised by one when needed so that it always rises within the task, also after a clock goes back. A time and not a counter, because two tabs on one device would count separately |
 
 CHECK: `NOT (not_understood AND number_value IS NOT NULL)`. The tapped text goes
 in the existing `answer_text`. A cleared field keeps its row with null values.
