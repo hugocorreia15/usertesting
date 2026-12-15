@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef } from "react";
+import { onlineManager, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import type {
   TestSession,
@@ -110,6 +110,29 @@ export function useSession(id: string | undefined) {
   return useQuery(sessionQuery(id));
 }
 
+const duringIds = (tr: TestSessionWithRelations["task_results"][number]) =>
+  new Set(
+    (tr.template_tasks?.task_questions ?? [])
+      .filter((q) => q.answer_timing === "during")
+      .map((q) => q.id),
+  );
+
+/** Whether a participant's number can arrive long after its task: only with a join code. */
+const expectsNumbers = (session: TestSessionWithRelations | undefined) =>
+  !!session?.join_code && session.task_results.some((tr) => duringIds(tr).size > 0);
+
+/**
+ * The session for a page that shows or corrects its answers. Where a number can
+ * arrive it is read again whenever the page opens. Any other session is read as
+ * on every page, and so is one opened without a connection: a read that waits
+ * for it would land in the middle of the work.
+ */
+const openedSessionQuery = (id: string | undefined) => ({
+  ...sessionQuery(id),
+  refetchOnMount: (query: { state: { data?: TestSessionWithRelations } }) =>
+    expectsNumbers(query.state.data) && onlineManager.isOnline() ? ("always" as const) : true,
+});
+
 type Arrival = Pick<TaskQuestionAnswer, "id" | "received_at">;
 
 /** Which answers there are and when each arrived, to compare two reads. */
@@ -120,26 +143,20 @@ const arrivals = (answers: readonly Arrival[]) =>
     .join("\n");
 
 /**
- * A session on a page that shows or corrects its answers. Read again whenever
- * the page opens, and while it is open whenever a participant's number arrives:
- * a tablet that was offline can send one long after the task. An evaluator who
- * still saw "Blank" would fill it in, and a correction refuses the participant's
- * number from then on.
+ * A session on a page that shows its answers. While it is open it is read again
+ * whenever an answer arrives: a tablet that was offline can send one long after
+ * the task. An evaluator who still saw "Blank" would fill it in, and a
+ * correction refuses the participant's number from then on.
  *
  * The session itself is never polled, its nested select is too heavy for that. A
  * small query looks for arrivals, and only where there can be any.
  */
 export function useOpenSession(id: string | undefined) {
-  const session = useQuery({ ...sessionQuery(id), refetchOnMount: "always" });
+  const session = useQuery(openedSessionQuery(id));
   const { data, dataUpdatedAt, refetch } = session;
 
-  const results = data?.task_results ?? [];
-  const expected =
-    !!data?.join_code &&
-    results.some((tr) =>
-      tr.template_tasks?.task_questions?.some((q) => q.answer_timing === "during"),
-    );
-  const resultIds = expected ? results.map((tr) => tr.id).sort() : [];
+  const expected = expectsNumbers(data);
+  const resultIds = expected ? data!.task_results.map((tr) => tr.id).sort() : [];
   const late = useQuery({
     queryKey: ["late-answers", id, resultIds],
     enabled: expected,
@@ -171,6 +188,73 @@ export function useOpenSession(id: string | undefined) {
   }, [data, dataUpdatedAt, late.data, late.dataUpdatedAt, refetch]);
 
   return session;
+}
+
+/** The session with its answers to during-task questions as a later read has them. */
+function withNumbers(session: TestSessionWithRelations, rows: TaskQuestionAnswer[]) {
+  return {
+    ...session,
+    task_results: session.task_results.map((tr) => {
+      const during = duringIds(tr);
+      return {
+        ...tr,
+        task_question_answers: [
+          ...(tr.task_question_answers ?? []).filter((a) => !during.has(a.question_id)),
+          ...rows.filter((a) => a.task_result_id === tr.id && during.has(a.question_id)),
+        ],
+      };
+    }),
+  };
+}
+
+/**
+ * A session on the page that corrects it. Only its number fields follow what is
+ * stored. Every other field copies the stored value when it appears and compares
+ * with the current one when it is left, so a newer answer read in between would
+ * be overwritten by just looking at the field.
+ *
+ * So the page waits for the read on opening, and afterwards only the answers to
+ * during-task questions are read again, every 10 s. They are laid over the
+ * session shown here, not written to the kept one: it would pass for a fresh
+ * session on the pages that show all of it.
+ */
+export function useSessionToEdit(id: string | undefined) {
+  const read = useQuery(openedSessionQuery(id));
+  const session = read.data;
+  const expected = expectsNumbers(session);
+
+  // Once shown, the page stays: "Loading..." would take what is being typed with
+  // it. Done is with or without success, and a read that is paused for want of a
+  // connection is not waited for.
+  const shown = useRef<string | undefined>(undefined);
+  const opening =
+    shown.current !== id && expected && !read.isFetchedAfterMount && read.fetchStatus === "fetching";
+  if (session && !opening) shown.current = id;
+
+  const resultIds = expected
+    ? session!.task_results.filter((tr) => duringIds(tr).size > 0).map((tr) => tr.id).sort()
+    : [];
+  const { data: numbers } = useQuery({
+    queryKey: ["late-numbers", id, resultIds],
+    enabled: expected && !opening,
+    refetchInterval: 10_000,
+    gcTime: 0,
+    queryFn: async () => {
+      const askedAt = Date.now();
+      const { data: rows, error } = await supabase
+        .from("task_question_answers")
+        .select("*")
+        .in("task_result_id", resultIds);
+      if (error) throw error;
+      return { askedAt, rows: (rows ?? []) as TaskQuestionAnswer[] };
+    },
+  });
+
+  // Asked before the session was read, they can be older than a correction in it.
+  const rows = numbers && numbers.askedAt >= read.dataUpdatedAt ? numbers.rows : undefined;
+  const data = useMemo(() => (session && rows ? withNumbers(session, rows) : session), [session, rows]);
+
+  return { data, isLoading: read.isLoading || opening };
 }
 
 interface CreateSessionInput {

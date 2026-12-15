@@ -293,14 +293,20 @@ submit every question and overwrite the during-task answers with nulls.
   saved, and no times are recorded.
 - **Editing a session:** numbers and "didn't catch it" can be corrected. This
   sets `corrected_at` and leaves the participant's times alone.
-- **Late answers:** the session page and the edit page read the session again when
-  they open. While one is open on a join-code session with during-task questions,
-  a small query (ids and `received_at` only, every 10 s) looks for arrivals, and
-  the session is read once for each change it finds. `useSession` itself is not
-  polled. A field nobody has touched shows the new answer, and one being edited
-  keeps what was typed. Whether leaving a field saves anything is decided against
-  what it was changed from, not against what is stored now: put back as it was,
-  it writes nothing and shows the new answer, and undoing a save is itself saved.
+- **Late answers:** only a join-code session with during-task questions is looked
+  at for them. The session page and the edit page read such a session again when
+  they open, and any other session as before. `useSession` itself is not polled.
+  - The session page: a small query (ids and `received_at` only, every 10 s) looks
+    for arrivals, and the session is read once for each change it finds.
+  - The edit page: it shows "Loading..." until the read on opening is done. After
+    that only the answers to during-task questions are read again, every 10 s,
+    and shown in the number fields. The other fields copy the stored value when
+    they appear, so a newer answer read in between would be overwritten by just
+    looking at the field.
+  - A number field nobody has touched shows the new answer, and one being edited
+    keeps what was typed. Whether leaving it saves anything is decided against
+    what it was changed from, not against what is stored now: put back as it was,
+    it writes nothing and shows the new answer, and undoing a save is itself saved.
 - **"Reset task"** updates `task_results` before deleting the answers, the
   reverse of today, so that nothing older can slip in between.
 

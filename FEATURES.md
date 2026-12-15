@@ -492,10 +492,12 @@ Decisions that are not obvious:
   copy and one sender.
 - **A page that corrects answers must not show an old blank.** An answer can
   arrive after the task, when a tablet reconnects, and a correction refuses the
-  participant's number for good. So the session page and the edit page read the
-  session when they open and again when a light query finds an arrival, and an
-  untouched field follows what is stored. A field that is changed and put back
-  as it was writes nothing either (`use-followed.ts`, shared by the whole page).
+  participant's number for good. So where a number can still arrive, both pages
+  read the session when they open. The session page reads it again when a light
+  query finds an arrival. The edit page reads only the during-task answers again:
+  its number fields follow what is stored, and one that is changed and put back
+  as it was writes nothing (`use-followed.ts`). Its other fields do not follow,
+  so nothing newer may be read under them.
 - Fields close when the evaluator records the ease rating, or skips the task,
   not when the task is completed, so the participant can finish the last step. Answers that arrive
   after the close are kept and marked late. "Reset Task" stamps the task before
