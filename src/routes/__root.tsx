@@ -172,13 +172,14 @@ function RootLayout() {
         extraScale={1}
       >
         <AnimatedBackground />
+        <div className="lamp-light" aria-hidden="true" />
         <TooltipProvider>
         <SidebarProvider>
-          <div className="flex h-screen overflow-hidden">
+          <div className="flex h-dvh overflow-hidden">
             <Sidebar />
             <div className="flex flex-1 flex-col overflow-hidden">
               <Header />
-              <main className="flex-1 overflow-y-auto p-4 md:p-6">
+              <main className="flex-1 overflow-y-auto p-4 pt-2 md:p-6 md:pt-2">
                 <ErrorBoundary>
                   <Outlet />
                 </ErrorBoundary>

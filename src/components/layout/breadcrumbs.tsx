@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { Link, useLocation, useParams } from "@tanstack/react-router";
 import { useSession } from "@/hooks/use-sessions";
 import { useTemplate } from "@/hooks/use-templates";
@@ -111,23 +112,26 @@ export function Breadcrumbs() {
   if (crumbs.length === 0) return null;
 
   return (
-    <nav className="flex items-center gap-1 text-sm text-muted-foreground">
+    <nav aria-label="Breadcrumbs" className="flex items-center gap-1 text-sm text-muted-foreground">
       <Link
         to="/"
+        aria-label="Dashboard"
         className="flex items-center hover:text-foreground transition-colors"
       >
         <Home className="h-3.5 w-3.5" />
       </Link>
       {crumbs.map((crumb, i) => {
         const isLast = i === crumbs.length - 1;
+        // On a phone there is room for where one is and the step before it.
+        const early = i < crumbs.length - 2 && "max-sm:hidden";
 
         return (
           <Fragment key={i}>
-            <ChevronRight className="h-3 w-3 shrink-0" />
+            <ChevronRight aria-hidden="true" className={cn("h-3 w-3 shrink-0", early)} />
             {crumb.href && !isLast ? (
               <Link
                 to={crumb.href}
-                className="hover:text-foreground transition-colors truncate max-w-[180px]"
+                className={cn("max-w-[180px] truncate transition-colors hover:text-foreground", early)}
               >
                 {crumb.label}
               </Link>

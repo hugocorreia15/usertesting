@@ -1,24 +1,7 @@
+import { useState, type CSSProperties } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { motion } from "framer-motion";
-import { cn } from "@/lib/utils";
-import { NAV_ITEMS, type NavItem } from "@/lib/constants";
-import {
-  LayoutDashboard,
-  FileText,
-  Users,
-  ClipboardList,
-  BarChart3,
-  BookOpen,
-  ChevronRight,
-  Menu,
-  LogOut,
-  User, Building2 } from "lucide-react";
-import {
-  Collapsible,
-  CollapsibleTrigger,
-  CollapsibleContent,
-} from "@/components/ui/collapsible";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Cookie, FileText, LogOut, Menu, ShieldCheck, User } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,280 +9,161 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Button } from "@/components/ui/button";
+import { ShapeIcon, THING_COLOR } from "@/components/ui/shape-icon";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { CookieSettingsDialog } from "@/components/legal/cookie-settings";
 import { useAuth } from "@/hooks/use-auth";
 import { useSidebar } from "@/hooks/use-sidebar";
-import { useEffect, useState } from "react";
+import { activeNavIndex, NAV_ITEMS } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 
-const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
-  LayoutDashboard,
-  FileText,
-  Users,
-  ClipboardList,
-  BarChart3,
-  Building2,
-  BookOpen,
-};
+/** Row height plus the gap under it: what the marker travels from row to row. */
+const ROW_STEP = 44;
 
-function CollapsibleNavGroup({
-  item,
-  Icon,
-  anyChildActive,
-  onNavigate,
-  layoutId,
-  pathname,
-}: {
-  item: NavItem;
-  Icon: React.ComponentType<{ className?: string }> | undefined;
-  anyChildActive: boolean;
-  onNavigate?: () => void;
-  layoutId: string;
-  pathname: string;
-}) {
-  const [open, setOpen] = useState(anyChildActive);
+// The words fade while the bar narrows, and stay readable to screen readers.
+const labelClass = (collapsed: boolean) =>
+  cn("truncate transition-opacity duration-100", collapsed && "opacity-0");
 
-  // Auto-open when a child becomes active
-  useEffect(() => {
-    if (anyChildActive) setOpen(true);
-  }, [anyChildActive]);
+function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+  const { pathname } = useLocation();
+  const active = activeNavIndex(pathname);
+  const soft = active < 0 ? undefined : THING_COLOR[NAV_ITEMS[active].thing].soft;
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger
-        className={cn(
-          "flex w-full items-center rounded-md text-sm font-medium transition-colors duration-200",
-          "gap-3 px-3 py-2",
-          anyChildActive
-            ? "text-sidebar-accent-foreground"
-            : "text-sidebar-foreground/70 hover:bg-accent/50 hover:text-sidebar-accent-foreground",
-        )}
-      >
-        {Icon && <Icon className="h-4 w-4 shrink-0" />}
-        <span className="flex-1 text-left">{item.label}</span>
-        <ChevronRight
-          className={cn(
-            "h-3.5 w-3.5 shrink-0 transition-transform duration-200",
-            open && "rotate-90",
-          )}
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="mt-0.5 space-y-0.5">
-          {item.children!.map((child) => {
-            const childActive =
-              child.href === "/"
-                ? pathname === "/"
-                : pathname === child.href ||
-                  pathname === child.href + "/";
-
-            return (
-              <Link
-                key={child.href}
-                to={child.href}
-                onClick={onNavigate}
-                className={cn(
-                  "relative flex items-center rounded-md py-1.5 pl-9 pr-3 text-sm transition-colors duration-200",
-                  childActive
-                    ? "text-sidebar-accent-foreground"
-                    : "text-sidebar-foreground/70 hover:bg-accent/50 hover:text-sidebar-accent-foreground",
-                )}
-              >
-                {childActive && (
-                  <motion.div
-                    layoutId={layoutId}
-                    className="absolute inset-0 rounded-md border-l-2 border-primary bg-sidebar-accent shadow-[inset_0_0_12px_rgba(99,102,241,0.08)]"
-                    transition={{
-                      type: "spring",
-                      stiffness: 350,
-                      damping: 30,
-                    }}
-                  />
-                )}
-                <span className="relative z-10">{child.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
-
-function NavGroup({
-  item,
-  collapsed,
-  onNavigate,
-  layoutId,
-}: {
-  item: NavItem;
-  collapsed: boolean;
-  onNavigate?: () => void;
-  layoutId: string;
-}) {
-  const location = useLocation();
-  const Icon = iconMap[item.icon];
-  const isActive =
-    item.href === "/"
-      ? location.pathname === "/"
-      : location.pathname.startsWith(item.href);
-
-  // If item has children and sidebar is expanded, render collapsible
-  if (item.children && !collapsed) {
-    const anyChildActive = item.children.some((child) =>
-      child.href === "/"
-        ? location.pathname === "/"
-        : location.pathname.startsWith(child.href),
-    );
-
-    return (
-      <CollapsibleNavGroup
-        item={item}
-        Icon={Icon}
-        anyChildActive={anyChildActive}
-        onNavigate={onNavigate}
-        layoutId={layoutId}
-        pathname={location.pathname}
+    <nav aria-label="Main" className="relative flex flex-col gap-1">
+      {/* One marker that slides to the page in use and takes its colour. */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-10 rounded-full transition-[translate,background-color,opacity] duration-200 ease-move motion-reduce:transition-none"
+        style={{
+          translate: `0 ${Math.max(active, 0) * ROW_STEP}px`,
+          backgroundColor: soft,
+          opacity: active < 0 ? 0 : 1,
+        }}
       />
-    );
-  }
-
-  // Collapsed sidebar with children: render as plain icon link to parent
-  return (
-    <Link
-      to={item.href}
-      onClick={onNavigate}
-      title={collapsed ? item.label : undefined}
-      className={cn(
-        "relative flex items-center rounded-md text-sm font-medium transition-colors duration-200",
-        collapsed ? "justify-center px-2 py-2" : "gap-3 px-3 py-2",
-        isActive
-          ? "text-sidebar-accent-foreground"
-          : "text-sidebar-foreground/70 hover:bg-accent/50 hover:text-sidebar-accent-foreground",
-      )}
-    >
-      {isActive && (
-        <motion.div
-          layoutId={layoutId}
-          className="absolute inset-0 rounded-md border-l-2 border-primary bg-sidebar-accent shadow-[inset_0_0_12px_rgba(99,102,241,0.08)]"
-          transition={{ type: "spring", stiffness: 350, damping: 30 }}
-        />
-      )}
-      <span className="relative z-10 flex items-center gap-3">
-        {Icon && <Icon className="h-4 w-4 shrink-0" />}
-        {!collapsed && <span>{item.label}</span>}
-      </span>
-    </Link>
+      {NAV_ITEMS.map((item, i) => {
+        const current = i === active;
+        return (
+          <Link
+            key={item.href}
+            to={item.href}
+            onClick={onNavigate}
+            title={collapsed ? item.label : undefined}
+            // Set here, not by the router, which calls only an exact match current.
+            aria-current={current ? "page" : undefined}
+            className={cn(
+              "group relative flex h-10 shrink-0 items-center gap-3 overflow-hidden rounded-full px-[9px] text-[15px] transition-colors duration-150 hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-ring",
+              current
+                ? "font-semibold text-sidebar-accent-foreground"
+                : "font-medium text-sidebar-foreground",
+            )}
+          >
+            <ShapeIcon
+              thing={item.thing}
+              className="transition-transform duration-200 ease-out motion-safe:group-hover:-rotate-6 motion-safe:group-hover:scale-112"
+              ground={current ? soft : "var(--color-sidebar-background)"}
+            />
+            <span className={labelClass(collapsed)}>{item.label}</span>
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
-function SidebarFooter({ collapsed }: { collapsed: boolean }) {
+function AccountMenu({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
+  const [cookiesOpen, setCookiesOpen] = useState(false);
   const meta = user?.user_metadata;
   const displayName = meta?.first_name
     ? `${meta.first_name} ${meta.last_name || ""}`.trim()
     : null;
-  const initial = displayName?.[0]?.toUpperCase() ?? user?.email?.[0]?.toUpperCase() ?? "?";
+  const initial = (displayName ?? user?.email)?.[0]?.toUpperCase() ?? "?";
+
+  const go = (to: "/profile" | "/legal/terms" | "/legal/privacy" | "/legal/cookies") => () => {
+    navigate({ to });
+    onNavigate?.();
+  };
 
   return (
-    <div className="border-t border-sidebar-border p-3">
+    <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
-            title={collapsed ? user?.email ?? "Account" : undefined}
-            className={cn(
-              "flex w-full items-center rounded-md py-2 text-sm transition-all duration-200 hover:bg-accent/50",
-              collapsed ? "justify-center px-2" : "gap-3 px-3",
-            )}
+            type="button"
+            title={collapsed ? "Account and legal" : undefined}
+            className="mt-auto flex w-full shrink-0 cursor-pointer items-center gap-2.5 overflow-hidden rounded-md p-1.5 text-left transition-colors duration-150 hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring"
           >
             {meta?.avatar_url ? (
-              <img
-                src={meta.avatar_url}
-                alt=""
-                className="h-8 w-8 shrink-0 rounded-full object-cover"
-              />
+              <img src={meta.avatar_url} alt="" className="size-8 shrink-0 rounded-full object-cover" />
             ) : (
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-teal-400 text-xs font-medium text-white">
+              <span
+                aria-hidden="true"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-linear-to-br from-[#4f46e5] to-[#0f766e] text-sm font-bold text-white"
+              >
                 {initial}
-              </div>
+              </span>
             )}
-            {!collapsed && (
-              <div className="min-w-0">
-                <p className="truncate text-sm text-start font-medium text-sidebar-foreground">
-                  {displayName ?? "Account"}
-                </p>
-                {displayName && (
-                  <p className="truncate text-xs text-sidebar-foreground/50">
-                    {user?.email}
-                  </p>
-                )}
-              </div>
-            )}
+            <span className={cn("min-w-0", labelClass(collapsed))}>
+              <span className="block truncate text-sm font-semibold text-sidebar-accent-foreground">
+                {displayName ?? user?.email ?? "Account"}
+              </span>
+              <span className="block truncate text-[13px] text-sidebar-foreground">
+                Account and legal
+              </span>
+            </span>
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align={collapsed ? "center" : "start"} className="w-52">
-          <div className="px-2 py-1.5">
-            <p className="truncate text-sm text-muted-foreground">
-              {user?.email}
-            </p>
-          </div>
+        <DropdownMenuContent side="top" align="start" className="w-56">
+          <p className="truncate px-2 py-1.5 text-sm text-muted-foreground">{user?.email}</p>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => navigate({ to: "/profile" })}>
-            <User className="h-4 w-4" />
+          <DropdownMenuItem onSelect={go("/profile")}>
+            <User />
             View Profile
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => signOut()}>
-            <LogOut className="h-4 w-4" />
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={go("/legal/terms")}>
+            <FileText />
+            Terms of service
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={go("/legal/privacy")}>
+            <ShieldCheck />
+            Privacy policy
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={go("/legal/cookies")}>
+            <Cookie />
+            Cookie policy
+          </DropdownMenuItem>
+          {/* Opened by state: a menu item that triggered the dialog directly
+              would close the menu, and the dialog with it. */}
+          <DropdownMenuItem onSelect={() => setCookiesOpen(true)}>
+            <Cookie />
+            Cookie settings
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => signOut()}>
+            <LogOut />
             Sign out
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+      <CookieSettingsDialog open={cookiesOpen} onOpenChange={setCookiesOpen} />
+    </>
   );
 }
 
-function NavContent({
-  collapsed,
-  onNavigate,
-  id,
-}: {
-  collapsed: boolean;
-  onNavigate?: () => void;
-  id: string;
-}) {
+function SidebarContents({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   return (
-    <div className="flex h-full flex-col">
-      {/* Logo header */}
-      <div className="border-b border-sidebar-border px-4 py-4">
-        <div className={cn("flex items-center", collapsed ? "justify-center" : "gap-3")}>
-          <img
-            src="/logo.svg"
-            alt="Avalux"
-            className="h-8 w-8 shrink-0"
-          />
-          {!collapsed && (
-            <h1 className="text-lg font-bold gradient-text">
-              Avalux
-            </h1>
-          )}
-        </div>
+    <div className="flex h-full flex-col gap-5 overflow-y-auto overflow-x-hidden px-3 py-4">
+      <div className="flex h-9 shrink-0 items-center gap-2.5 overflow-hidden pl-[5px]">
+        <img src="/logo.svg" alt="" className="size-[34px] shrink-0" />
+        <span className={cn("text-[19px] font-bold text-sidebar-accent-foreground", labelClass(collapsed))}>
+          Avalux
+        </span>
       </div>
-
-      {/* Nav links */}
-      <nav className="flex-1 space-y-1 p-3">
-        {NAV_ITEMS.map((item) => (
-          <NavGroup
-            key={item.href}
-            item={item}
-            collapsed={collapsed}
-            onNavigate={onNavigate}
-            layoutId={`${id}-nav-indicator`}
-          />
-        ))}
-      </nav>
-
-      {/* Profile footer */}
-      <SidebarFooter collapsed={collapsed} />
+      <NavLinks collapsed={collapsed} onNavigate={onNavigate} />
+      <AccountMenu collapsed={collapsed} onNavigate={onNavigate} />
     </div>
   );
 }
@@ -310,30 +174,23 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Desktop sidebar */}
       <aside
-        className={cn(
-          "hidden shrink-0 border-r border-sidebar-border backdrop-blur-md bg-transparent transition-all duration-300 md:block",
-          collapsed ? "w-16" : "w-56",
-        )}
+        className="hidden w-(--bar) shrink-0 border-r border-sidebar-border bg-sidebar-background transition-[width] duration-200 ease-move motion-reduce:transition-none md:block"
+        style={{ "--bar": collapsed ? "68px" : "232px" } as CSSProperties}
       >
-        <NavContent collapsed={collapsed} id="desktop" />
+        <SidebarContents collapsed={collapsed} />
       </aside>
 
-      {/* Mobile sidebar */}
-      <div className="fixed left-4 top-4 z-40 md:hidden">
+      <div className="fixed left-3 top-[calc(0.625rem+var(--cookie-banner-h,0px))] z-40 md:hidden">
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>
-            <Button tooltip="Open navigation" variant="outline" size="icon">
-              <Menu className="h-4 w-4" />
+            <Button tooltip="Open navigation" variant="ghost" size="icon">
+              <Menu className="size-5" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-56 p-0 backdrop-blur-md bg-sidebar-background/60">
-            <NavContent
-              collapsed={false}
-              onNavigate={() => setTimeout(() => setMobileOpen(false), 100)}
-              id="mobile"
-            />
+          <SheetContent side="left" aria-describedby={undefined} className="w-64 bg-sidebar-background p-0">
+            <SheetTitle className="sr-only">Navigation</SheetTitle>
+            <SidebarContents collapsed={false} onNavigate={() => setMobileOpen(false)} />
           </SheetContent>
         </Sheet>
       </div>
