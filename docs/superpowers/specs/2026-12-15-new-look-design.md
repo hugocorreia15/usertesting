@@ -71,7 +71,7 @@ Downloaded figures always use the light colours.
 | Background shapes | slow and constant |
 | Sparks on a click | only while they last |
 
-With "reduce motion" on, nothing moves.
+With "reduce motion" on, nothing travels; only colour and fading are left.
 
 ## Cost
 
