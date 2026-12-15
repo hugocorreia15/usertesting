@@ -101,7 +101,7 @@ may also be asked at the end.
 | `received_at` | `timestamptz`, see below |
 | `corrected_at` | `timestamptz`, set when the evaluator corrects a number on the edit page |
 | `sender_id` | `uuid`, made by the participant's device for each task it stores answers for |
-| `sender_order` | `bigint`, the device's own time of the change in milliseconds, strictly rising per field |
+| `sender_order` | `bigint`, a counter on the device that rises with every change in the task. Not a time, so a clock that goes back cannot break it |
 
 CHECK: `NOT (not_understood AND number_value IS NOT NULL)`. The tapped text goes
 in the existing `answer_text`. A cleared field keeps its row with null values.
@@ -245,8 +245,9 @@ because the timer exists only in the evaluator's browser. The client polls every
 - Local data is deleted once the task is closed and everything has been sent.
 - When `reset_at` changes, what was already sent is discarded and the server's
   values are shown. Unsent data is sent first, so the database decides what is
-  older than the reset, and is discarded at the next poll after that. A tap made
-  after the reset was noticed is kept.
+  older than the reset. The session is then read again, and only after that is
+  the data discarded, so an accepted answer never leaves the screen and a refused
+  one never stays. A tap made after the reset was noticed is kept.
 - If `localStorage` is unavailable, values are kept in memory.
 
 ### Blocking rule
