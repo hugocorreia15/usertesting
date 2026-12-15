@@ -137,12 +137,14 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
   // screen. Always a fragment, so a form does not remount when this appears.
   const withNotice = (screen: ReactNode) => (
     <>
+      {screen}
+      {/* After the content and sticky to the window's bottom, so it appearing
+          or going away moves nothing the participant is looking at. */}
       {during.hasUnsent && (
-        <p className="mb-4 rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">
+        <p className="sticky bottom-3 z-10 mt-4 rounded-md border border-amber-500/50 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-50">
           {dict.live.stepsUnsent}
         </p>
       )}
-      {screen}
     </>
   );
 
@@ -347,6 +349,7 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
           <CardContent className="flex flex-col items-center gap-4 pt-6">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
             <p className="text-center text-lg font-medium">{dict.live.stepsSendingLast}</p>
+            <p className="text-center text-sm text-muted-foreground">{dict.live.stepsUnsent}</p>
           </CardContent>
         </Card>
       );
@@ -379,17 +382,18 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
             onChange={during.setAnswer}
             onLeaveField={during.flush}
             status={during.status}
+            resetAt={duringTask.reset_at ?? null}
             header={
               <div className="min-w-0">
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xl leading-snug text-muted-foreground">
                   {format(dict.live.taskOf, {
                     i: duringTask.sort_order + 1,
                     n: totalTasks,
                   })}
                 </p>
-                <h2 className="text-xl font-semibold">{duringTask.template_tasks.name}</h2>
+                <h2 className="text-xl font-semibold leading-snug">{duringTask.template_tasks.name}</h2>
                 {duringTask.template_tasks.description && (
-                  <p className="mt-1 text-base text-muted-foreground">
+                  <p className="mt-1 text-xl leading-snug text-muted-foreground">
                     {duringTask.template_tasks.description}
                   </p>
                 )}
