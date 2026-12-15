@@ -692,6 +692,10 @@ export function useDuplicateTemplate() {
         .insert({
           name: `${source.name} (copy)`,
           description: source.description,
+          // A copy without it looks finished and asks participants to agree to
+          // nothing. Someone else's names their contacts, so that one is left out
+          // and the template says the text is missing.
+          consent_text: source.user_id === userId ? source.consent_text : null,
           user_id: userId,
           is_public: false,
           instruments: source.instruments ?? [],

@@ -183,4 +183,26 @@ describe("duplicating a template", () => {
     expect(rowsIn("template_error_types")).toEqual([]);
     expect(holder.fake.log).not.toContain("insert template_error_types");
   });
+
+  /** The copy's consent text, when the original belongs to `owner`. */
+  const copiedConsent = async (owner: string) => {
+    holder.fake.tables.templates = [
+      {
+        id: TEMPLATE, name: "Meters", user_id: owner, consent_text: "You can stop at any time. Contact: Ana.",
+        instruments: [], task_groups: [], template_tasks: [],
+        template_error_types: [], template_questions: [], template_participant_fields: [], template_codes: [],
+      },
+    ];
+    const { result } = renderHook(() => useDuplicateTemplate(), { wrapper });
+    await result.current.mutateAsync(TEMPLATE);
+    return rowsIn("templates").find((r) => r.name === "Meters (copy)")?.consent_text;
+  };
+
+  it("keeps the consent text of one's own template", async () => {
+    expect(await copiedConsent("user")).toBe("You can stop at any time. Contact: Ana.");
+  });
+
+  it("leaves out someone else's consent text, which names their contacts", async () => {
+    expect(await copiedConsent("90000000-0000-4000-8000-000000000009")).toBeNull();
+  });
 });
