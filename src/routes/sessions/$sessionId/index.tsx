@@ -100,6 +100,7 @@ import { cn } from "@/lib/utils";
 import { SUS_QUESTIONS, calculateSusScore, getSusLabel } from "@/lib/sus";
 import { administersSus } from "@/lib/instruments";
 import { hasMeasuredTime } from "@/lib/metrics";
+import { participantName } from "@/lib/participant-name";
 
 export const Route = createFileRoute("/sessions/$sessionId/")({
   component: SessionDetailPage,
@@ -170,7 +171,7 @@ function SessionDetailPage() {
   return (
     <PageWrapper help="sessions"
       title={session.templates.name}
-      description={`${session.participants.name} — ${session.evaluator_name}`}
+      description={`${participantName(session)} — ${session.evaluator_name}`}
       actions={
         <div className="flex gap-2">
           {session.status === "in_progress" && (

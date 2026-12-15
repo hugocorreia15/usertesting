@@ -16,6 +16,7 @@ import { Scale, Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { RaterScore } from "@/types";
+import { participantName } from "@/lib/participant-name";
 
 export const Route = createFileRoute("/sessions/$sessionId/corate")({
   component: CoRatePage,
@@ -64,7 +65,7 @@ function CoRatePage() {
   return (
     <PageWrapper help="co-rating"
       title={`Co-rate: ${session.templates.name}`}
-      description={`${session.participants.name} — primary evaluator ${session.evaluator_name}`}
+      description={`${participantName(session)} — primary evaluator ${session.evaluator_name}`}
       actions={
         <Button variant="outline" asChild>
           <Link to="/sessions/$sessionId" params={{ sessionId }}>

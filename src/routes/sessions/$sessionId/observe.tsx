@@ -37,6 +37,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { participantName } from "@/lib/participant-name";
+import { hasMeasuredTime } from "@/lib/metrics";
 
 export const Route = createFileRoute("/sessions/$sessionId/observe")({
   component: ObserveSessionPage,
@@ -113,7 +115,7 @@ function ObserveSessionPage() {
   return (
     <PageWrapper help="co-rating"
       title={`Observing: ${session.templates.name}`}
-      description={`${session.participants.name} — evaluator ${session.evaluator_name}`}
+      description={`${participantName(session)} — evaluator ${session.evaluator_name}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary" className="capitalize">
@@ -172,9 +174,7 @@ function ObserveSessionPage() {
                     <StatusChip status={tr.completion_status} />
                   </TableCell>
                   <TableCell>
-                    {tr.time_seconds != null
-                      ? Number(tr.time_seconds).toFixed(1)
-                      : "—"}
+                    {hasMeasuredTime(tr) ? Number(tr.time_seconds).toFixed(1) : "—"}
                   </TableCell>
                   <TableCell>{tr.action_count ?? "—"}</TableCell>
                   <TableCell
