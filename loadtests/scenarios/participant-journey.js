@@ -195,15 +195,26 @@ export default function () {
     for (const tr of ordered) {
       sleep(thinkTime(2, 5)); // "performing" the task
       for (const q of tr.template_tasks.task_questions) {
+        // Fields answered during the task are not part of this step.
+        if (q.answer_timing === "during") continue;
+        // A number question at the end gets a number, in both columns.
+        const numberValue =
+          q.question_type === "number" ? 1 + Math.floor(Math.random() * 9) : null;
         const answer = {
           task_result_id: tr.id,
           question_id: q.id,
           answer_text:
-            q.question_type === "open" ? "Synthetic load-test answer." : null,
+            q.question_type === "open"
+              ? "Synthetic load-test answer."
+              : numberValue !== null
+                ? String(numberValue)
+                : null,
           selected_options: null,
           rating_value:
             q.question_type === "rating" ? 1 + Math.floor(Math.random() * (q.rating_max ?? 5)) : null,
           media_url: null,
+          // Only a number question carries the column, so other payloads stay as they were.
+          ...(numberValue !== null && { number_value: numberValue }),
         };
         api.upsert(
           "task_question_answers",
