@@ -73,4 +73,71 @@ describe("useTimer persistence", () => {
     expect(result.current.isRunning).toBe(false);
     unmount();
   });
+
+  it("pausing a clock that is not running changes nothing", () => {
+    const { result, unmount } = renderHook(() => useTimer(KEY));
+    vi.advanceTimersByTime(60_000);
+    act(() => result.current.pause());
+    unmount();
+    const again = renderHook(() => useTimer(KEY));
+    expect(again.result.current.seconds).toBe(0);
+    again.unmount();
+  });
+
+  it("pausing twice counts the time once", () => {
+    vi.setSystemTime(new Date("2026-07-14T10:00:00Z"));
+    const first = renderHook(() => useTimer(KEY));
+    act(() => first.result.current.start());
+    act(() => void vi.advanceTimersByTime(5_000));
+    act(() => first.result.current.pause());
+    act(() => void vi.advanceTimersByTime(20_000));
+    act(() => first.result.current.pause());
+    first.unmount();
+    const again = renderHook(() => useTimer(KEY));
+    expect(again.result.current.seconds).toBeGreaterThanOrEqual(4.9);
+    expect(again.result.current.seconds).toBeLessThan(6);
+    again.unmount();
+  });
+
+  it("taking a pause back counts the time as if the clock had never stopped", () => {
+    vi.setSystemTime(new Date("2026-07-14T10:00:00Z"));
+    const { result, unmount } = renderHook(() => useTimer(KEY));
+    act(() => result.current.start());
+    act(() => void vi.advanceTimersByTime(5_000));
+    act(() => result.current.pause());
+    act(() => void vi.advanceTimersByTime(3_000));
+    act(() => result.current.undoPause());
+    act(() => void vi.advanceTimersByTime(2_000));
+    expect(result.current.isRunning).toBe(true);
+    expect(result.current.seconds).toBeGreaterThanOrEqual(9.9);
+    expect(result.current.seconds).toBeLessThan(11);
+    unmount();
+  });
+
+  it("taking back a pause that stopped nothing starts nothing", () => {
+    const { result, unmount } = renderHook(() => useTimer(KEY));
+    act(() => result.current.pause());
+    act(() => result.current.undoPause());
+    expect(result.current.isRunning).toBe(false);
+    expect(result.current.seconds).toBe(0);
+    unmount();
+  });
+
+  it("shows the time saved with a task, and goes on from it", () => {
+    const { result, unmount } = renderHook(() => useTimer(KEY));
+    act(() => result.current.restore(31.4));
+    expect(result.current.seconds).toBeCloseTo(31.4);
+    act(() => result.current.start());
+    act(() => void vi.advanceTimersByTime(2_000));
+    expect(result.current.seconds).toBeGreaterThan(33);
+    unmount();
+  });
+
+  it("a saved time never replaces one that is being taken", () => {
+    localStorage.setItem(KEY, JSON.stringify({ accumulated: 12, startedAt: null }));
+    const { result, unmount } = renderHook(() => useTimer(KEY));
+    act(() => result.current.restore(90));
+    expect(result.current.seconds).toBeCloseTo(12);
+    unmount();
+  });
 });

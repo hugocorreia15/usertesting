@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession, useUpdateTaskResult, useCreateErrorLog, useCreateHesitationLog, useDeleteErrorLog, useDeleteHesitationLog, useUpdateSession, useUpsertTaskQuestionAnswer, useResetTaskResult, useDuringTaskAnswers } from "@/hooks/use-sessions";
@@ -7,12 +7,14 @@ import { participantStillAnswering } from "@/lib/session-gating";
 import { setSessionContext } from "@/lib/monitoring";
 import { useTemplate } from "@/hooks/use-templates";
 import { useTimer } from "@/hooks/use-timer";
+import { useLiveCounts } from "@/hooks/use-live-counts";
 import { TaskNavigator } from "@/components/live/task-navigator";
 import { TimerDisplay } from "@/components/live/timer-display";
 import { ActionCounter } from "@/components/live/action-counter";
 import { ErrorLogger } from "@/components/live/error-logger";
 import { HesitationLogger } from "@/components/live/hesitation-logger";
 import { SeqRating } from "@/components/live/seq-rating";
+import { NoTimeDialog } from "@/components/live/no-time-dialog";
 import { TaskQuestionsDialog, type TaskQuestionAnswerData } from "@/components/live/task-questions";
 import { DuringAnswersPanel } from "@/components/live/during-answers-panel";
 import { AutoEventsPanel } from "@/components/live/auto-events-panel";
@@ -25,14 +27,15 @@ import type { CompletionStatus } from "@/lib/constants";
 
 import { closingStepsComplete } from "@/lib/participant-live";
 import { duringQuestions, afterQuestions } from "@/lib/answer-timing";
-import { duringIdsOnClose, duringIdsOnSkip, fieldsNotOnScreen, runReset, saveAnswers } from "@/lib/live-decisions";
+import { duringIdsOnClose, duringIdsOnSkip, fieldsNotOnScreen, runReset, saveAnswers, timeToSave } from "@/lib/live-decisions";
+
 export const Route = createFileRoute("/sessions/$sessionId/live")({
   component: LiveSessionPage,
 });
 
 type UndoEntry =
   | { kind: "action" }
-  | { kind: "error"; errorTypeId: string; logId: string }
+  | { kind: "error"; logId: string }
   | { kind: "hesitation"; logId: string };
 
 function LiveSessionPage() {
@@ -51,11 +54,9 @@ function LiveSessionPage() {
   const [currentTaskIndex, setCurrentTaskIndex] = useState(0);
   // Timer state survives tab reloads/crashes, keyed per session+task.
   const timer = useTimer(`avalux-live-timer-${sessionId}-${currentTaskIndex}`);
-  const [actionCount, setActionCount] = useState(0);
-  const [errorCounts, setErrorCounts] = useState<Record<string, number>>({});
-  const [hesitationCount, setHesitationCount] = useState(0);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [showSeq, setShowSeq] = useState(false);
+  const [showNoTime, setShowNoTime] = useState(false);
   const [showTaskQuestions, setShowTaskQuestions] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<CompletionStatus | null>(null);
   const [waitingForSus, setWaitingForSus] = useState(false);
@@ -174,6 +175,16 @@ function LiveSessionPage() {
   ) ?? [];
   const currentTaskResult = taskResults[currentTaskIndex];
 
+  const counts = useLiveCounts(currentTaskResult, `avalux-live-actions-${sessionId}-${currentTaskIndex}`);
+
+  // A task that was closed before shows the time it was saved with, like its
+  // counters, so stepping back and closing it again does not erase the time.
+  const savedTime = Number(currentTaskResult?.time_seconds ?? 0);
+  const restoreTime = timer.restore;
+  useEffect(() => {
+    if (savedTime > 0) restoreTime(savedTime);
+  }, [currentTaskResult?.id, savedTime, restoreTime]);
+
   // Fields shown on the participant's tablet only exist in join-code sessions.
   const fields = duringQuestions(currentTaskResult?.template_tasks?.task_questions);
   const showDuringPanel = !!session?.join_code && fields.length > 0;
@@ -185,6 +196,39 @@ function LiveSessionPage() {
 
   if (isLoading || !session || !template) {
     return <p className="p-6 text-muted-foreground">Loading session...</p>;
+  }
+
+  // Without a join code nobody has the questionnaires open on another screen:
+  // the evaluator fills them in, and this page used to wait for them for ever.
+  if (waitingForSus && !susCompleted && !session.join_code) {
+    return (
+      <div className="mx-auto max-w-md p-4 pt-20">
+        <Card className="bg-transparent backdrop-blur-md">
+          <CardContent className="flex flex-col items-center gap-5 pt-8 pb-8">
+            <ClipboardCheck className="h-14 w-14 text-primary" />
+            <div className="text-center space-y-2">
+              <h2 className="text-xl font-bold">All Tasks Completed</h2>
+              <p className="text-sm text-muted-foreground">
+                The closing questions are still blank. Ask them now and write the answers down, or come
+                back to them later through Edit Data.
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button asChild>
+                <Link to="/sessions/$sessionId/edit" params={{ sessionId }}>
+                  Enter the answers
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/sessions/$sessionId" params={{ sessionId }}>
+                  Later
+                </Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   // Show waiting screen after all tasks are done
@@ -224,21 +268,48 @@ function LiveSessionPage() {
     if (blockedForParticipant) return;
     timer.pause();
     setPendingStatus(status);
-    setShowSeq(true);
+    // A clock that was never started is a slip far more often than a fact, and
+    // a zero in the results looks like a measurement.
+    if (timer.seconds > 0) setShowSeq(true);
+    else setShowNoTime(true);
+  };
+
+  // The outcome was pressed by mistake: the task goes on, and so does its
+  // clock, as if the button had never been touched.
+  const handleBackToTask = () => {
+    setShowSeq(false);
+    setShowNoTime(false);
+    setPendingStatus(null);
+    timer.undoPause();
+  };
+
+  // False when it could not be saved: the task stays on screen as it was.
+  const saveResult = async (result: Parameters<typeof updateTaskResult.mutateAsync>[0]) => {
+    try {
+      await updateTaskResult.mutateAsync(result);
+      return true;
+    } catch {
+      toast.error("The result was not saved. Try again.");
+      return false;
+    }
   };
 
   const handleSkip = async () => {
     if (blockedForParticipant) return;
     timer.pause();
     if (currentTaskResult) {
-      await updateTaskResult.mutateAsync({
+      const saved = await saveResult({
         id: currentTaskResult.id,
         completion_status: "skipped",
         time_seconds: timer.seconds,
-        action_count: actionCount,
+        action_count: counts.actionCount,
+        // The log keeps what happened before the skip, so its row says the same.
+        error_count: counts.errorTotal,
+        hesitation_count: counts.hesitationCount,
         // A skipped task has no list, also one left by an earlier close.
         during_question_ids: duringIdsOnSkip(showDuringPanel),
       });
+      if (!saved) return;
     }
     advanceToNext();
   };
@@ -246,14 +317,13 @@ function LiveSessionPage() {
   const handleSeqSelect = async (rating: number) => {
     setShowSeq(false);
     if (currentTaskResult && pendingStatus) {
-      const totalErrors = Object.values(errorCounts).reduce((a, b) => a + b, 0);
-      await updateTaskResult.mutateAsync({
+      const saved = await saveResult({
         id: currentTaskResult.id,
         completion_status: pendingStatus,
-        time_seconds: parseFloat(timer.seconds.toFixed(1)),
-        action_count: actionCount,
-        error_count: totalErrors,
-        hesitation_count: hesitationCount,
+        time_seconds: timeToSave(timer.seconds),
+        action_count: counts.actionCount,
+        error_count: counts.errorTotal,
+        hesitation_count: counts.hesitationCount,
         seq_rating: rating,
         // Which fields were on screen, so a blank can be told from a field
         // nobody was asked. A second close keeps the first one's list.
@@ -263,6 +333,11 @@ function LiveSessionPage() {
           currentTaskResult.during_question_ids,
         ),
       });
+      // Back to the question, so the same press can be tried again.
+      if (!saved) {
+        setShowSeq(true);
+        return;
+      }
     }
     // If session has a join_code, participant answers questions on their side
     if (session.join_code) {
@@ -297,40 +372,37 @@ function LiveSessionPage() {
   };
 
   const advanceToNext = () => {
+    counts.saved();
     const nextIndex = currentTaskIndex + 1;
     if (nextIndex >= taskResults.length) {
       // All tasks done — mark completed, wait for participant SUS
       updateSession.mutate({
         id: sessionId,
         status: "completed",
-        completed_at: new Date().toISOString(),
+        // Going through a finished session again does not change when it ended.
+        completed_at: session.completed_at ?? new Date().toISOString(),
       });
       setWaitingForSus(true);
       return;
     }
     setCurrentTaskIndex(nextIndex);
     updateSession.mutate({ id: sessionId, current_task_index: nextIndex });
-    setActionCount(0);
-    setErrorCounts({});
-    setHesitationCount(0);
-    setUndoStack([]);
-    setPendingStatus(null);
-    timer.reset();
+    leaveTask();
   };
 
-  const resetLiveCounters = () => {
-    setActionCount(0);
-    setErrorCounts({});
-    setHesitationCount(0);
+  // What belongs to the task on screen and not to the next one. Its counters
+  // need nothing here: they follow the task (useLiveCounts).
+  const leaveTask = () => {
     setUndoStack([]);
     setPendingStatus(null);
     setShowSeq(false);
+    setShowNoTime(false);
     setShowTaskQuestions(false);
     timer.reset();
   };
 
-  // Go back one task. The previous task's saved result and answers
-  // are preserved in the DB; only the live counters start fresh.
+  // Go back one task. It shows what was saved for it, and closing it again
+  // saves the same unless something changed; Reset Task starts it afresh.
   const handlePrevious = () => {
     const prevIndex = Math.max(0, currentTaskIndex - 1);
     if (prevIndex === currentTaskIndex) return;
@@ -341,7 +413,7 @@ function LiveSessionPage() {
     });
     setCurrentTaskIndex(prevIndex);
     updateSession.mutate({ id: sessionId, current_task_index: prevIndex });
-    resetLiveCounters();
+    leaveTask();
   };
 
   // Wipe the current task back to unattempted (metrics, answers, logs).
@@ -356,20 +428,18 @@ function LiveSessionPage() {
     if (currentTaskResult && !(await runReset(() => resetTaskResult.mutateAsync(currentTaskResult.id), toast))) {
       return;
     }
-    resetLiveCounters();
+    counts.clear();
+    leaveTask();
     toast.success("Task reset");
   };
 
   const handleAction = () => {
-    setActionCount((c) => c + 1);
+    counts.addAction(1);
     setUndoStack((s) => [...s, { kind: "action" }]);
   };
 
   const handleLogError = async (errorTypeId: string) => {
-    setErrorCounts((prev) => ({
-      ...prev,
-      [errorTypeId]: (prev[errorTypeId] || 0) + 1,
-    }));
+    const press = counts.addError(errorTypeId);
     if (currentTaskResult) {
       try {
         const log = await createErrorLog.mutateAsync({
@@ -378,7 +448,8 @@ function LiveSessionPage() {
           timestamp_seconds: parseFloat(timer.seconds.toFixed(1)),
           description: null,
         });
-        setUndoStack((s) => [...s, { kind: "error", errorTypeId, logId: log.id }]);
+        counts.logged(press, log.id);
+        setUndoStack((s) => [...s, { kind: "error", logId: log.id }]);
       } catch {
         toast.error("Failed to log error");
       }
@@ -386,7 +457,7 @@ function LiveSessionPage() {
   };
 
   const handleLogHesitation = async () => {
-    setHesitationCount((c) => c + 1);
+    const press = counts.addHesitation();
     if (currentTaskResult) {
       try {
         const log = await createHesitationLog.mutateAsync({
@@ -394,6 +465,7 @@ function LiveSessionPage() {
           timestamp_seconds: parseFloat(timer.seconds.toFixed(1)),
           note: null,
         });
+        counts.logged(press, log.id);
         setUndoStack((s) => [...s, { kind: "hesitation", logId: log.id }]);
       } catch {
         toast.error("Failed to log hesitation");
@@ -410,20 +482,20 @@ function LiveSessionPage() {
       { taskId: currentTaskResult?.task_id ?? null, taskIndex: currentTaskIndex, timerSeconds: timer.seconds },
     );
     if (entry.kind === "action") {
-      setActionCount((c) => Math.max(0, c - 1));
+      counts.addAction(-1);
       toast.info("Action undone");
-    } else if (entry.kind === "error") {
-      setErrorCounts((prev) => ({
-        ...prev,
-        [entry.errorTypeId]: Math.max(0, (prev[entry.errorTypeId] || 0) - 1),
-      }));
-      deleteErrorLog.mutate(entry.logId);
-      toast.info("Error undone");
-    } else {
-      setHesitationCount((c) => Math.max(0, c - 1));
-      deleteHesitationLog.mutate(entry.logId);
-      toast.info("Hesitation undone");
+      return;
     }
+    counts.remove(entry.logId);
+    // Still in the log, so it counts again and can be undone again.
+    const onError = () => {
+      counts.restore(entry.logId);
+      setUndoStack((s) => [...s, entry]);
+      toast.error("It was not undone. Try again.");
+    };
+    if (entry.kind === "error") deleteErrorLog.mutate(entry.logId, { onError });
+    else deleteHesitationLog.mutate(entry.logId, { onError });
+    toast.info(entry.kind === "error" ? "Error undone" : "Hesitation undone");
   };
 
   const currentTask = currentTaskResult?.template_tasks;
@@ -432,7 +504,7 @@ function LiveSessionPage() {
   // Cockpit shortcuts: logging must not require looking away from the
   // participant. Disabled while typing or while any dialog is open.
   const shortcutsActive =
-    !showSeq && !showTaskQuestions && !showResetConfirm && !waitingForSus;
+    !showSeq && !showNoTime && !showTaskQuestions && !showResetConfirm && !waitingForSus;
   shortcutHandler.current = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
@@ -500,21 +572,21 @@ function LiveSessionPage() {
         </div>
 
         <ActionCounter
-          count={actionCount}
+          count={counts.actionCount}
           optimalActions={currentTask?.optimal_actions ?? null}
           onIncrement={handleAction}
-          onDecrement={() => setActionCount((c) => Math.max(0, c - 1))}
+          onDecrement={() => counts.addAction(-1)}
         />
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
         <ErrorLogger
           errorTypes={template.template_error_types}
-          errorCounts={errorCounts}
+          errorCounts={counts.errorCounts}
           onLogError={handleLogError}
         />
         <HesitationLogger
-          count={hesitationCount}
+          count={counts.hesitationCount}
           onLog={handleLogHesitation}
         />
       </div>
@@ -544,8 +616,9 @@ function LiveSessionPage() {
         sessionId={sessionId}
         joinCode={session.join_code}
         evaluatorActionTotal={
-          taskResults.reduce((sum, tr) => sum + (tr.action_count ?? 0), 0) +
-          actionCount
+          // The task on screen counts once: with what shows now, not with what was saved.
+          taskResults.reduce((sum, tr, i) => sum + (i === currentTaskIndex ? 0 : tr.action_count ?? 0), 0) +
+          counts.actionCount
         }
       />
 
@@ -558,7 +631,15 @@ function LiveSessionPage() {
         onConfirm={handleReset}
       />
 
-      <SeqRating open={showSeq} onSelect={handleSeqSelect} />
+      <NoTimeDialog
+        open={showNoTime}
+        onBack={handleBackToTask}
+        onWithoutTime={() => {
+          setShowNoTime(false);
+          setShowSeq(true);
+        }}
+      />
+      <SeqRating open={showSeq} onSelect={handleSeqSelect} onBack={handleBackToTask} />
       <TaskQuestionsDialog
         open={showTaskQuestions}
         questions={currentTaskResult?.template_tasks?.task_questions ?? []}

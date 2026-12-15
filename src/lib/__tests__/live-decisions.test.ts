@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { duringIdsOnClose, duringIdsOnSkip, fieldsNotOnScreen, runReset, saveAnswers } from "../live-decisions";
+import { duringIdsOnClose, duringIdsOnSkip, fieldsNotOnScreen, runReset, saveAnswers, timeToSave } from "../live-decisions";
 import { numberAnswerColumns } from "../number-answer";
 
 describe("duringIdsOnClose", () => {
@@ -64,5 +64,17 @@ describe("numberAnswerColumns", () => {
   });
   it("lets 'didn't catch it' win over leftover text", () => {
     expect(numberAnswerColumns("2", true).number_value).toBeNull();
+  });
+});
+
+describe("timeToSave", () => {
+  it("leaves the time blank when the clock never ran", () => {
+    expect(timeToSave(0)).toBeNull();
+  });
+  it("rounds to a tenth", () => {
+    expect(timeToSave(12.3456)).toBe(12.3);
+  });
+  it("never rounds a measured time down to nothing", () => {
+    expect(timeToSave(0.02)).toBe(0.1);
   });
 });

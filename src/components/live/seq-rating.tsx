@@ -6,15 +6,18 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { SEQ_SCALE } from "@/lib/constants";
+import { ChevronLeft } from "lucide-react";
 
 interface SeqRatingProps {
   open: boolean;
   onSelect: (rating: number) => void;
+  /** The outcome was pressed by mistake: nothing is saved and the task goes on. */
+  onBack: () => void;
 }
 
-export function SeqRating({ open, onSelect }: SeqRatingProps) {
+export function SeqRating({ open, onSelect, onBack }: SeqRatingProps) {
   return (
-    <Dialog open={open}>
+    <Dialog open={open} onOpenChange={(next) => !next && onBack()}>
       <DialogContent className="sm:max-w-md" onPointerDownOutside={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>Single Ease Question</DialogTitle>
@@ -26,6 +29,7 @@ export function SeqRating({ open, onSelect }: SeqRatingProps) {
           {SEQ_SCALE.map((n) => (
             <Button
               key={n}
+              aria-label={`${n} of 7`}
               variant="outline"
               className="h-12 w-12 text-lg transition-all duration-200 hover:text-primary hover:border-accent hover:bg-primary/5"
               onClick={() => onSelect(n)}
@@ -38,6 +42,10 @@ export function SeqRating({ open, onSelect }: SeqRatingProps) {
           <span>Very difficult</span>
           <span>Very easy</span>
         </div>
+        <Button variant="ghost" size="sm" className="self-start" onClick={onBack}>
+          <ChevronLeft className="h-4 w-4" />
+          Back to the task
+        </Button>
       </DialogContent>
     </Dialog>
   );
