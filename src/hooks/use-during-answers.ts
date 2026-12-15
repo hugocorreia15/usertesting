@@ -28,10 +28,12 @@ const EMPTY: StepValue = { text: "", notUnderstood: false };
 
 interface PendingReset {
   resetAt: string | null;
-  /** question id -> lastAt of the entries still unsent when the reset was noticed */
+  /** question id -> order of the entries still unsent when the reset was noticed */
   snapshot: Record<string, number>;
-  /** Entries of the snapshot whose send has succeeded. */
-  ready: Set<string>;
+  /** Bumped to invalidate a read that is open; its result is then ignored. */
+  token: number;
+  readOpen: boolean;
+  readRetry: ReturnType<typeof setTimeout> | undefined;
 }
 
 interface Batch {
@@ -117,6 +119,8 @@ function sameValues(a: Record<string, StepValue>, b: Record<string, StepValue>):
 export function useDuringAnswers(input: {
   taskResults: ParticipantLiveTaskResult[];
   activeTaskResultId: string | null;
+  /** Reads the session again; rejects if that fails. Called after a reset. */
+  refresh: () => Promise<void>;
 }): {
   values: Record<string, StepValue>;
   setAnswer: (questionId: string, value: StepValue) => void;
@@ -124,7 +128,7 @@ export function useDuringAnswers(input: {
   status: "saved" | "saving" | "offline";
   hasUnsent: boolean;
 } {
-  const { taskResults, activeTaskResultId } = input;
+  const { taskResults, activeTaskResultId, refresh } = input;
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   const tasks = useRef(new Map<string, LocalTask>());
@@ -137,8 +141,8 @@ export function useDuringAnswers(input: {
   const freshUnsent = useRef(false);
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const latest = useRef({ taskResults, activeTaskResultId });
-  latest.current = { taskResults, activeTaskResultId };
+  const latest = useRef({ taskResults, activeTaskResultId, refresh });
+  latest.current = { taskResults, activeTaskResultId, refresh };
   const lastValues = useRef<Record<string, StepValue>>({});
 
   // Read storage before the first render so a reload shows its values at once.
@@ -165,33 +169,58 @@ export function useDuringAnswers(input: {
   };
 
   /**
-   * Finishes resets. An entry changed since the reset was noticed stays. A sent
-   * one goes at the first poll after its send (`fresh`), so the screen never
-   * shows a gap between the discard and the server's values.
+   * Moves resets on. An entry changed since the reset was noticed stays. When
+   * every other entry is sent, the session is read again and only then are they
+   * discarded, so an accepted answer never leaves the screen and a refused one
+   * never stays. Polls and their identity play no part.
    */
-  const processResets = (fresh: boolean): boolean => {
+  const driveResets = (): boolean => {
     let changed = false;
     for (const [id, pending] of pendingResets.current) {
       const task = tasks.current.get(id);
       if (!task) {
+        clearTimeout(pending.readRetry);
         pendingResets.current.delete(id);
         continue;
       }
-      for (const [q, lastAt] of Object.entries(pending.snapshot)) {
-        const a = task.answers[q];
-        if (!a || a.lastAt !== lastAt) delete pending.snapshot[q];
-        else if (a.sent && fresh && pending.ready.has(q)) {
-          delete task.answers[q];
-          delete pending.snapshot[q];
-          changed = true;
-        }
+      for (const [q, order] of Object.entries(pending.snapshot)) {
+        if (task.answers[q]?.order !== order) delete pending.snapshot[q];
       }
       if (Object.keys(pending.snapshot).length === 0) {
         task.resetAt = pending.resetAt;
+        clearTimeout(pending.readRetry);
         pendingResets.current.delete(id);
+        saveLocalTask(id, task);
         changed = true;
+        continue;
       }
-      if (changed) saveLocalTask(id, task);
+      const unsent = Object.keys(pending.snapshot).some((q) => !task.answers[q].sent);
+      if (unsent || pending.readOpen) continue;
+
+      pending.readOpen = true;
+      const token = ++pending.token;
+      const stale = () => !alive.current || pending.token !== token || pendingResets.current.get(id) !== pending;
+      void latest.current.refresh().then(
+        () => {
+          if (stale()) return;
+          pending.readOpen = false;
+          const current = tasks.current.get(id);
+          if (!current) return;
+          for (const [q, order] of Object.entries(pending.snapshot)) {
+            if (current.answers[q]?.order === order) delete current.answers[q];
+          }
+          current.resetAt = pending.resetAt;
+          pendingResets.current.delete(id);
+          saveLocalTask(id, current);
+          settleClosed();
+          redraw();
+        },
+        () => {
+          if (stale()) return;
+          pending.readOpen = false;
+          pending.readRetry = setTimeout(driveResets, RETRY_MS);
+        },
+      );
     }
     return changed;
   };
@@ -230,7 +259,7 @@ export function useDuringAnswers(input: {
     for (const [id, task] of tasks.current) rows.push(...unsentRows(id, task, now));
     if (rows.length === 0) {
       failed.current = false;
-      if (processResets(false) || settleClosed()) redraw();
+      if (driveResets() || settleClosed()) redraw();
       return;
     }
 
@@ -241,17 +270,14 @@ export function useDuringAnswers(input: {
       for (const row of batch.settled) {
         const task = tasks.current.get(row.task_result_id);
         const entry = task?.answers[row.question_id];
-        // A tap during the request changed lastAt, and that value is still unsent.
-        if (!task || !entry || entry.lastAt !== row.sender_order) continue;
+        // A tap during the request changed order, and that value is still unsent.
+        if (!task || !entry || entry.order !== row.sender_order) continue;
         if (batch.dropped.includes(row)) delete task.answers[row.question_id];
-        else {
-          entry.sent = true;
-          pendingResets.current.get(row.task_result_id)?.ready.add(row.question_id);
-        }
+        else entry.sent = true;
         saveLocalTask(row.task_result_id, task);
       }
       failed.current = batch.failed;
-      processResets(false);
+      driveResets();
       settleClosed();
       redraw();
       if (batch.failed) retry.current = setTimeout(attempt, RETRY_MS);
@@ -273,13 +299,25 @@ export function useDuringAnswers(input: {
       const snapshot: Record<string, number> = {};
       for (const [q, a] of Object.entries(task.answers)) {
         if (a.sent) delete task.answers[q];
-        else snapshot[q] = a.lastAt;
+        else snapshot[q] = a.order;
       }
-      pendingResets.current.set(tr.id, { resetAt, snapshot, ready: new Set() });
+      const replaced = pendingResets.current.get(tr.id);
+      if (replaced) {
+        // A second reset replaces the first; the first read's result is ignored.
+        clearTimeout(replaced.readRetry);
+        replaced.token++;
+      }
+      pendingResets.current.set(tr.id, {
+        resetAt,
+        snapshot,
+        token: 0,
+        readOpen: false,
+        readRetry: undefined,
+      });
       saveLocalTask(tr.id, task);
       changed = true;
     }
-    if (processResets(true)) changed = true;
+    if (driveResets()) changed = true;
     if (settleClosed()) changed = true;
     if (changed) redraw();
     if (changed || freshUnsent.current) {
@@ -298,10 +336,17 @@ export function useDuringAnswers(input: {
     window.addEventListener("pagehide", onNow);
     window.addEventListener("online", onNow);
     attempt();
+    // A read cut short by a closed view starts again when the view returns.
+    if (driveResets()) redraw();
     return () => {
       alive.current = false;
       clearTimeout(debounce.current);
       clearTimeout(retry.current);
+      for (const pending of pendingResets.current.values()) {
+        clearTimeout(pending.readRetry);
+        pending.token++;
+        pending.readOpen = false;
+      }
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("pagehide", onNow);
       window.removeEventListener("online", onNow);
@@ -326,15 +371,16 @@ export function useDuringAnswers(input: {
       const shown = existing ?? serverValue(taskResultId, questionId) ?? EMPTY;
       if (shown.text === value.text && shown.notUnderstood === value.notUnderstood) return;
 
-      // Rises for the whole task, even if the clock goes back or an entry was
-      // discarded: the database refuses a write whose order is not higher.
-      const now = Math.max(Date.now(), task.lastOrder + 1);
-      task.lastOrder = now;
+      // A counter for the whole task, so it rises even if the clock goes back or
+      // an entry was discarded: the database refuses a write whose order is not higher.
+      const order = ++task.lastOrder;
+      const now = Date.now();
       task.answers[questionId] = {
         text: value.text,
         notUnderstood: value.notUnderstood,
         firstAt: existing?.firstAt ?? now,
         lastAt: now,
+        order,
         sent: false,
       };
       tasks.current.set(taskResultId, task);

@@ -13,8 +13,13 @@ export interface LocalAnswer {
   notUnderstood: boolean;
   /** Epoch ms of the first recorded value. Never changes afterwards. */
   firstAt: number;
-  /** Epoch ms of the latest change; the hook compares it to see what was sent. */
+  /** Epoch ms of the latest change, as the device's clock showed it. */
   lastAt: number;
+  /**
+   * Counter value of the latest change. Not a time, so a clock that steps back
+   * cannot break it. The hook compares it to see what was sent.
+   */
+  order: number;
   sent: boolean;
 }
 
@@ -23,7 +28,7 @@ export interface LocalTask {
   resetAt: string | null;
   /** Made when this copy is created; the database compares order per sender. */
   senderId: string;
-  /** The highest `lastAt` handed out for this task, so the order only rises. */
+  /** The last `order` handed out for this task, so the order only rises. */
   lastOrder: number;
   answers: Record<string, LocalAnswer>;
 }
@@ -60,14 +65,24 @@ export function newLocalTask(resetAt: string | null): LocalTask {
   return { resetAt, senderId: newSenderId(), lastOrder: 0, answers: {} };
 }
 
-function isLocalAnswer(value: unknown): value is LocalAnswer {
+const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The range `Date` accepts; outside it `toISOString` throws. */
+const MAX_TIME = 8.64e15;
+
+const validTime = (x: unknown): x is number =>
+  typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= MAX_TIME;
+const validOrder = (x: unknown): x is number =>
+  typeof x === "number" && Number.isSafeInteger(x) && x >= 1;
+
+/** An entry without a usable order is still good: the order is given on load. */
+function isUsableAnswer(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
   const a = value as Record<string, unknown>;
   return (
     typeof a.text === "string" &&
     typeof a.notUnderstood === "boolean" &&
-    Number.isFinite(a.firstAt) &&
-    Number.isFinite(a.lastAt) &&
+    validTime(a.firstAt) &&
+    validTime(a.lastAt) &&
     typeof a.sent === "boolean"
   );
 }
@@ -80,18 +95,34 @@ function readTask(value: unknown): { task: LocalTask; upgraded: boolean } | null
   if (v.resetAt !== null && typeof v.resetAt !== "string") return null;
 
   const answers: Record<string, LocalAnswer> = {};
-  for (const [q, a] of Object.entries(v.answers)) if (isLocalAnswer(a)) answers[q] = a;
-  const highest = Math.max(0, ...Object.values(answers).map((a) => a.lastAt));
-  const hasSender = typeof v.senderId === "string" && v.senderId !== "";
-  const hasOrder = typeof v.lastOrder === "number" && Number.isFinite(v.lastOrder);
+  let upgraded = false;
+  let highest = 0;
+  for (const [q, a] of Object.entries(v.answers)) {
+    if (!isUsableAnswer(a)) {
+      upgraded = true;
+      continue;
+    }
+    const entry = a as LocalAnswer;
+    answers[q] = entry;
+    if (validOrder(entry.order)) highest = Math.max(highest, entry.order);
+  }
+  const hasSender = typeof v.senderId === "string" && UUID_FORM.test(v.senderId);
+  let lastOrder = validOrder(v.lastOrder) ? v.lastOrder : 0;
+  if (lastOrder < highest) lastOrder = highest;
+  for (const entry of Object.values(answers)) {
+    if (validOrder(entry.order)) continue;
+    entry.order = ++lastOrder;
+    upgraded = true;
+  }
+  if (!hasSender || lastOrder !== v.lastOrder) upgraded = true;
   return {
     task: {
       resetAt: v.resetAt as string | null,
       senderId: hasSender ? (v.senderId as string) : newSenderId(),
-      lastOrder: Math.max(hasOrder ? (v.lastOrder as number) : 0, highest),
+      lastOrder,
       answers,
     },
-    upgraded: !hasSender || !hasOrder,
+    upgraded,
   };
 }
 
@@ -159,7 +190,7 @@ export function unsentRows(
       number_value: a.notUnderstood ? null : numberValue(a.text),
       not_understood: a.notUnderstood,
       sender_id: task.senderId,
-      sender_order: a.lastAt,
+      sender_order: a.order,
       first_answered_at: new Date(a.firstAt).toISOString(),
       last_changed_at: new Date(a.lastAt).toISOString(),
       received_at: receivedAt,

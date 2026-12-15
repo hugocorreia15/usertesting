@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 
 type Reply = { error: { code?: string; message?: string } | null };
 
@@ -51,8 +52,10 @@ const rowsOf = (call: number) => upsert.mock.calls[call][0] as Record<string, un
 
 type Props = { taskResults: ParticipantLiveTaskResult[]; activeTaskResultId: string | null };
 
+const refresh = vi.fn<() => Promise<void>>();
+
 function mount(props: Props, wrapper?: React.ComponentType<{ children: React.ReactNode }>) {
-  return renderHook((p: Props) => useDuringAnswers(p), { initialProps: props, wrapper });
+  return renderHook((p: Props) => useDuringAnswers({ ...p, refresh: () => refresh() }), { initialProps: props, wrapper });
 }
 
 const tap = (text: string, notUnderstood = false) => ({ text, notUnderstood });
@@ -61,6 +64,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-01-01T10:00:00Z"));
   upsert.mockResolvedValue(OK);
+  refresh.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -68,6 +72,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   upsert.mockReset();
+  refresh.mockReset();
   abortSignal.mockReset();
   localStorage.clear();
 });
@@ -173,7 +178,7 @@ describe("useDuringAnswers", () => {
       resetAt: null,
       senderId: SENDER,
       lastOrder: 2,
-      answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
+      answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: false } },
     });
     const { result } = mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
     expect(result.current.values.q1).toEqual({ text: "7", notUnderstood: false });
@@ -264,97 +269,195 @@ describe("useDuringAnswers", () => {
 
   describe("reset", () => {
     const RESET = "2026-01-01T10:00:01Z";
+    const RESET2 = "2026-01-01T10:00:02Z";
     const serverQ1 = [
       { id: "a", task_result_id: "tr1", question_id: "q1", answer_text: "1", first_answered_at: "x" },
     ] as ParticipantLiveTaskResult["task_question_answers"];
-    const afterReset = () => [tr("tr1", { reset_at: RESET, task_question_answers: serverQ1 })];
+    const serverAccepted = [
+      { id: "a", task_result_id: "tr1", question_id: "q1", answer_text: "7", number_value: 7, first_answered_at: "x" },
+    ] as ParticipantLiveTaskResult["task_question_answers"];
+    const afterReset = (answers = serverQ1, at = RESET) => [
+      tr("tr1", { reset_at: at, task_question_answers: answers }),
+    ];
+    const entry = (text: string, sent: boolean, order = 2) => ({
+      text, notUnderstood: false, firstAt: 1, lastAt: order, order, sent,
+    });
+    const stored = (answers: Record<string, ReturnType<typeof entry>>, lastOrder = 9) =>
+      saveLocalTask("tr1", { resetAt: null, senderId: SENDER, lastOrder, answers });
 
-    it("sends unsent rows first and discards them at the first poll after the send", async () => {
+    it("sends first, then reads the session again, and only then discards", async () => {
       const hold = deferred<Reply>();
+      const read = deferred<void>();
       upsert.mockReturnValueOnce(hold.promise);
+      refresh.mockReturnValueOnce(read.promise);
       const { result, rerender } = mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
       act(() => result.current.setAnswer("q1", tap("7")));
       await act(() => vi.advanceTimersByTimeAsync(400));
-      expect(upsert).toHaveBeenCalledTimes(1);
-      // The reset is noticed while that request is still running.
       rerender({ activeTaskResultId: "tr1", taskResults: afterReset() });
-      expect(result.current.values.q1.text).toBe("7");
+      expect(refresh).not.toHaveBeenCalled();
       await act(async () => hold.resolve(OK));
       await act(() => vi.advanceTimersByTimeAsync(0));
-      // Sent, but the server's reset state has not been polled yet: still shown.
+      expect(refresh).toHaveBeenCalledTimes(1);
+      // Polls may bring anything meanwhile: nothing is discarded before the read ends.
+      rerender({ activeTaskResultId: "tr1", taskResults: afterReset() });
+      rerender({ activeTaskResultId: "tr1", taskResults: afterReset(serverAccepted) });
       expect(result.current.values.q1.text).toBe("7");
       expect(loadLocalTask("tr1")?.answers.q1).toBeDefined();
-      rerender({ activeTaskResultId: "tr1", taskResults: afterReset() });
+      await act(async () => read.resolve());
+      await act(() => vi.advanceTimersByTimeAsync(0));
       expect(loadLocalTask("tr1")?.answers).toEqual({});
       expect(loadLocalTask("tr1")?.resetAt).toBe(RESET);
-      expect(result.current.values.q1.text).toBe("1");
       expect(result.current.hasUnsent).toBe(false);
     });
 
-    it("discards an entry that was already sent when the reset is noticed, at once", async () => {
-      saveLocalTask("tr1", {
-        resetAt: null,
-        senderId: SENDER,
-        lastOrder: 2,
-        answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: true } },
-      });
-      const { result } = mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
-      expect(loadLocalTask("tr1")?.answers).toEqual({});
+    it("shows a refused value's disappearance after the read, and accepts the same value again", async () => {
+      stored({ q1: entry("7", false) });
+      const { result, rerender } = mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(upsert).toHaveBeenCalledTimes(1);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      // Equal polls: the database refused the write, so the server holds nothing new.
+      rerender({ activeTaskResultId: "tr1", taskResults: afterReset() });
       expect(result.current.values.q1.text).toBe("1");
-      expect(upsert).not.toHaveBeenCalled();
+      act(() => result.current.setAnswer("q1", tap("7")));
+      await act(async () => result.current.flush());
+      expect(upsert).toHaveBeenCalledTimes(2);
+      expect(rowsOf(1)[0]).toMatchObject({ answer_text: "7" });
     });
 
-    it("does not leave a sent value on screen for a half to be added to", async () => {
-      // The gap that stored "½" instead of "1½": an old value must not outlive the reset.
-      saveLocalTask("tr1", {
-        resetAt: null,
-        senderId: SENDER,
-        lastOrder: 2,
-        answers: { q1: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, sent: true } },
-      });
-      const { result } = mount({ taskResults: [tr("tr1", { reset_at: RESET })], activeTaskResultId: "tr1" });
-      expect(result.current.values.q1).toBeUndefined();
+    it("never takes an accepted value off the screen", async () => {
+      const read = deferred<void>();
+      refresh.mockReturnValueOnce(read.promise);
+      stored({ q1: entry("7", false) });
+      const { result, rerender } = mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(result.current.values.q1.text).toBe("7");
+      // The read delivers the server's row in the new data, then ends.
+      rerender({ activeTaskResultId: "tr1", taskResults: afterReset(serverAccepted) });
+      expect(result.current.values.q1.text).toBe("7");
+      await act(async () => read.resolve());
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(result.current.values.q1).toEqual({ text: "7", notUnderstood: false });
+    });
+
+    it("discards a value that was already sent at once, without reading again", async () => {
+      stored({ q1: entry("7", true) });
+      const { result } = mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
+      expect(loadLocalTask("tr1")?.answers).toEqual({});
+      expect(loadLocalTask("tr1")?.resetAt).toBe(RESET);
+      expect(result.current.values.q1.text).toBe("1");
+      expect(upsert).not.toHaveBeenCalled();
+      expect(refresh).not.toHaveBeenCalled();
     });
 
     it("keeps an entry changed after the reset was noticed and sends it", async () => {
       const first = deferred<Reply>();
-      saveLocalTask("tr1", {
-        resetAt: null,
-        senderId: SENDER,
-        lastOrder: 2,
-        answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
-      });
+      stored({ q1: entry("7", false) });
       upsert.mockReturnValueOnce(first.promise);
-      const { result, rerender } = mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
+      const { result } = mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
       await act(() => vi.advanceTimersByTimeAsync(0));
-      expect(upsert).toHaveBeenCalledTimes(1);
-      // The participant taps again while the pre-reset send is still running.
       act(() => result.current.setAnswer("q1", tap("8")));
       await act(async () => first.resolve(OK));
       await act(() => vi.advanceTimersByTimeAsync(0));
       expect(rowsOf(1)[0]).toMatchObject({ answer_text: "8" });
-      rerender({ activeTaskResultId: "tr1", taskResults: afterReset() });
-      const stored = loadLocalTask("tr1");
-      expect(stored?.resetAt).toBe(RESET);
-      expect(stored?.answers.q1).toMatchObject({ text: "8", sent: true });
+      const after = loadLocalTask("tr1");
+      expect(after?.resetAt).toBe(RESET);
+      expect(after?.answers.q1).toMatchObject({ text: "8", sent: true });
     });
 
-    it("keeps the copy and retries when the send fails, discarding after success and a poll", async () => {
-      saveLocalTask("tr1", {
-        resetAt: null,
-        senderId: SENDER,
-        lastOrder: 2,
-        answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
-      });
-      upsert.mockResolvedValueOnce({ error: { message: "down" } });
-      const { rerender } = mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
+    it("retries the read after 5 s when it fails, without sending again", async () => {
+      stored({ q1: entry("7", false) });
+      refresh.mockRejectedValueOnce(new Error("offline"));
+      mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
       await act(() => vi.advanceTimersByTimeAsync(0));
-      expect(loadLocalTask("tr1")?.resetAt).toBeNull();
+      expect(refresh).toHaveBeenCalledTimes(1);
       expect(loadLocalTask("tr1")?.answers.q1).toBeDefined();
-      await act(() => vi.advanceTimersByTimeAsync(5000));
-      expect(upsert).toHaveBeenCalledTimes(2);
-      rerender({ activeTaskResultId: "tr1", taskResults: afterReset() });
+      await act(() => vi.advanceTimersByTimeAsync(4999));
+      expect(refresh).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(refresh).toHaveBeenCalledTimes(2);
+      expect(upsert).toHaveBeenCalledTimes(1);
       expect(loadLocalTask("tr1")?.answers).toEqual({});
+    });
+
+    it("lets a second reset replace the first while a read is open", async () => {
+      const read1 = deferred<void>();
+      const read2 = deferred<void>();
+      refresh.mockReturnValueOnce(read1.promise).mockReturnValueOnce(read2.promise);
+      stored({ q1: entry("7", false) });
+      const { result, rerender } = mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(refresh).toHaveBeenCalledTimes(1);
+      // A new tap, then a second reset noticed while the first read is open.
+      act(() => result.current.setAnswer("q2", tap("5")));
+      rerender({ activeTaskResultId: "tr1", taskResults: afterReset(serverQ1, RESET2) });
+      await act(() => vi.advanceTimersByTimeAsync(400));
+      expect(refresh).toHaveBeenCalledTimes(2);
+      await act(async () => read1.resolve());
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      // The first read's result is ignored.
+      expect(loadLocalTask("tr1")?.resetAt).toBeNull();
+      expect(loadLocalTask("tr1")?.answers.q2).toBeDefined();
+      await act(async () => read2.resolve());
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(loadLocalTask("tr1")?.resetAt).toBe(RESET2);
+      expect(loadLocalTask("tr1")?.answers).toEqual({});
+    });
+
+    it("ignores a read that ends after the view was closed, and writes nothing", async () => {
+      const read = deferred<void>();
+      refresh.mockReturnValueOnce(read.promise);
+      stored({ q1: entry("7", false) });
+      const { unmount } = mount({ taskResults: afterReset(), activeTaskResultId: "tr1" });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      unmount();
+      await act(async () => read.resolve());
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(loadLocalTask("tr1")?.answers.q1).toBeDefined();
+      expect(loadLocalTask("tr1")?.resetAt).toBeNull();
+    });
+
+    it("removes a closed task from storage once its reset is done", async () => {
+      stored({ q1: entry("7", false) });
+      mount({
+        taskResults: [tr("tr1", { reset_at: RESET, completion_status: "completed" })],
+        activeTaskResultId: null,
+      });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(loadLocalTask("tr1")).toBeNull();
+    });
+
+    it("works with a real query whose equal polls keep the same data", async () => {
+      stored({ q1: entry("7", false) });
+      upsert.mockResolvedValue(OK);
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      let reads = 0;
+      const hostHook = () => {
+        const query = useQuery({
+          queryKey: ["live"],
+          // A new object each time; structural sharing hands back the same one.
+          queryFn: async () => (reads++, [JSON.parse(JSON.stringify(afterReset()[0]))] as ParticipantLiveTaskResult[]),
+          refetchInterval: 2500,
+        });
+        return useDuringAnswers({
+          taskResults: query.data ?? [],
+          activeTaskResultId: query.data ? "tr1" : null,
+          refresh: async () => {
+            await query.refetch({ throwOnError: true });
+          },
+        });
+      };
+      const { result } = renderHook(hostHook, {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      });
+      await act(() => vi.advanceTimersByTimeAsync(10000));
+      expect(loadLocalTask("tr1")?.answers).toEqual({});
+      expect(result.current.values.q1.text).toBe("1");
+      expect(result.current.hasUnsent).toBe(false);
+      expect(reads).toBeGreaterThan(2);
     });
   });
 
@@ -364,7 +467,7 @@ describe("useDuringAnswers", () => {
         resetAt: null,
         senderId: SENDER,
         lastOrder: 2,
-        answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
+        answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: false } },
       });
       upsert.mockResolvedValue({ error: { message: "offline" } });
       const props = {
@@ -391,7 +494,7 @@ describe("useDuringAnswers", () => {
         resetAt: null,
         senderId: SENDER,
         lastOrder: 2,
-        answers: { q1: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
+        answers: { q1: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: false } },
       });
     }
     mount({ taskResults: [tr("tr1"), tr("tr2")], activeTaskResultId: "tr2" });
@@ -408,8 +511,8 @@ describe("useDuringAnswers", () => {
         senderId: SENDER,
         lastOrder: 2,
         answers: {
-          gone: { text: "42", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false },
-          kept: { text: "5", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false },
+          gone: { text: "42", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: false },
+          kept: { text: "5", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: false },
         },
       });
       upsert.mockImplementation(async (rows: Record<string, unknown>[]) => {
@@ -434,7 +537,7 @@ describe("useDuringAnswers", () => {
         resetAt: null,
         senderId: SENDER,
         lastOrder: 2,
-        answers: { q1: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
+        answers: { q1: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: false } },
       });
       upsert.mockResolvedValue({ error: { code: "42501", message: "rls" } });
       const { result } = mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
@@ -466,7 +569,7 @@ describe("useDuringAnswers", () => {
       resetAt: null,
       senderId: SENDER,
       lastOrder: 2,
-      answers: { q1: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
+      answers: { q1: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: false } },
     });
     const hold = deferred<Reply>();
     upsert.mockReturnValueOnce(hold.promise);
@@ -492,7 +595,7 @@ describe("useDuringAnswers", () => {
       resetAt: null,
       senderId: SENDER,
       lastOrder: 2,
-      answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false } },
+      answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: false } },
     };
 
     it("sends the stored copy of an open task once its data arrives", async () => {
@@ -572,11 +675,10 @@ describe("useDuringAnswers", () => {
   });
 
   describe("order from one sender", () => {
-    it("sends one sender id and a strictly rising order, also when the clock goes back", async () => {
+    it("sends one sender id and a counter that rises with every change", async () => {
       const { result } = mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
       act(() => result.current.setAnswer("q1", tap("1")));
       await act(async () => result.current.flush());
-      vi.setSystemTime(new Date("2026-01-01T09:00:00Z"));
       act(() => result.current.setAnswer("q1", tap("12")));
       act(() => result.current.setAnswer("q2", tap("5")));
       await act(async () => result.current.flush());
@@ -585,18 +687,27 @@ describe("useDuringAnswers", () => {
       expect(first.sender_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
       expect(second.sender_id).toBe(first.sender_id);
       expect(third.sender_id).toBe(first.sender_id);
-      const orders = [first, second, third].map((r) => r.sender_order as number);
-      expect(orders[1]).toBeGreaterThan(orders[0]);
-      expect(orders[2]).toBeGreaterThan(orders[1]);
-      expect(second.sender_order).toBe(Date.parse(second.last_changed_at as string));
+      expect([first, second, third].map((r) => r.sender_order)).toEqual([1, 2, 3]);
+    });
+
+    it("keeps real tap times when the clock steps back, and the order rising", async () => {
+      const { result } = mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
+      act(() => result.current.setAnswer("q1", tap("1")));
+      vi.setSystemTime(new Date("2026-01-01T09:00:00Z"));
+      act(() => result.current.setAnswer("q2", tap("5")));
+      await act(async () => result.current.flush());
+      const [q1, q2] = rowsOf(0);
+      expect(q2.first_answered_at).toBe("2026-01-01T09:00:00.000Z");
+      expect(q2.last_changed_at).toBe("2026-01-01T09:00:00.000Z");
+      expect(q2.sender_order as number).toBeGreaterThan(q1.sender_order as number);
     });
 
     it("keeps the order rising after an entry was discarded by a reset", async () => {
       saveLocalTask("tr1", {
         resetAt: null,
         senderId: SENDER,
-        lastOrder: Date.parse("2026-01-01T11:00:00Z"),
-        answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, sent: true } },
+        lastOrder: 99,
+        answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, order: 99, sent: true } },
       });
       const { result } = mount({
         taskResults: [tr("tr1", { reset_at: "2026-01-01T09:59:00Z" })],
@@ -605,7 +716,7 @@ describe("useDuringAnswers", () => {
       act(() => result.current.setAnswer("q1", tap("3")));
       await act(async () => result.current.flush());
       expect(rowsOf(0)[0].sender_id).toBe(SENDER);
-      expect(rowsOf(0)[0].sender_order as number).toBeGreaterThan(Date.parse("2026-01-01T11:00:00Z"));
+      expect(rowsOf(0)[0].sender_order).toBe(100);
     });
   });
 
@@ -616,8 +727,8 @@ describe("useDuringAnswers", () => {
       senderId: SENDER,
       lastOrder: 2,
       answers: {
-        a: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false },
-        b: { text: "2", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false },
+        a: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: false },
+        b: { text: "2", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: false },
       },
     });
     upsert.mockImplementation(async (rows: Record<string, unknown>[]) => {
