@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,10 @@ import type { TaskQuestion, TaskQuestionAnswer } from "@/types";
  * accepted: a failed save keeps what was typed and the next blur, of the
  * input or of the box, tries again. Ticking clears the text but remembers it,
  * so unticking restores the participant's number and saves that.
+ *
+ * The page reads the session again while it is open, so a stored answer can
+ * arrive late. An untouched field shows it. One with something typed, or with a
+ * value that was not saved, keeps that.
  */
 export function NumberAnswerEditor({
   question,
@@ -41,15 +45,42 @@ export function NumberAnswerEditor({
     existing,
   );
   const queue = useRef<Promise<void>>(Promise.resolve());
+  /** Changes made here, and how many of them are dealt with. Equal: untouched. */
+  const changes = useRef(0);
+  const settled = useRef(0);
+
+  // Before the next paint, so that no blur can fall between the new stored value
+  // and the text that shows it, and count the old text as a correction of it.
+  useLayoutEffect(() => {
+    const before = saved.current;
+    saved.current = existing;
+    if (changes.current === settled.current) {
+      setText(existing?.answer_text ?? "");
+      setMissed(!!existing?.not_understood);
+    } else if (
+      !existing?.not_understood &&
+      planCorrection(before, beforeTick.current, false).action === "none"
+    ) {
+      // Ticked over the old value: unticking goes back to the one stored now.
+      beforeTick.current = existing?.answer_text ?? "";
+    }
+    // Only when the stored answer changes, not for a new object with the same one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [existing?.answer_text, existing?.number_value, existing?.not_understood]);
 
   const enqueue = (nextText: string, nextMissed: boolean) => {
+    const upTo = changes.current;
     // Compared when it is this save's turn, against what the one before left.
     const run = async () => {
       const plan = planCorrection(saved.current, nextText, nextMissed);
-      if (plan.action !== "save") return;
+      if (plan.action !== "save") {
+        settled.current = Math.max(settled.current, upTo);
+        return;
+      }
       try {
         await onSave({ ...plan.columns, corrected_at: new Date().toISOString() });
         saved.current = plan.columns;
+        settled.current = Math.max(settled.current, upTo);
         toast.success("Answer saved");
       } catch {
         toast.error("The correction was not saved. Try again.");
@@ -60,6 +91,7 @@ export function NumberAnswerEditor({
 
   /** Checks the text now. Only a readable value, or none, goes to the queue. */
   const submit = (nextText: string, nextMissed: boolean) => {
+    if (changes.current === settled.current) return; // only looked at
     const unreadable = !nextMissed && nextText.trim() !== "" && !parseTypedNumber(nextText);
     setRejected(unreadable);
     if (!unreadable) enqueue(nextText, nextMissed);
@@ -79,6 +111,7 @@ export function NumberAnswerEditor({
           aria-invalid={rejected || undefined}
           aria-describedby={rejected ? hintId : undefined}
           onChange={(e) => {
+            changes.current++;
             setText(e.target.value);
             setMissed(false);
             setRejected(false);
@@ -92,6 +125,7 @@ export function NumberAnswerEditor({
               aria-label={`Didn't catch it: ${question.question_text}`}
               checked={missed}
               onCheckedChange={(c) => {
+                changes.current++;
                 if (c === true) {
                   beforeTick.current = text;
                   setMissed(true);

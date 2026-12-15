@@ -529,6 +529,23 @@ describe("useDuringAnswers", () => {
     });
   });
 
+  it("clears a task that is both reset and closed when the page opens", async () => {
+    // Skipping the second step because the first did something left it stored.
+    saveLocalTask("tr1", {
+      resetAt: null,
+      senderId: SENDER,
+      lastOrder: 2,
+      answers: { q1: { text: "7", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: true } },
+    });
+    const { result } = mount({
+      taskResults: [tr("tr1", { completion_status: "success", reset_at: "2026-01-01T09:59:00Z" })],
+      activeTaskResultId: null,
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(localStorage.getItem("avalux-steps-tr1")).toBeNull();
+    expect(result.current.status).toBe("saved");
+  });
+
   it("sends unsent rows of several tasks in one upsert", async () => {
     for (const id of ["tr1", "tr2"]) {
       saveLocalTask(id, {

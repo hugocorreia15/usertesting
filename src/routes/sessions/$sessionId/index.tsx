@@ -53,7 +53,7 @@ import type {
   TestSessionWithRelations,
 } from "@/types";
 import {
-  useSession,
+  useOpenSession,
   useDeleteSession,
   useAnonymizeSession,
   useUpdateSession,
@@ -122,7 +122,7 @@ function seqColor(rating: number | null) {
 function SessionDetailPage() {
   const { sessionId } = Route.useParams();
   const navigate = useNavigate();
-  const { data: session, isLoading } = useSession(sessionId);
+  const { data: session, isLoading } = useOpenSession(sessionId);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   // Qualitative coding: the code book + every tag on this session's answers

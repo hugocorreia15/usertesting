@@ -4,6 +4,9 @@
  * Every tap is written here before anything is sent, so a reload or a lost
  * connection mid-task loses nothing. One entry per task result; it is removed
  * once the task is closed and every answer in it has been sent.
+ *
+ * Two tabs of one device write the same entry, each from its own copy, so a copy
+ * takes in what the other tab stored before it writes (takeInStored).
  */
 
 import { numberValue } from "./number-answer";
@@ -16,8 +19,10 @@ export interface LocalAnswer {
   /** Epoch ms of the latest change, as the device's clock showed it. */
   lastAt: number;
   /**
-   * Counter value of the latest change. Not a time, so a clock that steps back
-   * cannot break it. The hook compares it to see what was sent.
+   * The device's time of the latest change in ms, raised by one when needed so
+   * that it always rises within the task, also after the clock steps back. A
+   * time and not a counter, so that two tabs agree on which change is newer.
+   * The hook compares it to see what was sent.
    */
   order: number;
   sent: boolean;
@@ -66,7 +71,10 @@ export function newLocalTask(resetAt: string | null): LocalTask {
 }
 
 const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Year 9999 is the last one Postgres accepts in a timestamp; `Date` accepts more. */
+/**
+ * The end of year 9999. Later years are written as "+010000-01-01", and Postgres
+ * refuses that form although it can store the year itself.
+ */
 const MAX_TIME = 253402300799999;
 
 const validTime = (x: unknown): x is number =>
@@ -87,8 +95,16 @@ function isUsableAnswer(value: unknown): boolean {
   );
 }
 
+interface ReadTask {
+  task: LocalTask;
+  /** Something was missing or bad, so the task differs from what is stored. */
+  upgraded: boolean;
+  /** Whether the sender is the stored one, not one made just now. */
+  hasSender: boolean;
+}
+
 /** Keeps the good entries of a stored task and fills in what older copies lack. */
-function readTask(value: unknown): { task: LocalTask; upgraded: boolean } | null {
+function readTask(value: unknown): ReadTask | null {
   if (typeof value !== "object" || value === null) return null;
   const v = value as Record<string, unknown>;
   if (typeof v.answers !== "object" || v.answers === null) return null;
@@ -126,30 +142,89 @@ function readTask(value: unknown): { task: LocalTask; upgraded: boolean } | null
       answers,
     },
     upgraded,
+    hasSender,
   };
+}
+
+/** What storage holds for a task now. Writes nothing. */
+function readStored(taskResultId: string): ReadTask | null {
+  try {
+    const raw = localStorage.getItem(keyFor(taskResultId));
+    return raw === null ? null : readTask(JSON.parse(raw));
+  } catch {
+    return null; // unusable storage, or a corrupt entry
+  }
 }
 
 export function loadLocalTask(taskResultId: string): LocalTask | null {
   // Memory is newer than storage: it holds what storage refused to take.
   const remembered = memory.get(taskResultId);
   if (remembered) return remembered;
-  let raw: string | null;
-  try {
-    raw = localStorage.getItem(keyFor(taskResultId));
-  } catch {
-    return null;
-  }
-  if (raw === null) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  const read = readTask(parsed);
+  const read = readStored(taskResultId);
   if (!read) return null;
   if (read.upgraded) saveLocalTask(taskResultId, read.task);
   return read.task;
+}
+
+/** Null is a task never reset, which is earlier than any reset. */
+function isEarlierReset(a: string | null, b: string | null): boolean {
+  if (a === b || b === null) return false;
+  return a === null || Date.parse(a) < Date.parse(b);
+}
+
+export interface TakenIn {
+  /** The questions whose answer was taken in. */
+  questionIds: string[];
+  /**
+   * Questions whose value in this copy only the server can settle: taken in from
+   * a tab that had not seen the last reset, or no longer held by the other tab,
+   * which sent a newer value and then left it to the server.
+   */
+  unsettled: string[];
+}
+
+/**
+ * Takes in what another tab of this device stored for the task since this copy
+ * was last written. Call it before every write or clear, and before `lastOrder`
+ * is raised: a field this copy does not have is taken in only if its order is
+ * higher than that. One this copy had and discarded is not, so a reset cannot be
+ * undone here.
+ *
+ * `knownReset` is the latest reset this copy knows of. What a tab that had not
+ * seen it has sent already is left out, since the server either refused it or
+ * shows it itself. Except where this copy has an older value for the field, which
+ * would otherwise stay on screen as the saved one.
+ */
+export function takeInStored(
+  taskResultId: string,
+  task: LocalTask,
+  knownReset: string | null,
+): TakenIn {
+  const stored = readStored(taskResultId);
+  if (!stored) return { questionIds: [], unsettled: [] };
+  const beforeReset = isEarlierReset(stored.task.resetAt, knownReset);
+  const since = task.lastOrder;
+  const questionIds: string[] = [];
+  // Every tab takes in the other's entries before it writes, so one that is
+  // missing from a newer copy was given up there.
+  const givenUp =
+    stored.task.lastOrder > since
+      ? Object.keys(task.answers).filter((q) => !stored.task.answers[q])
+      : [];
+  for (const [q, entry] of Object.entries(stored.task.answers)) {
+    const own = task.answers[q];
+    if (entry.order <= (own ? own.order : since)) continue;
+    if (beforeReset && entry.sent && !own) continue;
+    // The first time stays the first, whichever tab it was typed in.
+    const firstAt =
+      own && stored.task.resetAt === knownReset ? Math.min(own.firstAt, entry.firstAt) : entry.firstAt;
+    task.answers[q] = { ...entry, firstAt };
+    questionIds.push(q);
+  }
+  task.lastOrder = Math.max(since, stored.task.lastOrder);
+  // One sender for both tabs: the database compares order only within a sender.
+  if (stored.hasSender) task.senderId = stored.task.senderId;
+  return { questionIds, unsettled: beforeReset ? [...givenUp, ...questionIds] : givenUp };
 }
 
 export function saveLocalTask(taskResultId: string, task: LocalTask): void {

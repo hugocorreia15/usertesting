@@ -122,6 +122,24 @@ describe("parseTypedNumber", () => {
     expect(parseTypedNumber("1,3")).toEqual({ text: "1.3", value: 1.3 });
   });
 
+  it("refuses a mark before exactly three digits, which may separate thousands", () => {
+    for (const typed of ["1,234", "1.234", "12,500", "1.000", "1,250"]) {
+      expect(parseTypedNumber(typed), typed).toBeNull();
+    }
+  });
+
+  it("accepts three decimals when there is no whole part to be thousands", () => {
+    expect(parseTypedNumber("0.125")).toEqual({ text: "0.125", value: 0.125 });
+    expect(parseTypedNumber("0,125")).toEqual({ text: "0.125", value: 0.125 });
+    expect(parseTypedNumber(".125")).toEqual({ text: "0.125", value: 0.125 });
+  });
+
+  it("accepts any other number of decimals", () => {
+    expect(parseTypedNumber("1,2")).toEqual({ text: "1.2", value: 1.2 });
+    expect(parseTypedNumber("1.23")).toEqual({ text: "1.23", value: 1.23 });
+    expect(parseTypedNumber("1.2345")).toEqual({ text: "1.2345", value: 1.2345 });
+  });
+
   it("trims surrounding space", () => {
     expect(parseTypedNumber("  1.5 ")?.text).toBe("1½");
   });

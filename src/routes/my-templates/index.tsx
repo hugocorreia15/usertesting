@@ -17,13 +17,14 @@ import {
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useMyTemplates, useDeleteTemplate } from "@/hooks/use-templates";
+import { fetchSessionsWithRelations } from "@/hooks/use-sessions";
 import { Separator } from "@/components/ui/separator";
 import { Plus, Trash2, Pencil, CalendarDays, FileText, Download, FileBarChart, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { exportTemplatePdf } from "@/lib/export-template-pdf";
 import { exportReportPdf } from "@/lib/export-report-pdf";
-import type { TemplateWithRelations, TestSessionWithRelations } from "@/types";
+import type { TemplateWithRelations } from "@/types";
 
 export const Route = createFileRoute("/my-templates/")({
   component: MyTemplatesPage,
@@ -215,14 +216,7 @@ function MyTemplatesPage() {
                       full.template_tasks.sort((a, b) => a.sort_order - b.sort_order);
                       full.template_questions.sort((a, b) => a.sort_order - b.sort_order);
 
-                      const { data: sessData, error: sessError } = await supabase
-                        .from("test_sessions")
-                        .select(
-                          "*, templates(*), participants(*), task_results(*, template_tasks(*), error_logs(*), hesitation_logs(*)), interview_answers(*), sus_answers(*)",
-                        )
-                        .eq("template_id", previewTemplate.id);
-                      if (sessError) throw sessError;
-                      const sessions = sessData as TestSessionWithRelations[];
+                      const sessions = await fetchSessionsWithRelations(previewTemplate.id);
                       if (sessions.length === 0) {
                         toast.info("No sessions to export");
                         return;

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 /**
@@ -36,7 +36,10 @@ vi.mock("@/lib/supabase", () => ({
 
 import { useResetTaskResult } from "../use-sessions";
 
+const cleanups: (() => void)[] = [];
+
 afterEach(() => {
+  cleanups.splice(0).forEach((stop) => stop());
   cleanup();
   calls.log.length = 0;
   calls.updates.length = 0;
@@ -49,7 +52,7 @@ function setup() {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
-  return { ...renderHook(() => useResetTaskResult(), { wrapper }), invalidate };
+  return { ...renderHook(() => useResetTaskResult(), { wrapper }), invalidate, client: qc };
 }
 
 describe("useResetTaskResult", () => {
@@ -69,6 +72,31 @@ describe("useResetTaskResult", () => {
       during_question_ids: null,
     });
     expect(typeof calls.updates[0].reset_at).toBe("string");
+  });
+
+  it("is done only once the open session and the panel have been read again", async () => {
+    // Until then the cockpit still holds the task as it was before the reset.
+    const { result, client } = setup();
+    const finish: Record<string, (v: string) => void> = {};
+    for (const key of ["sessions", "during-answers"]) {
+      const read = vi.fn(() =>
+        read.mock.calls.length === 1
+          ? Promise.resolve("old")
+          : new Promise<string>((done) => (finish[key] = done)),
+      );
+      const observer = new QueryObserver(client, { queryKey: [key, "s"], queryFn: read, retry: false });
+      cleanups.push(observer.subscribe(() => {}));
+      await waitFor(() => expect(observer.getCurrentResult().data).toBe("old"));
+    }
+    const done = vi.fn();
+    void result.current.mutateAsync("r1").then(done);
+    await waitFor(() => expect(Object.keys(finish)).toEqual(["sessions", "during-answers"]));
+    expect(done).not.toHaveBeenCalled();
+    finish.sessions("new");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(done).not.toHaveBeenCalled();
+    finish["during-answers"]("new");
+    await waitFor(() => expect(done).toHaveBeenCalled());
   });
 
   it("reads the panel's answers again after a reset", async () => {
