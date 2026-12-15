@@ -18,7 +18,7 @@ const task: LocalTask = {
   senderId: "3b1c1f3e-8f0e-4c53-9c63-2f1f5e0a7a11",
   lastOrder: 2000,
   answers: {
-    q1: { text: "1½", notUnderstood: false, firstAt: 1000, lastAt: 2000, sent: false },
+    q1: { text: "1½", notUnderstood: false, firstAt: 1000, lastAt: 2000, order: 2000, sent: false },
   },
 };
 
@@ -57,8 +57,8 @@ describe("during-answers-store", () => {
         senderId: "s",
         lastOrder: 3,
         answers: {
-          sent: { text: "5", notUnderstood: false, firstAt: 1, lastAt: 1, sent: true },
-          half: { text: "1½", notUnderstood: false, firstAt: 1000, lastAt: 2000, sent: false },
+          sent: { text: "5", notUnderstood: false, firstAt: 1, lastAt: 1, order: 1, sent: true },
+          half: { text: "1½", notUnderstood: false, firstAt: 1000, lastAt: 2000, order: 2000, sent: false },
         },
       },
       5000,
@@ -87,9 +87,9 @@ describe("during-answers-store", () => {
         senderId: "s",
         lastOrder: 3,
         answers: {
-          zero: { text: "0", notUnderstood: false, firstAt: 1, lastAt: 1, sent: false },
-          empty: { text: "", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false },
-          unsure: { text: "", notUnderstood: true, firstAt: 1, lastAt: 3, sent: false },
+          zero: { text: "0", notUnderstood: false, firstAt: 1, lastAt: 1, order: 1, sent: false },
+          empty: { text: "", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: false },
+          unsure: { text: "", notUnderstood: true, firstAt: 1, lastAt: 3, order: 3, sent: false },
         },
       },
       9,
@@ -123,7 +123,7 @@ describe("during-answers-store", () => {
         answers: {
           bad: null,
           worse: { text: 1 },
-          good: { text: "3", notUnderstood: false, firstAt: 1, lastAt: 2, sent: false },
+          good: { text: "3", notUnderstood: false, firstAt: 1, lastAt: 2, order: 2, sent: false },
         },
       }),
     );
@@ -140,8 +140,51 @@ describe("during-answers-store", () => {
     );
     const first = loadLocalTask("tr1")!;
     expect(first.senderId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(first.lastOrder).toBe(700);
+    // An entry without an order is still usable: it gets the next one.
+    expect(first.answers.q1.order).toBe(1);
+    expect(first.lastOrder).toBe(1);
     expect(loadLocalTask("tr1")!.senderId).toBe(first.senderId);
+  });
+
+  it("replaces a stored sender id that is not a UUID", () => {
+    localStorage.setItem(
+      "avalux-steps-tr1",
+      JSON.stringify({ resetAt: null, senderId: "not-a-uuid", lastOrder: 0, answers: {} }),
+    );
+    const t = loadLocalTask("tr1")!;
+    expect(t.senderId).not.toBe("not-a-uuid");
+    expect(t.senderId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  });
+
+  it("raises a missing or too low lastOrder to the highest entry order", () => {
+    const entry = (order: number) => ({ text: "1", notUnderstood: false, firstAt: 1, lastAt: 1, order, sent: false });
+    localStorage.setItem(
+      "avalux-steps-tr1",
+      JSON.stringify({
+        resetAt: null,
+        senderId: "3b1c1f3e-8f0e-4c53-9c63-2f1f5e0a7a11",
+        lastOrder: 2,
+        answers: { a: entry(9), b: entry(4) },
+      }),
+    );
+    expect(loadLocalTask("tr1")!.lastOrder).toBe(9);
+  });
+
+  it("treats an entry with a time outside the date range as bad", () => {
+    localStorage.setItem(
+      "avalux-steps-tr1",
+      JSON.stringify({
+        resetAt: null,
+        senderId: "3b1c1f3e-8f0e-4c53-9c63-2f1f5e0a7a11",
+        lastOrder: 2,
+        answers: {
+          far: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 9e15, order: 1, sent: false },
+          good: { text: "1", notUnderstood: false, firstAt: 1, lastAt: 5, order: 2, sent: false },
+        },
+      }),
+    );
+    expect(Object.keys(loadLocalTask("tr1")!.answers)).toEqual(["good"]);
+    expect(() => unsentRows("tr1", loadLocalTask("tr1")!, 1)).not.toThrow();
   });
 
   it("makes a valid v4 UUID without crypto.randomUUID", () => {
