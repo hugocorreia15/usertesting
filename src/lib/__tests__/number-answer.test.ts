@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { numberValue, parseTypedNumber, pressKey } from "../number-answer";
+import { numberValue, parseTypedNumber, planCorrection, pressKey } from "../number-answer";
 
 // pressKey(text, key, fresh): fresh means the field was just selected
 describe("pressKey", () => {
@@ -139,5 +139,66 @@ describe("parseTypedNumber", () => {
     expect(parseTypedNumber("three")).toBeNull();
     expect(parseTypedNumber("")).toBeNull();
     expect(parseTypedNumber("   ")).toBeNull();
+  });
+});
+
+describe("planCorrection", () => {
+  const stored = { answer_text: "1½", number_value: 1.5, not_understood: false };
+  const saved = (answer_text: string | null, number_value: number | null) => ({
+    answer_text,
+    number_value,
+    not_understood: false,
+  });
+
+  it("saves a different number as the keypad's form", () => {
+    expect(planCorrection(stored, "2", false)).toEqual({ action: "save", columns: saved("2", 2) });
+  });
+
+  it("does not save the same value written another way", () => {
+    expect(planCorrection(stored, "1.5", false)).toEqual({ action: "none" });
+    expect(planCorrection(stored, "1,5", false)).toEqual({ action: "none" });
+    expect(planCorrection(stored, " 1½ ", false)).toEqual({ action: "none" });
+  });
+
+  it("saves 0 over a stored value, and not over a stored 0", () => {
+    expect(planCorrection(stored, "0", false)).toEqual({ action: "save", columns: saved("0", 0) });
+    expect(planCorrection(saved("0", 0), "0", false)).toEqual({ action: "none" });
+  });
+
+  it("saves a cleared number as blank", () => {
+    expect(planCorrection(stored, "", false)).toEqual({ action: "save", columns: saved(null, null) });
+    expect(planCorrection(stored, "   ", false)).toEqual({ action: "save", columns: saved(null, null) });
+  });
+
+  it("does not save a blank over a blank, or over no row", () => {
+    expect(planCorrection(saved(null, null), "", false)).toEqual({ action: "none" });
+    expect(planCorrection(undefined, "", false)).toEqual({ action: "none" });
+  });
+
+  it("saves 'didn't catch it', clearing the number", () => {
+    expect(planCorrection(stored, "", true)).toEqual({
+      action: "save",
+      columns: { answer_text: null, number_value: null, not_understood: true },
+    });
+    expect(planCorrection({ ...saved(null, null), not_understood: true }, "", true)).toEqual({ action: "none" });
+  });
+
+  it("saves a number over 'didn't catch it'", () => {
+    expect(planCorrection({ ...saved(null, null), not_understood: true }, "3", false)).toEqual({
+      action: "save",
+      columns: saved("3", 3),
+    });
+  });
+
+  it("refuses text that is not a number and saves nothing", () => {
+    expect(planCorrection(stored, "abc", false)).toEqual({ action: "invalid" });
+    expect(planCorrection(undefined, "1..5", false)).toEqual({ action: "invalid" });
+  });
+
+  it("ignores typed text while 'didn't catch it' is ticked", () => {
+    expect(planCorrection(stored, "abc", true)).toEqual({
+      action: "save",
+      columns: { answer_text: null, number_value: null, not_understood: true },
+    });
   });
 });

@@ -62,6 +62,7 @@ import { useTemplateCodes, useSessionAnswerCodes } from "@/hooks/use-codes";
 import { useObserverNotes } from "@/hooks/use-observer-notes";
 import { useRaterScores } from "@/hooks/use-rater-scores";
 import { sessionAgreement } from "@/lib/agreement";
+import { numberAnswerText, reportedQuestions } from "@/lib/answer-state";
 import { AnswerCodeTags } from "@/components/coding/answer-code-tags";
 import { AutoEventsSummary } from "@/components/charts/auto-events-summary";
 import { ReflectionCard } from "@/components/sessions/reflection-card";
@@ -147,6 +148,9 @@ function SessionDetailPage() {
   const taskResults = session.task_results?.sort(
     (a, b) => a.sort_order - b.sort_order,
   ) ?? [];
+
+  // What each task reports, blanks and archived questions included.
+  const reportedByTask = taskResults.map((tr) => ({ tr, rows: reportedQuestions(tr) }));
 
   // SUS is opt-in per template (migration 049). Answers already collected keep
   // the tab visible even if the template later opts out, so no recorded data
@@ -391,25 +395,42 @@ function SessionDetailPage() {
         <TabsContent value="questions">
           <Card className="bg-transparent backdrop-blur-md">
             <CardContent>
-              {taskResults.every(
-                (tr) => (tr.task_question_answers?.length ?? 0) === 0,
-              ) ? (
+              {reportedByTask.every(({ rows }) => rows.length === 0) ? (
                 <p className="text-muted-foreground">No question answers recorded yet.</p>
               ) : (
                 <div className="space-y-6">
-                  {taskResults
-                    .filter((tr) => (tr.task_question_answers?.length ?? 0) > 0)
-                    .map((tr) => (
+                  {reportedByTask
+                    .filter(({ rows }) => rows.length > 0)
+                    .map(({ tr, rows }) => {
+                      const during = rows.filter((r) => r.question.answer_timing === "during");
+                      const atEnd = rows.filter((r) => r.question.answer_timing !== "during");
+                      return (
                       <div key={tr.id} className="space-y-2">
                         <p className="text-sm font-semibold">
                           {tr.template_tasks.name}
                         </p>
-                        {[...(tr.template_tasks.task_questions ?? [])]
-                          .sort((a, b) => a.sort_order - b.sort_order)
-                          .map((q) => {
-                            const answer = tr.task_question_answers?.find(
-                              (a) => a.question_id === q.id,
-                            );
+                        {during.length > 0 && (
+                          <div className="space-y-1">
+                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                              During the task
+                            </p>
+                            <ul className="rounded-md border p-3 text-sm">
+                              {during.map(({ question: q, answer }) => (
+                                <li key={q.id}>
+                                  {q.question_text}:{" "}
+                                  <span className="font-medium">{numberAnswerText(answer)}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {during.length > 0 && atEnd.length > 0 && (
+                          <p className="pt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            At the end
+                          </p>
+                        )}
+                        {atEnd
+                          .map(({ question: q, answer }) => {
                             if (!answer) return null;
                             return (
                               <div
@@ -422,6 +443,8 @@ function SessionDetailPage() {
                                 <div className="mt-1 text-sm text-muted-foreground">
                                   {q.question_type === "open" &&
                                     (answer.answer_text || "No answer")}
+                                  {q.question_type === "number" &&
+                                    numberAnswerText(answer)}
                                   {(q.question_type === "single_choice" ||
                                     q.question_type === "multiple_choice") &&
                                     ((answer.selected_options as string[]) ?? []).join(
@@ -476,7 +499,8 @@ function SessionDetailPage() {
                             );
                           })}
                       </div>
-                    ))}
+                      );
+                    })}
                 </div>
               )}
             </CardContent>

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +26,8 @@ import {
 } from "@/hooks/use-sessions";
 import { COMPLETION_STATUS, SEQ_SCALE } from "@/lib/constants";
 import { SUS_QUESTIONS } from "@/lib/sus";
+import { reportedQuestions } from "@/lib/answer-state";
+import { NUMBER_HINT, planCorrection, type NumberAnswerColumns } from "@/lib/number-answer";
 import { toast } from "sonner";
 import { ChevronDown, ChevronRight, Save } from "lucide-react";
 import { MediaCapture } from "@/components/live/media-capture";
@@ -200,6 +202,9 @@ function TaskResultEditor({
       selected_options?: string[] | null;
       rating_value?: number | null;
       media_url?: string | null;
+      number_value?: number | null;
+      not_understood?: boolean;
+      corrected_at?: string | null;
     },
   ) => Promise<void>;
 }) {
@@ -215,6 +220,14 @@ function TaskResultEditor({
 
   const taskQuestions: TaskQuestion[] = taskResult.template_tasks?.task_questions ?? [];
   const questionAnswers: TaskQuestionAnswer[] = taskResult.task_question_answers ?? [];
+  // The fields that were on screen, whether or not they were answered. A
+  // field the participant never saw is not offered, so it cannot be invented.
+  const duringRows = reportedQuestions(taskResult).filter(
+    (r) => r.question.answer_timing === "during",
+  );
+  const atEnd = [...taskQuestions]
+    .filter((q) => q.answer_timing !== "during")
+    .sort((a, b) => a.sort_order - b.sort_order);
 
   return (
     <Card className="bg-transparent backdrop-blur-md">
@@ -295,20 +308,37 @@ function TaskResultEditor({
             />
           </div>
 
-          {taskQuestions.length > 0 && (
+          {(duringRows.length > 0 || atEnd.length > 0) && (
             <div className="space-y-3 border-t pt-4">
-              <Label className="text-sm font-semibold">Task Questions</Label>
-              {[...taskQuestions]
-                .sort((a, b) => a.sort_order - b.sort_order)
-                .map((q) => (
-                  <EditableQuestionAnswer
-                    key={q.id}
-                    question={q}
-                    existing={questionAnswers.find((a) => a.question_id === q.id)}
-                    storagePath={`${ownerUserId}/${taskResult.session_id}/${taskResult.id}/${q.id}`}
-                    onSave={(data) => onSaveQuestionAnswer(q.id, data)}
-                  />
-                ))}
+              {duringRows.length > 0 && (
+                <>
+                  <Label className="text-sm font-semibold">During the task</Label>
+                  {duringRows.map(({ question: q, answer }) => (
+                    <NumberAnswerEditor
+                      key={q.id}
+                      question={q}
+                      existing={answer ?? undefined}
+                      allowNotUnderstood
+                      onSave={(data) => onSaveQuestionAnswer(q.id, data)}
+                    />
+                  ))}
+                </>
+              )}
+              {duringRows.length > 0 && atEnd.length > 0 && (
+                <Label className="text-sm font-semibold">At the end</Label>
+              )}
+              {duringRows.length === 0 && atEnd.length > 0 && (
+                <Label className="text-sm font-semibold">Task Questions</Label>
+              )}
+              {atEnd.map((q) => (
+                <EditableQuestionAnswer
+                  key={q.id}
+                  question={q}
+                  existing={questionAnswers.find((a) => a.question_id === q.id)}
+                  storagePath={`${ownerUserId}/${taskResult.session_id}/${taskResult.id}/${q.id}`}
+                  onSave={(data) => onSaveQuestionAnswer(q.id, data)}
+                />
+              ))}
             </div>
           )}
 
@@ -348,6 +378,9 @@ function EditableQuestionAnswer({
     selected_options?: string[] | null;
     rating_value?: number | null;
     media_url?: string | null;
+    number_value?: number | null;
+    not_understood?: boolean;
+    corrected_at?: string | null;
   }) => Promise<void>;
 }) {
   const [text, setText] = useState(existing?.answer_text ?? "");
@@ -371,6 +404,15 @@ function EditableQuestionAnswer({
   return (
     <div className="space-y-2 rounded-md border p-3">
       <Label className="text-sm">{question.question_text}</Label>
+
+      {question.question_type === "number" && (
+        <NumberAnswerEditor
+          question={question}
+          existing={existing}
+          onSave={onSave}
+          bare
+        />
+      )}
 
       {question.question_type === "open" && (
         <Textarea
@@ -469,6 +511,117 @@ function EditableQuestionAnswer({
           storagePath={storagePath}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * One number field: the text, and for a during-task field "Didn't catch it".
+ *
+ * Saves on blur, and at once when the checkbox changes, with corrected_at. The
+ * two exclude each other. Saves of one field run one after the other, so that
+ * typing a number and then ticking the box ends with the box, in the database
+ * too. A failed save keeps what was typed and the next blur tries again, so
+ * what counts as saved is only what the database accepted.
+ */
+function NumberAnswerEditor({
+  question,
+  existing,
+  allowNotUnderstood = false,
+  bare = false,
+  onSave,
+}: {
+  question: TaskQuestion;
+  existing?: TaskQuestionAnswer;
+  allowNotUnderstood?: boolean;
+  /** Without its own frame and label, inside EditableQuestionAnswer. */
+  bare?: boolean;
+  onSave: (
+    data: NumberAnswerColumns & { corrected_at: string },
+  ) => Promise<void>;
+}) {
+  const [text, setText] = useState(existing?.answer_text ?? "");
+  const [missed, setMissed] = useState(!!existing?.not_understood);
+  const [rejected, setRejected] = useState(false);
+  const saved = useRef<{ answer_text?: string | null; number_value?: number | null; not_understood?: boolean } | undefined>(
+    existing,
+  );
+  const queue = useRef<Promise<void>>(Promise.resolve());
+
+  const submit = (nextText: string, nextMissed: boolean) => {
+    // Checked when it is this save's turn, against what the one before it left.
+    const run = async () => {
+      const plan = planCorrection(saved.current, nextText, nextMissed);
+      if (plan.action === "invalid") {
+        setRejected(true);
+        return;
+      }
+      if (plan.action === "none") return;
+      try {
+        await onSave({ ...plan.columns, corrected_at: new Date().toISOString() });
+        saved.current = plan.columns;
+        toast.success("Answer saved");
+      } catch {
+        toast.error("The correction was not saved. Try again.");
+      }
+    };
+    queue.current = queue.current.then(run);
+  };
+
+  const hintId = `${question.id}-edit-hint`;
+  const field = (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Input
+          id={`${question.id}-edit-number`}
+          inputMode="decimal"
+          placeholder="Number"
+          className="w-36"
+          value={text}
+          aria-label={bare ? question.question_text : undefined}
+          aria-invalid={rejected || undefined}
+          aria-describedby={rejected ? hintId : undefined}
+          onChange={(e) => {
+            setText(e.target.value);
+            setMissed(false);
+            setRejected(false);
+          }}
+          onBlur={() => submit(text, missed)}
+        />
+        {allowNotUnderstood && (
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={`${question.id}-edit-missed`}
+              checked={missed}
+              onCheckedChange={(c) => {
+                const next = c === true;
+                setMissed(next);
+                setRejected(false);
+                if (next) setText("");
+                submit(next ? "" : text, next);
+              }}
+            />
+            <Label htmlFor={`${question.id}-edit-missed`} className="font-normal text-sm">
+              Didn't catch it
+            </Label>
+          </div>
+        )}
+      </div>
+      {rejected && (
+        <p id={hintId} className="text-xs text-destructive">
+          Not saved. {NUMBER_HINT}
+        </p>
+      )}
+    </div>
+  );
+
+  if (bare) return field;
+  return (
+    <div className="space-y-2 rounded-md border p-3">
+      <Label htmlFor={`${question.id}-edit-number`} className="text-sm">
+        {question.question_text}
+      </Label>
+      {field}
     </div>
   );
 }
