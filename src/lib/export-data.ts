@@ -5,6 +5,7 @@
 
 import { zipSync, strToU8 } from "fflate";
 import { calculateSusScore } from "@/lib/sus";
+import { answerState, answersWithoutQuestion, reportedQuestions } from "@/lib/answer-state";
 import type { ModerationEvent } from "@/lib/moderation";
 import type {
   Inspection,
@@ -27,6 +28,12 @@ export type Cell = string | number | null;
 export interface ExportTable {
   headers: string[];
   rows: Cell[][];
+}
+
+/** "true" or "false", empty when either time is missing, so unknown is not "no". */
+function isAfter(time: string | null | undefined, closedAt: string | null | undefined): string | null {
+  if (!time || !closedAt) return null;
+  return new Date(time).getTime() > new Date(closedAt).getTime() ? "true" : "false";
 }
 
 export function csvEscape(value: Cell): string {
@@ -167,6 +174,15 @@ export function buildExportTables(
       "selected_options",
       "rating_value",
       "media_path",
+      "answer_timing",
+      "number_value",
+      "not_understood",
+      "answer_state",
+      "first_answered_at",
+      "last_changed_at",
+      "arrived_late",
+      "changed_after_close",
+      "corrected_at",
     ],
     rows: [],
   };
@@ -244,27 +260,40 @@ export function buildExportTables(
         ]);
       }
 
-      const questionById = new Map(
-        (tr.template_tasks?.task_questions ?? []).map((q) => [q.id, q]),
-      );
-      for (const a of tr.task_question_answers ?? []) {
-        const q = questionById.get(a.question_id);
-        taskAnswerRef.set(a.id, {
-          sessionId: s.id,
-          taskName,
-          questionText: q?.question_text ?? null,
-          answerText: a.answer_text,
-        });
+      // One row per reported question, so a field left blank is a row and not
+      // an absence, then answers whose question is not loaded: none is dropped.
+      const rows = [
+        ...reportedQuestions(tr),
+        ...answersWithoutQuestion(tr).map((answer) => ({ question: null, answer })),
+      ];
+      for (const { question: q, answer: a } of rows) {
+        if (a) {
+          taskAnswerRef.set(a.id, {
+            sessionId: s.id,
+            taskName,
+            questionText: q?.question_text ?? null,
+            answerText: a.answer_text,
+          });
+        }
         answersT.rows.push([
           s.id,
           tr.id,
           taskName,
           q?.question_text ?? null,
           q?.question_type ?? null,
-          a.answer_text,
-          a.selected_options ? a.selected_options.join("|") : null,
-          a.rating_value,
-          a.media_url,
+          a?.answer_text ?? null,
+          a?.selected_options ? a.selected_options.join("|") : null,
+          a?.rating_value ?? null,
+          a?.media_url ?? null,
+          q ? (q.answer_timing ?? "after") : null,
+          a?.number_value ?? null,
+          a?.not_understood ? "true" : "false",
+          answerState(a),
+          a?.first_answered_at ?? null,
+          a?.last_changed_at ?? null,
+          isAfter(a?.received_at, tr.closed_at),
+          isAfter(a?.last_changed_at, tr.closed_at),
+          a?.corrected_at ?? null,
         ]);
       }
     }

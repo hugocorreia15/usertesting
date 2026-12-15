@@ -462,3 +462,226 @@ describe("buildExportTables", () => {
   });
 });
 
+// ── answers given during a task ──
+
+describe("task_question_answers with during-task fields", () => {
+  const NEW_HEADERS = [
+    "answer_timing",
+    "number_value",
+    "not_understood",
+    "answer_state",
+    "first_answered_at",
+    "last_changed_at",
+    "arrived_late",
+    "changed_after_close",
+    "corrected_at",
+  ];
+
+  const number = (id: string, sort_order: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    task_id: "task1",
+    sort_order,
+    question_text: `Meter ${sort_order}`,
+    question_type: "number" as const,
+    options: null,
+    rating_min: null,
+    rating_max: null,
+    created_at: "",
+    answer_timing: "during" as const,
+    ...extra,
+  });
+  const given = (id: string, question_id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    task_result_id: "tr1",
+    question_id,
+    answer_text: null,
+    selected_options: null,
+    rating_value: null,
+    media_url: null,
+    created_at: "",
+    ...extra,
+  });
+
+  /** One session whose only task has these questions, answers and settings. */
+  function build(
+    questions: unknown[],
+    answers: unknown[],
+    result: Record<string, unknown> = {},
+  ) {
+    const session = fakeSession();
+    const tr = session.task_results![0] as unknown as Record<string, unknown>;
+    (tr.template_tasks as { task_questions: unknown[] }).task_questions = questions;
+    tr.task_question_answers = answers;
+    Object.assign(tr, result);
+    return buildExportTables(fakeTemplate(), [session]).task_question_answers;
+  }
+  const col = (t: { headers: string[] }, name: string) => t.headers.indexOf(name);
+  const byQuestion = (t: { headers: string[]; rows: unknown[][] }, text: string) =>
+    t.rows.find((r) => r[col(t, "question_text")] === text)!;
+
+  it("ends the headers with the new columns, in order, and keeps the earlier ones where they were", () => {
+    const t = build([], []);
+    expect(t.headers.slice(0, 9)).toEqual([
+      "session_id",
+      "task_result_id",
+      "task_name",
+      "question_text",
+      "question_type",
+      "answer_text",
+      "selected_options",
+      "rating_value",
+      "media_path",
+    ]);
+    expect(t.headers.slice(-9)).toEqual(NEW_HEADERS);
+    expect(t.headers).toHaveLength(18);
+  });
+
+  it("exports 0 as answered with the value 0", () => {
+    const t = build([number("q1", 1)], [given("a1", "q1", { answer_text: "0", number_value: 0 })], {
+      during_question_ids: ["q1"],
+    });
+    const r = byQuestion(t, "Meter 1");
+    expect(r[col(t, "answer_state")]).toBe("answered");
+    expect(r[col(t, "number_value")]).toBe(0);
+    expect(r[col(t, "not_understood")]).toBe("false");
+    expect(r[col(t, "answer_timing")]).toBe("during");
+  });
+
+  it("tells 'didn't catch it' from a blank", () => {
+    const t = build(
+      [number("q1", 1), number("q2", 2)],
+      [given("a1", "q1", { not_understood: true })],
+      { during_question_ids: ["q1", "q2"] },
+    );
+    const caught = byQuestion(t, "Meter 1");
+    const blank = byQuestion(t, "Meter 2");
+    expect(caught[col(t, "answer_state")]).toBe("not_understood");
+    expect(caught[col(t, "not_understood")]).toBe("true");
+    expect(blank[col(t, "answer_state")]).toBe("blank");
+    expect(blank[col(t, "not_understood")]).toBe("false");
+    expect(blank[col(t, "number_value")]).toBeNull();
+    expect(blank[col(t, "answer_text")]).toBeNull();
+  });
+
+  it("exports a blank for an archived question in the list, and none for a field added later", () => {
+    const t = build(
+      [number("q1", 1, { archived_at: "2026-12-14T10:00:00Z" }), number("q2", 2)],
+      [],
+      { during_question_ids: ["q1"] },
+    );
+    expect(t.rows.map((r) => r[col(t, "question_text")])).toEqual(["Meter 1"]);
+    expect(t.rows[0][col(t, "answer_state")]).toBe("blank");
+  });
+
+  it("still exports an answer to a during-task question missing from the list", () => {
+    const t = build([number("q1", 1)], [given("a1", "q1", { answer_text: "3", number_value: 3 })], {
+      during_question_ids: [],
+    });
+    expect(t.rows).toHaveLength(1);
+    expect(t.rows[0][col(t, "number_value")]).toBe(3);
+  });
+
+  it("still exports an answer whose question is not loaded, after the others", () => {
+    const t = build(
+      [number("q1", 1)],
+      [given("lost", "gone", { answer_text: "7", number_value: 7 })],
+      { during_question_ids: ["q1"] },
+    );
+    expect(t.rows.map((r) => r[col(t, "question_text")])).toEqual(["Meter 1", null]);
+    expect(t.rows[1][col(t, "answer_text")]).toBe("7");
+    expect(t.rows[1][col(t, "answer_state")]).toBe("answered");
+  });
+
+  it("exports no blanks for a skipped task, and keeps what was given", () => {
+    const t = build(
+      [number("q1", 1), number("q2", 2)],
+      [given("a1", "q2", { answer_text: "2", number_value: 2 })],
+      { completion_status: "skipped", during_question_ids: ["q1", "q2"] },
+    );
+    expect(t.rows.map((r) => r[col(t, "question_text")])).toEqual(["Meter 2"]);
+  });
+
+  it("exports one row per question in question order, whether or not it was answered", () => {
+    const t = build(
+      [number("q2", 2), number("q1", 1)],
+      [given("a2", "q2", { answer_text: "5", number_value: 5 })],
+      { during_question_ids: ["q1", "q2"] },
+    );
+    expect(t.rows.map((r) => r[col(t, "question_text")])).toEqual(["Meter 1", "Meter 2"]);
+  });
+
+  it("does not throw for a session without any of the new fields", () => {
+    const t = build([number("q1", 1, { answer_timing: undefined })], [given("a1", "q1")], {
+      during_question_ids: undefined,
+    });
+    expect(t.rows).toHaveLength(1);
+    expect(t.rows[0][col(t, "answer_timing")]).toBe("after");
+    expect(t.rows[0][col(t, "answer_state")]).toBe("blank");
+  });
+
+  it("fills answer_state for every question type", () => {
+    const open = { ...number("q1", 1), question_type: "open" as const, answer_timing: "after" as const };
+    const t = build(
+      [open],
+      [given("a1", "q1", { answer_text: "fine" })],
+    );
+    expect(t.rows[0][col(t, "answer_state")]).toBe("answered");
+    expect(t.rows[0][col(t, "answer_timing")]).toBe("after");
+  });
+
+  it("marks an answer received after the task closed as late, not as changed after close", () => {
+    const t = build(
+      [number("q1", 1)],
+      [
+        given("a1", "q1", {
+          answer_text: "4",
+          number_value: 4,
+          last_changed_at: "2026-12-14T10:00:05Z",
+          received_at: "2026-12-14T10:01:00Z",
+        }),
+      ],
+      { closed_at: "2026-12-14T10:00:30Z", during_question_ids: ["q1"] },
+    );
+    expect(t.rows[0][col(t, "arrived_late")]).toBe("true");
+    expect(t.rows[0][col(t, "changed_after_close")]).toBe("false");
+  });
+
+  it("marks a change made after the task closed", () => {
+    const t = build(
+      [number("q1", 1)],
+      [
+        given("a1", "q1", {
+          answer_text: "4",
+          number_value: 4,
+          last_changed_at: "2026-12-14T10:00:45Z",
+          received_at: "2026-12-14T10:00:46Z",
+        }),
+      ],
+      { closed_at: "2026-12-14T10:00:30Z" },
+    );
+    expect(t.rows[0][col(t, "changed_after_close")]).toBe("true");
+  });
+
+  it("leaves both late columns empty when a time is missing", () => {
+    const t = build(
+      [number("q1", 1)],
+      [given("a1", "q1", { answer_text: "4", number_value: 4, last_changed_at: "2026-12-14T10:00:45Z" })],
+      { closed_at: "2026-12-14T10:00:30Z" },
+    );
+    expect(t.rows[0][col(t, "arrived_late")]).toBeNull();
+    expect(t.rows[0][col(t, "changed_after_close")]).toBe("true");
+    const noClose = build(
+      [number("q1", 1)],
+      [given("a1", "q1", { received_at: "2026-12-14T10:00:45Z", last_changed_at: "2026-12-14T10:00:45Z" })],
+    );
+    expect(noClose.rows[0][col(noClose, "arrived_late")]).toBeNull();
+    expect(noClose.rows[0][col(noClose, "changed_after_close")]).toBeNull();
+  });
+
+  it("keeps resolving qualitative code tags", () => {
+    const t = buildExportTables(fakeTemplate(), [fakeSession()]).answer_codes;
+    const row = t.rows.find((r) => r[t.headers.indexOf("source")] === "task")!;
+    expect(row[t.headers.indexOf("answer_text")]).toBe("fine");
+  });
+});
+

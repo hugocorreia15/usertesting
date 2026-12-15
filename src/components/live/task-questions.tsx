@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { MediaCapture } from "@/components/live/media-capture";
 import { duringQuestions, afterQuestions } from "@/lib/answer-timing";
-import { numberAnswerColumns, parseTypedNumber } from "@/lib/number-answer";
+import { NUMBER_HINT, numberAnswerColumns, parseTypedNumber } from "@/lib/number-answer";
 import type { TaskQuestion } from "@/types";
 
 interface TaskQuestionsDialogProps {
@@ -36,8 +36,6 @@ export interface TaskQuestionAnswerData {
   number_value?: number | null;
   not_understood?: boolean;
 }
-
-const NUMBER_HINT = "Enter a number, such as 2, 1.5 or 1½";
 
 /** Typed text that is neither empty nor a number. */
 function badNumber(value: TaskQuestionAnswerData | undefined): boolean {

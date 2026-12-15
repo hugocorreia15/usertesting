@@ -8,6 +8,7 @@ import type {
 import { SUS_QUESTIONS, calculateSusScore, getSusLabel } from "@/lib/sus";
 import { scoreTlx, scoreUeqS } from "@/lib/instruments";
 import { susConfidenceInterval95 } from "@/lib/stats";
+import { numberAnswerText, reportedQuestions } from "@/lib/answer-state";
 
 // ── Chart colors ──────────────────────────────────────
 const C = {
@@ -376,8 +377,12 @@ export function exportReportPdf(
       y = (doc as any).lastAutoTable.finalY + 6;
 
       // ── Task Questions & Answers (two-column layout) ──
-      const hasAnyAnswers = sortedResults.some((r) => r.task_question_answers.length > 0);
-      if (hasAnyAnswers) {
+      // A task left entirely blank still reports its fields, so what is shown
+      // comes from reportedQuestions and not from the answer rows alone.
+      const reported = sortedResults
+        .map((r) => ({ tr: r, rows: reportedQuestions(r) }))
+        .filter(({ rows }) => rows.length > 0);
+      if (reported.length > 0) {
         y = ensureSpace(doc, y, 30);
         doc.setFontSize(11);
         doc.setFont("helvetica", "bold");
@@ -389,55 +394,86 @@ export function exportReportPdf(
         const colX = [margin, margin + colW + colGap];
         let colY = [y, y]; // track y per column
         let col = 0; // current column (0 = left, 1 = right)
+        const pageH = doc.internal.pageSize.getHeight() - 12;
 
-        for (const tr of sortedResults) {
-          if (tr.task_question_answers.length === 0) continue;
-          const questions = tr.template_tasks.task_questions ?? [];
-          if (questions.length === 0) continue;
-
-          // Estimate block height: task name + questions
-          const sortedQ = [...questions].sort((a, b) => a.sort_order - b.sort_order);
-          const answeredQ = sortedQ.filter((q) => tr.task_question_answers.find((a) => a.question_id === q.id));
-          if (answeredQ.length === 0) continue;
-
-          // Rough height estimate: title (5) + per question (8–10)
-          const estimatedH = 5 + answeredQ.length * 10;
-
-          // If current column doesn't fit, try the other column
-          const pageH = doc.internal.pageSize.getHeight() - 12;
-          if (colY[col] + estimatedH > pageH) {
-            // Try other column
-            const otherCol = 1 - col;
-            if (colY[otherCol] + estimatedH <= pageH) {
-              col = otherCol;
-            } else {
-              // Both full — new page, reset both columns
-              doc.addPage();
-              colY = [15, 15];
-              col = 0;
-            }
-          }
-
-          // Draw task name
+        // The task being drawn, so a task that flows into another column or
+        // page is named there again and not read as part of its neighbour.
+        let currentTask: string | null = null;
+        const taskHeading = (name: string) => {
           doc.setFontSize(8);
           doc.setFont("helvetica", "bold");
           doc.setTextColor(99, 102, 241); // indigo accent
-          doc.text(tr.template_tasks.name, colX[col], colY[col], { maxWidth: colW });
+          doc.text(name, colX[col], colY[col], { maxWidth: colW });
           colY[col] += 4;
           doc.setTextColor(0, 0, 0);
+        };
 
-          for (const q of answeredQ) {
-            const answer = tr.task_question_answers.find((a) => a.question_id === q.id)!;
+        // Room for `h` mm in the current column, else the other one, else a
+        // new page. Called before every line group, so a task with many
+        // fields flows on instead of running off the page.
+        const place = (h: number) => {
+          if (colY[col] + h <= pageH) return;
+          const other = 1 - col;
+          if (colY[other] + h <= pageH) {
+            col = other;
+          } else {
+            doc.addPage();
+            colY = [15, 15];
+            col = 0;
+          }
+          if (currentTask) taskHeading(`${currentTask} (continued)`);
+        };
+
+        const subheading = (text: string) => {
+          place(8);
+          doc.setFontSize(6);
+          doc.setFont("helvetica", "bold");
+          doc.setTextColor(120, 120, 120);
+          doc.text(text.toUpperCase(), colX[col] + 1, colY[col]);
+          doc.setTextColor(0, 0, 0);
+          colY[col] += 3;
+        };
+
+        for (const { tr, rows } of reported) {
+          const during = rows.filter((r) => r.question.answer_timing === "during");
+          const atEnd = rows.filter((r) => r.question.answer_timing !== "during" && r.answer);
+
+          // Rough height estimate of the first lines, so a task name is
+          // never left alone at the bottom of a column.
+          place(14);
+
+          taskHeading(tr.template_tasks.name);
+          currentTask = tr.template_tasks.name;
+
+          if (during.length > 0) {
+            subheading("During the task");
+            for (const { question: q, answer } of during) {
+              // One compact line each: "Meter 1: 1½".
+              doc.setFontSize(7);
+              doc.setFont("helvetica", "normal");
+              const lines = doc.splitTextToSize(`${q.question_text}: ${numberAnswerText(answer)}`, colW - 2);
+              place(lines.length * 3 + 1);
+              // place may have drawn a heading in another font.
+              doc.setFontSize(7);
+              doc.setFont("helvetica", "normal");
+              doc.text(lines, colX[col] + 1, colY[col]);
+              colY[col] += lines.length * 3 + 0.5;
+            }
+            colY[col] += 1.5;
+          }
+
+          if (during.length > 0 && atEnd.length > 0) subheading("At the end");
+
+          for (const { question: q, answer } of atEnd) {
+            if (!answer) continue;
 
             doc.setFontSize(7);
             doc.setFont("helvetica", "bold");
             const qLines = doc.splitTextToSize(q.question_text, colW - 2);
-            doc.text(qLines, colX[col] + 1, colY[col]);
-            colY[col] += qLines.length * 3 + 0.5;
-
-            doc.setFont("helvetica", "normal");
             let answerText = "—";
-            if (q.question_type === "rating" && answer.rating_value != null) {
+            if (q.question_type === "number") {
+              answerText = numberAnswerText(answer);
+            } else if (q.question_type === "rating" && answer.rating_value != null) {
               answerText = `${answer.rating_value} / ${q.rating_max ?? 5}`;
             } else if ((q.question_type === "single_choice" || q.question_type === "multiple_choice") && answer.selected_options) {
               answerText = answer.selected_options.join(", ");
@@ -446,12 +482,19 @@ export function exportReportPdf(
             } else if (q.question_type === "audio" || q.question_type === "video" || q.question_type === "photo") {
               answerText = answer.media_url ? "[Media attached]" : "—";
             }
-
+            doc.setFont("helvetica", "normal");
             const aLines = doc.splitTextToSize(answerText, colW - 2);
+
+            place(qLines.length * 3 + aLines.length * 3 + 3.5);
+            doc.setFont("helvetica", "bold");
+            doc.text(qLines, colX[col] + 1, colY[col]);
+            colY[col] += qLines.length * 3 + 0.5;
+            doc.setFont("helvetica", "normal");
             doc.text(aLines, colX[col] + 1, colY[col]);
             colY[col] += aLines.length * 3 + 3;
           }
 
+          currentTask = null;
           colY[col] += 2; // gap between tasks
           // Alternate columns for next task
           col = 1 - col;

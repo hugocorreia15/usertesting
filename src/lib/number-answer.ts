@@ -105,3 +105,32 @@ export function numberAnswerColumns(text: string, notUnderstood: boolean): Numbe
   if (!parsed) return { answer_text: null, number_value: null, not_understood: false };
   return { answer_text: parsed.text, number_value: parsed.value, not_understood: false };
 }
+
+/** Shown beside a field whose text is not a number. */
+export const NUMBER_HINT = "Enter a number, such as 2, 1.5 or 1½";
+
+/** What the evaluator's edit of one number field comes to. */
+export type Correction =
+  | { action: "none" }
+  | { action: "invalid" }
+  | { action: "save"; columns: NumberAnswerColumns };
+
+/**
+ * Whether typed text and the checkbox are a correction of what is stored.
+ *
+ * Compared by value, not by text: "1.5" over "1½" is the same answer, and
+ * looking at a field must never stamp it as corrected. A blank over nothing is
+ * also no change.
+ */
+export function planCorrection(
+  stored: { answer_text?: string | null; number_value?: number | null; not_understood?: boolean } | null | undefined,
+  text: string,
+  notUnderstood: boolean,
+): Correction {
+  if (!notUnderstood && text.trim() && !parseTypedNumber(text)) return { action: "invalid" };
+  const columns = numberAnswerColumns(text, notUnderstood);
+  const same =
+    columns.not_understood === !!stored?.not_understood &&
+    columns.number_value === (stored?.number_value ?? null);
+  return same ? { action: "none" } : { action: "save", columns };
+}
