@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import type { TestSessionWithRelations } from "@/types";
 import {
+  definitionsOutdated,
   mergeParticipantSession,
   type ParticipantStaticData,
   type ParticipantLiveData,
@@ -96,8 +97,9 @@ export function useSessionByJoinCode(code: string | undefined) {
 }
 
 // ── Participant live (anon-safe, realtime) ──
-// Split into a fetch-once STATIC query (template/task definitions) and
-// a LIGHT live query re-fetched on realtime ticks; merged back into the
+// Split into a STATIC query (template/task definitions), read once and again
+// only when it is known to be out of date, and a LIGHT live query re-fetched
+// on realtime ticks; merged back into the
 // historical shape by src/lib/participant-live.ts. The old combined
 // 4-level select was the load-test bottleneck (statement timeouts at
 // ~15 concurrent participants).
@@ -107,11 +109,13 @@ export type {
   ParticipantLiveSession,
 } from "@/lib/participant-live";
 
+const LIVE_POLL_MS = 2500;
+
 async function fetchParticipantStatic(sessionId: string) {
   const { data, error } = await supabase
     .from("test_sessions")
     .select(
-      `id,
+      `id, status,
        templates(instruments, template_questions(id, question_text, sort_order)),
        task_results(id, template_tasks(id, name, description, task_questions(*)))`,
     )
@@ -196,12 +200,14 @@ export function useParticipantLiveSession(sessionId: string | null) {
     };
   }, [sessionId, qc]);
 
-  // Static half: definitions can't change mid-session, never refetch.
+  // Static half: never polled. It is read again only when something shows it
+  // to be out of date, and then until that read works.
   const staticQuery = useQuery({
     queryKey: staticKey,
     enabled: !!sessionId,
     staleTime: Infinity,
     gcTime: 1000 * 60 * 60,
+    refetchInterval: (query) => (query.state.isInvalidated ? LIVE_POLL_MS : false),
     queryFn: () => fetchParticipantStatic(sessionId!),
   });
 
@@ -223,22 +229,26 @@ export function useParticipantLiveSession(sessionId: string | null) {
     refetchInterval: (query) =>
       (query.state.data as { status?: string } | undefined)?.status === "completed"
         ? false
-        : 2500,
+        : LIVE_POLL_MS,
   });
 
+  // The running session is not shown with the fields as they were before it
+  // started: the last good session, still waiting, stays until they are read.
+  const outdated = definitionsOutdated(staticQuery.data, liveQuery.data);
   const merged = useMemo(() => {
-    if (!staticQuery.data || !liveQuery.data) return undefined;
+    if (!staticQuery.data || !liveQuery.data || outdated) return undefined;
     return mergeParticipantSession(staticQuery.data, liveQuery.data);
-  }, [staticQuery.data, liveQuery.data]);
+  }, [staticQuery.data, liveQuery.data, outdated]);
+
+  const reloadDefinitions = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: ["participant-static", sessionId] });
+  }, [qc, sessionId]);
 
   // A null merge means a task result had no static definition (the
-  // session was rebuilt) — refresh the static half once.
+  // session was rebuilt), so the static half is out of date as well.
   useEffect(() => {
-    if (merged === null) {
-      qc.invalidateQueries({ queryKey: staticKey });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [merged]);
+    if (merged === null || outdated) reloadDefinitions();
+  }, [merged, outdated, reloadDefinitions]);
 
   // Keep the last session that merged cleanly. Returning undefined while the
   // static half is refetched unmounted the participant's whole view, which
@@ -260,6 +270,8 @@ export function useParticipantLiveSession(sessionId: string | null) {
     data: merged ?? lastGood.current,
     isLoading: staticQuery.isLoading || liveQuery.isLoading,
     refresh,
+    /** Reads the fields and questions again, keeping the session on screen. */
+    reloadDefinitions,
   };
 }
 

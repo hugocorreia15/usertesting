@@ -44,7 +44,7 @@ interface ParticipantLiveViewProps {
 const NO_TASKS: ParticipantLiveTaskResult[] = [];
 
 export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: ParticipantLiveViewProps) {
-  const { data: session, isLoading, refresh } = useParticipantLiveSession(sessionId);
+  const { data: session, isLoading, refresh, reloadDefinitions } = useParticipantLiveSession(sessionId);
   const { dict } = useLang();
 
   // Monitoring context: opaque ids only (no participant data)
@@ -118,6 +118,8 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
     taskResults,
     activeTaskResultId: duringTask?.id ?? null,
     refresh,
+    // So the field leaves the screen instead of taking more numbers.
+    onQuestionGone: reloadDefinitions,
   });
 
   const fieldsShown = !!duringTask;
@@ -544,27 +546,27 @@ function TaskQuestionForm({
     number_value?: number | null;
   };
 
-  const [answers, setAnswers] = useState<Record<string, AnswerData>>(() => {
-    const init: Record<string, AnswerData> = {};
-    for (const q of questions) {
-      // A number question left empty is submitted as nulls, not left out.
-      init[q.id] =
-        q.question_type === "number"
-          ? { question_id: q.id, answer_text: null, number_value: null }
-          : { question_id: q.id };
-    }
-    return init;
-  });
+  // A number question left empty is submitted as nulls, not left out.
+  const blank = (q: TaskQuestion): AnswerData =>
+    q.question_type === "number"
+      ? { question_id: q.id, answer_text: null, number_value: null }
+      : { question_id: q.id };
+
+  const [typed, setTyped] = useState<Record<string, AnswerData>>({});
+  // Worked out from the questions on screen, because they can be read again
+  // while the form is open: a new one starts blank, and one that is gone is not
+  // submitted, since the database would refuse the whole form for it.
+  const answers = Object.fromEntries(questions.map((q) => [q.id, typed[q.id] ?? blank(q)]));
 
   const { dict } = useLang();
 
   const update = (
     id: string,
-    data: Partial<(typeof answers)[string]>,
+    data: Partial<AnswerData>,
   ) => {
-    setAnswers((prev) => ({
+    setTyped((prev) => ({
       ...prev,
-      [id]: { ...prev[id], ...data },
+      [id]: { ...(prev[id] ?? answers[id]), ...data },
     }));
   };
 

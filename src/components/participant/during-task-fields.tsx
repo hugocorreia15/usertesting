@@ -39,9 +39,12 @@ export function DuringTaskFields({
   resetAt?: string | null;
 }) {
   const { dict } = useLang();
-  const [selected, setSelected] = useState<string | null>(
+  const [picked, setSelected] = useState<string | null>(
     () => questions.find((q) => isEmpty(values[q.id]))?.id ?? null,
   );
+  // A field can leave the task while it is selected, when the template was
+  // edited. Nothing is selected then, so no key writes where nobody can see it.
+  const selected = questions.some((q) => q.id === picked) ? picked : null;
   // True from selecting a field until the first key, so a digit replaces the
   // old value but a fraction can still be added to it.
   const [fresh, setFresh] = useState(true);

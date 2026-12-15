@@ -3,10 +3,10 @@
 // task definitions + questions + answers, 4 levels deep) hitting the
 // 8 s statement timeout near 15 concurrent participants because it was
 // re-fetched on every realtime tick. The client now fetches the STATIC
-// half (template instruments/questions, task definitions) once per
-// session and re-fetches only the LIGHT half (status, task progress,
-// answers) on ticks; this module merges the two back into the shape
-// the participant view has always consumed.
+// half (template instruments/questions, task definitions) once, and again
+// only when it is known to be out of date, and re-fetches only the LIGHT
+// half (status, task progress, answers) on ticks; this module merges the two
+// back into the shape the participant view has always consumed.
 
 import type { TaskQuestion } from "@/types";
 
@@ -60,9 +60,11 @@ export interface ParticipantLiveSession {
   };
 }
 
-/** Fetched once per session: everything that cannot change mid-run. */
+/** Read apart from the live half: everything that should not change mid-run. */
 export interface ParticipantStaticData {
   id: string;
+  /** The session's status when this was read, see definitionsOutdated. */
+  status?: string;
   templates: ParticipantLiveSession["templates"];
   task_results: {
     id: string;
@@ -82,6 +84,19 @@ export interface ParticipantLiveData {
   sus_answers: ParticipantLiveSession["sus_answers"];
   interview_answers: ParticipantLiveSession["interview_answers"];
   instrument_answers: ParticipantLiveSession["instrument_answers"];
+}
+
+/**
+ * Whether the definitions were read while the session still waited to start
+ * and it has started since. The template can be edited until then, so a number
+ * could be entered under a label that has changed. Told from the status read
+ * with them, so it also holds when nobody saw the status change.
+ */
+export function definitionsOutdated(
+  staticData: ParticipantStaticData | undefined,
+  liveData: ParticipantLiveData | undefined,
+): boolean {
+  return staticData?.status === "planned" && !!liveData && liveData.status !== "planned";
 }
 
 /**

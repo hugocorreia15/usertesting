@@ -54,8 +54,10 @@ type Props = { taskResults: ParticipantLiveTaskResult[]; activeTaskResultId: str
 
 const refresh = vi.fn<() => Promise<void>>();
 
+const onQuestionGone = vi.fn();
+
 function mount(props: Props, wrapper?: React.ComponentType<{ children: React.ReactNode }>) {
-  return renderHook((p: Props) => useDuringAnswers({ ...p, refresh: () => refresh() }), { initialProps: props, wrapper });
+  return renderHook((p: Props) => useDuringAnswers({ ...p, refresh: () => refresh(), onQuestionGone }), { initialProps: props, wrapper });
 }
 
 const tap = (text: string, notUnderstood = false) => ({ text, notUnderstood });
@@ -73,6 +75,7 @@ afterEach(() => {
   vi.useRealTimers();
   upsert.mockReset();
   refresh.mockReset();
+  onQuestionGone.mockReset();
   abortSignal.mockReset();
   localStorage.clear();
 });
@@ -568,6 +571,20 @@ describe("useDuringAnswers", () => {
       const logged = warn.mock.calls.map((c) => c.join(" ")).join("\n");
       expect(logged).toContain("gone");
       expect(logged).not.toContain("42");
+    });
+
+    it("tells the host that a question is gone, once, and only then", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      upsert.mockImplementation(async (rows: Record<string, unknown>[]) =>
+        rows.some((r) => r.question_id === "gone") ? { error: { code: "23503" } } : OK,
+      );
+      const { result } = mount({ taskResults: [tr("tr1")], activeTaskResultId: "tr1" });
+      act(() => result.current.setAnswer("kept", tap("5")));
+      await act(() => vi.advanceTimersByTimeAsync(400));
+      expect(onQuestionGone).not.toHaveBeenCalled();
+      act(() => result.current.setAnswer("gone", tap("4")));
+      await act(() => vi.advanceTimersByTimeAsync(400));
+      expect(onQuestionGone).toHaveBeenCalledTimes(1);
     });
 
     it("treats any other failure as a normal failure and keeps everything", async () => {
