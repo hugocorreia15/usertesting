@@ -61,7 +61,7 @@ export function RemoveWithAnswers({
         title="Remove it from the protocol?"
         description={
           `${named} has ${count} ${plural} recorded against it. ` +
-          `${count === 1 ? "That answer is" : "Those answers are"} kept: it is archived rather than deleted, ` +
+          `${count === 1 ? `That ${noun} is` : `Those ${plural} are`} kept: it is archived rather than deleted, ` +
           `so your reports and exports still include ${count === 1 ? "it" : "them"}. ` +
           `Sessions from now on will not ask it.`
         }

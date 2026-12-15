@@ -68,3 +68,21 @@ describe("removing something participants have answered", () => {
     expect(screen.getByText(/this item has 2 answers/)).toBeTruthy();
   });
 });
+
+describe("a field shown during a task", () => {
+  it("speaks of participant records in the label, the tooltip and the dialog", () => {
+    render(<RemoveWithAnswers label="Meter 5" noun="participant record" count={1} onRemove={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Remove Meter 5, 1 participant record recorded" })).toBeTruthy();
+    fireEvent.click(removeButton());
+    expect(screen.getByText(/"Meter 5" has 1 participant record recorded/)).toBeTruthy();
+    expect(screen.getByText(/That participant record is kept/)).toBeTruthy();
+  });
+
+  it("pluralises the noun", () => {
+    render(<RemoveWithAnswers label="Meter 5" noun="participant record" count={2} onRemove={vi.fn()} />);
+    fireEvent.click(removeButton());
+    expect(screen.getByText(/has 2 participant records recorded/)).toBeTruthy();
+    expect(screen.getByText(/Those participant records are kept/)).toBeTruthy();
+  });
+});
+
