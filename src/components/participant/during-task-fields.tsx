@@ -26,6 +26,7 @@ export function DuringTaskFields({
   onLeaveField,
   status,
   header,
+  resetAt = null,
 }: {
   questions: TaskQuestion[];
   values: Record<string, StepValue>;
@@ -34,6 +35,8 @@ export function DuringTaskFields({
   status: "saved" | "saving" | "offline";
   /** The task's name and description, placed above the keypad beside the list. */
   header?: ReactNode;
+  /** The task's reset time: when it changes, the evaluator reset the task. */
+  resetAt?: string | null;
 }) {
   const { dict } = useLang();
   const [selected, setSelected] = useState<string | null>(
@@ -44,14 +47,35 @@ export function DuringTaskFields({
   const [fresh, setFresh] = useState(true);
   const rows = useRef(new Map<string, HTMLElement>());
 
+  // A reset empties the values a moment after reset_at changes, so the first
+  // render with a new time still has the old numbers. Wait for them to go, and
+  // give up if the participant has already pressed a key since.
+  const [seenReset, setSeenReset] = useState(resetAt);
+  const [afterReset, setAfterReset] = useState(false);
+  if (resetAt !== seenReset) {
+    setSeenReset(resetAt);
+    setAfterReset(true);
+  }
+  const allEmpty = questions.every((q) => isEmpty(values[q.id]));
+  useEffect(() => {
+    if (!afterReset || !allEmpty) return;
+    setAfterReset(false);
+    setSelected(questions[0]?.id ?? null);
+    setFresh(true);
+  }, [afterReset, allEmpty, questions]);
+
   // After layout settles: on opening, the join page is still making room.
+  // Also when its value changes, because the row can grow ("I didn't catch it"
+  // on a wrapped label) and would end up partly hidden.
+  const selectedValue = selected ? values[selected] : undefined;
+  const selectedShown = selectedValue?.notUnderstood ? "?" : (selectedValue?.text ?? "");
   useEffect(() => {
     if (!selected) return;
     const frame = requestAnimationFrame(() =>
       rows.current.get(selected)?.scrollIntoView?.({ block: "nearest" }),
     );
     return () => cancelAnimationFrame(frame);
-  }, [selected]);
+  }, [selected, selectedShown]);
 
   const select = (id: string | null) => {
     if (id !== selected && selected) onLeaveField();
@@ -61,6 +85,7 @@ export function DuringTaskFields({
 
   const onKey = (k: KeypadKey) => {
     if (!selected) return;
+    setAfterReset(false);
     const current = values[selected] ?? EMPTY;
     onChange(selected, { text: pressKey(current.text, k, fresh), notUnderstood: false });
     setFresh(false);
@@ -73,17 +98,17 @@ export function DuringTaskFields({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 md:grid md:grid-cols-[minmax(0,1fr)_22rem] md:grid-rows-[minmax(0,1fr)_auto] md:gap-x-6">
+    <div className="flex h-full min-h-0 flex-col gap-3 md:grid md:grid-cols-2 md:grid-rows-[minmax(0,1fr)_auto] md:gap-x-6 md:gap-y-2">
       {/* On a phone the task text scrolls with the list, to leave the keypad
           its room; from md up this wrapper vanishes and the two take their
           own cells of the grid. */}
-      <div className="min-h-0 flex-1 overflow-y-auto md:contents">
+      <div className="min-h-0 flex-1 overflow-y-auto p-1 md:contents">
         {/* Gives way first when the screen is short: the keypad never shrinks. */}
         <div className="pb-3 md:col-start-2 md:row-start-1 md:min-h-0 md:overflow-y-auto md:pb-0">
           {header}
         </div>
 
-        <ul className="space-y-2 md:col-start-1 md:row-span-2 md:row-start-1 md:min-h-0 md:overflow-y-auto">
+        <ul className="space-y-2 md:col-start-1 md:row-span-2 md:row-start-1 md:min-h-0 md:overflow-y-auto md:p-1">
           {questions.map((q) => {
             const value = values[q.id];
             const isSelected = q.id === selected;
@@ -101,7 +126,7 @@ export function DuringTaskFields({
                   onClick={() => select(q.id)}
                   className={cn(
                     "flex min-h-14 w-full touch-manipulation select-none items-center justify-between gap-3 rounded-lg border bg-background/60 px-4 py-2 text-left text-xl outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                    isSelected && "border-2 border-primary bg-primary/10 ring-2 ring-primary/30",
+                    isSelected && "border-primary bg-primary/10 ring-2 ring-primary",
                   )}
                 >
                   <span className="min-w-0 break-words font-medium">{q.question_text}</span>
@@ -131,18 +156,26 @@ export function DuringTaskFields({
         <NumberKeypad
           disabled={!selected}
           onKey={onKey}
-          onNotUnderstood={() => selected && onChange(selected, { text: "", notUnderstood: true })}
+          onNotUnderstood={() => {
+            if (!selected) return;
+            setAfterReset(false);
+            onChange(selected, { text: "", notUnderstood: true });
+          }}
           onNext={onNext}
         />
-        {/* Only the offline message is announced: every tap would be noise. */}
-        <div role="status" className="text-center text-base text-destructive">
-          {status === "offline" ? dict.live.stepsOffline : null}
+        {/* A fixed height that holds the longest message in both languages on
+            two lines, so the keys never move between two taps. Only the
+            offline message is announced: every tap would be noise. */}
+        <div className="h-[3.25rem] text-center text-xl leading-[1.3]">
+          <div role="status" className="text-red-700 dark:text-red-300">
+            {status === "offline" ? dict.live.stepsOffline : null}
+          </div>
+          {status !== "offline" && (
+            <p className="text-muted-foreground">
+              {status === "saving" ? dict.live.stepsSaving : dict.live.stepsSaved}
+            </p>
+          )}
         </div>
-        {status !== "offline" && (
-          <p className="text-center text-base text-muted-foreground">
-            {status === "saving" ? dict.live.stepsSaving : dict.live.stepsSaved}
-          </p>
-        )}
       </div>
     </div>
   );
@@ -177,7 +210,7 @@ export function NumberAnswerField({
         }}
         className={cn(
           "flex min-h-14 w-full touch-manipulation select-none items-center justify-end rounded-lg border bg-background/60 px-4 py-2 text-2xl font-semibold tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-          open && "border-2 border-primary bg-primary/10",
+          open && "border-primary bg-primary/10 ring-2 ring-primary",
         )}
       >
         {text}

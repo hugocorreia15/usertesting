@@ -10,6 +10,7 @@ import { useState } from "react";
 
 let session: unknown;
 const submitMutate = vi.hoisted(() => vi.fn());
+const refreshMock = vi.hoisted(() => vi.fn());
 const during = vi.hoisted(() => ({
   hook: vi.fn(),
   setAnswer: vi.fn(),
@@ -17,7 +18,7 @@ const during = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/use-participant-sessions", () => ({
-  useParticipantLiveSession: () => ({ data: session, isLoading: false, refresh: vi.fn() }),
+  useParticipantLiveSession: () => ({ data: session, isLoading: false, refresh: refreshMock }),
   useSubmitParticipantAnswers: () => ({ mutateAsync: submitMutate, isPending: false }),
   useCreateParticipantSusAnswers: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useSubmitInstrumentAnswers: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -98,7 +99,34 @@ afterEach(() => {
   delete document.documentElement.dataset.keypad;
 });
 
+const fieldsWith = (over: Partial<React.ComponentProps<typeof DuringTaskFields>> = {}) => (
+  <DuringTaskFields
+    questions={questions}
+    values={{}}
+    status="saved"
+    onChange={() => {}}
+    onLeaveField={() => {}}
+    {...over}
+  />
+);
+
 describe("the fields and the keypad", () => {
+  it("keeps the status area the same size in every status, so the keys never move", () => {
+    const area = () => screen.getByRole("status").parentElement!.className;
+    const { rerender } = render(fieldsWith({ status: "saved" }));
+    const saved = area();
+    expect(saved).toMatch(/\bh-\[/);
+    rerender(fieldsWith({ status: "saving" }));
+    expect(area()).toBe(saved);
+    rerender(fieldsWith({ status: "offline" }));
+    expect(area()).toBe(saved);
+  });
+
+  it("makes every key respond to a double tap in the gaps too", () => {
+    render(fieldsWith());
+    expect(key("5").parentElement!.className).toContain("touch-manipulation");
+  });
+
   it("start with the first empty field selected", () => {
     render(
       <Harness initial={{ m1: { text: "3", notUnderstood: false } }} />,
@@ -134,7 +162,7 @@ describe("the fields and the keypad", () => {
       <Harness initial={{ m1: { text: "1", notUnderstood: false } }} />,
     );
     fireEvent.click(field(1));
-    fireEvent.click(key("½"));
+    fireEvent.click(key("one half"));
     expect(field(1).getAttribute("aria-label")).toBe("Meter 1: 1½");
     unmount();
 
@@ -162,9 +190,12 @@ describe("the fields and the keypad", () => {
 
   it("mark the selected field with more than colour", () => {
     render(<Harness />);
-    // aria-pressed is what a screen reader hears; the border width and the
-    // chevron are what someone who cannot tell the colours apart sees.
-    expect(field(1).className).toContain("border-2");
+    // aria-pressed is what a screen reader hears; the ring and the chevron
+    // are what someone who cannot tell the colours apart sees. The border
+    // keeps its width, so selecting a row moves nothing below it.
+    expect(field(1).className).toContain("ring-2");
+    expect(field(1).className).not.toContain("border-2");
+    expect(field(2).className).not.toContain("border-2");
     expect(field(1).querySelector("svg")?.getAttribute("class")).not.toContain("invisible");
     expect(field(2).querySelector("svg")?.getAttribute("class")).toContain("invisible");
   });
@@ -185,7 +216,7 @@ describe("the fields and the keypad", () => {
     const text = screen.getByText(label);
     expect(text.className).not.toMatch(/truncate|line-clamp|text-ellipsis|overflow-hidden/);
     expect(screen.getByText("7½")).toBeTruthy();
-    for (const k of ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "½", "¼", "¾", "Delete", "I didn't catch it", "Next"]) {
+    for (const k of ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "one half", "one quarter", "three quarters", "Delete", "I didn't catch it", "Next"]) {
       expect(key(k)).toBeTruthy();
     }
   });
@@ -214,6 +245,52 @@ describe("the fields and the keypad", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "No connection. Your answers are kept on this device.",
     );
+  });
+});
+
+describe("after the evaluator resets the task", () => {
+  const filled = {
+    m1: { text: "1", notUnderstood: false },
+    m2: { text: "2", notUnderstood: false },
+  };
+
+  it("selects the first field once every value has emptied, not on the first render", () => {
+    const { rerender } = render(fieldsWith({ values: filled, resetAt: null }));
+    // Meters 1 and 2 filled, Meter 3 selected.
+    expect(field(3).getAttribute("aria-pressed")).toBe("true");
+    // The new reset_at arrives while the old values are still there.
+    rerender(fieldsWith({ values: filled, resetAt: "2026-01-01T10:00:00Z" }));
+    expect(field(3).getAttribute("aria-pressed")).toBe("true");
+    rerender(fieldsWith({ values: {}, resetAt: "2026-01-01T10:00:00Z" }));
+    expect(field(1).getAttribute("aria-pressed")).toBe("true");
+    expect(field(3).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("selects the first field when nothing was selected before", () => {
+    const all = { ...filled, m3: { text: "3", notUnderstood: false } };
+    const { rerender } = render(fieldsWith({ values: all, resetAt: null }));
+    for (const n of [1, 2, 3]) expect(field(n).getAttribute("aria-pressed")).toBe("false");
+    rerender(fieldsWith({ values: all, resetAt: "r1" }));
+    rerender(fieldsWith({ values: {}, resetAt: "r1" }));
+    expect(field(1).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps the selection when a key was pressed since the change", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(fieldsWith({ values: filled, resetAt: null, onChange }));
+    rerender(fieldsWith({ values: filled, resetAt: "r1", onChange }));
+    fireEvent.click(key("4"));
+    rerender(fieldsWith({ values: {}, resetAt: "r1", onChange }));
+    expect(field(3).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("does not move the selection when the only answer is deleted without a reset", () => {
+    const { rerender } = render(
+      fieldsWith({ values: { m1: { text: "1", notUnderstood: false } }, resetAt: null }),
+    );
+    fireEvent.click(field(2));
+    rerender(fieldsWith({ values: {}, resetAt: null }));
+    expect(field(2).getAttribute("aria-pressed")).toBe("true");
   });
 });
 
@@ -304,6 +381,53 @@ describe("when the participant's view shows the fields", () => {
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
   });
 
+  it("hands the live session's refresh to the hook that sends the numbers", () => {
+    session = inProgress([taskResult({})]);
+    render(<ParticipantLiveView sessionId="s" />);
+    expect(during.hook).toHaveBeenLastCalledWith(
+      expect.objectContaining({ refresh: refreshMock }),
+    );
+  });
+
+  it("takes them away when the task closes, and brings the end form", () => {
+    session = inProgress([taskResult({})]);
+    const { rerender } = render(<ParticipantLiveView sessionId="s" />);
+    expect(screen.getByRole("button", { name: /^Meter 1:/ })).toBeTruthy();
+    expect(document.documentElement.dataset.keypad).toBe("on");
+    session = inProgress([
+      taskResult({
+        completion_status: "success",
+        template_tasks: {
+          id: "tt", name: "Read the meters", description: null,
+          task_questions: [meter(1), { ...meter(2), id: "e1", question_text: "How did it go?", question_type: "open", answer_timing: "after" }],
+        },
+      }),
+    ]);
+    rerender(<ParticipantLiveView sessionId="s" />);
+    expect(screen.queryByRole("button", { name: /^Meter 1:/ })).toBeNull();
+    expect(screen.getByText("How did it go?")).toBeTruthy();
+    expect(document.documentElement.dataset.keypad).toBeUndefined();
+  });
+
+  it("starts a new task at its own first empty field", () => {
+    const taskB = {
+      id: "trB", sort_order: 1, completion_status: null,
+      template_tasks: {
+        id: "tB", name: "Second", description: null,
+        task_questions: [{ ...meter(1), id: "b1", question_text: "Dial 1" }, { ...meter(2), id: "b2", question_text: "Dial 2" }],
+      },
+    };
+    const doneA = taskResult({ completion_status: "success", template_tasks: { id: "tt", name: "Read the meters", description: null, task_questions: [meter(1), meter(2)] }, task_question_answers: [{ question_id: "m1" }, { question_id: "m2" }] });
+    session = inProgress([taskResult({}), taskResult(taskB)]);
+    during.hook.mockReturnValue({ values: {}, setAnswer: during.setAnswer, flush: during.flush, status: "saved", hasUnsent: false });
+    const { rerender } = render(<ParticipantLiveView sessionId="s" />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("button", { name: /^Meter 2:/ }).getAttribute("aria-pressed")).toBe("true");
+    session = inProgress([doneA, taskResult(taskB)], { current_task_index: 1 });
+    rerender(<ParticipantLiveView sessionId="s" />);
+    expect(screen.getByRole("button", { name: /^Dial 1:/ }).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("tells the join page, and moves the cookie banner, only while they show", () => {
     session = inProgress([taskResult({})]);
     const shown = vi.fn();
@@ -338,7 +462,36 @@ describe("answers still unsent when the fields are gone", () => {
     ]);
     render(<ParticipantLiveView sessionId="s" />);
     expect(screen.getByText("How was it?")).toBeTruthy();
-    expect(screen.getByText("Some answers have not been sent yet. Keep this page open.")).toBeTruthy();
+    const notice = screen.getByText("Some answers have not been sent yet. Keep this page open.");
+    expect(notice).toBeTruthy();
+    // After the form, so it appearing or going away moves nothing above it.
+    const form = screen.getByText("How was it?");
+    expect(form.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("are announced on the interview and on a questionnaire", () => {
+    during.hook.mockReturnValue(unsent);
+    const closed = taskResult({
+      completion_status: "success",
+      template_tasks: { id: "tt", name: "Read the meters", description: null, task_questions: [meter(1)] },
+    });
+    session = {
+      ...inProgress([closed]),
+      status: "completed",
+      templates: { instruments: [], template_questions: [{ id: "i1", question_text: "Any last thoughts?", sort_order: 0 }] },
+    };
+    const { rerender } = render(<ParticipantLiveView sessionId="s" />);
+    expect(screen.getByText(/Any last thoughts\?/)).toBeTruthy();
+    expect(screen.getByText(/have not been sent yet/)).toBeTruthy();
+
+    session = {
+      ...inProgress([closed]),
+      status: "completed",
+      templates: { instruments: ["sus"], template_questions: [] },
+    };
+    rerender(<ParticipantLiveView sessionId="s" />);
+    expect(screen.queryByText(/Any last thoughts\?/)).toBeNull();
+    expect(screen.getByText(/have not been sent yet/)).toBeTruthy();
   });
 
   it("hold the thank-you back on the last step", () => {
@@ -354,6 +507,8 @@ describe("answers still unsent when the fields are gone", () => {
     };
     render(<ParticipantLiveView sessionId="s" />);
     expect(screen.getByText("Sending your last answers...")).toBeTruthy();
+    // Someone offline needs to know to keep the page open.
+    expect(screen.getByText("Some answers have not been sent yet. Keep this page open.")).toBeTruthy();
     expect(screen.queryByText("Thank You!")).toBeNull();
   });
 
@@ -393,7 +548,7 @@ describe("a number question at the end of the task", () => {
     fireEvent.click(screen.getByRole("button", { name: "How many?: blank" }));
     expect(screen.queryByRole("button", { name: "I didn't catch it" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "1" }));
-    fireEvent.click(screen.getByRole("button", { name: "½" }));
+    fireEvent.click(screen.getByRole("button", { name: "one half" }));
     fireEvent.click(screen.getByRole("button", { name: "Submit Answers" }));
 
     await waitFor(() => expect(submitMutate).toHaveBeenCalled());
