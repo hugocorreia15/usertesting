@@ -563,6 +563,11 @@ BEGIN
   SELECT count(*) INTO v_rows FROM template_answer_counts(v_tpl) WHERE ref_id = v_idle;
   INSERT INTO _result VALUES (29, 'a field neither listed nor answered is not returned',
     CASE WHEN v_rows = 0 THEN 'PASS' ELSE 'FAIL' END, 'rows=' || v_rows);
+
+  INSERT INTO _result VALUES (30, 'anon cannot execute template_answer_counts',
+    CASE WHEN NOT has_function_privilege('anon', 'template_answer_counts(uuid)', 'EXECUTE')
+          AND has_function_privilege('authenticated', 'template_answer_counts(uuid)', 'EXECUTE')
+         THEN 'PASS' ELSE 'FAIL' END, '');
 END $blank$;
 
 DO $after$

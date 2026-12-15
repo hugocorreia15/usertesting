@@ -260,7 +260,8 @@ SET search_path = public AS $$
              (SELECT count(*) FROM task_question_answers tqa
                WHERE tqa.question_id = tq.id)
            + (SELECT count(*) FROM task_results tr
-               WHERE tq.id = ANY (tr.during_question_ids)
+               WHERE tr.task_id = tq.task_id
+                 AND tq.id = ANY (tr.during_question_ids)
                  AND NOT EXISTS (SELECT 1 FROM task_question_answers tqa
                                   WHERE tqa.task_result_id = tr.id
                                     AND tqa.question_id = tq.id)) AS n
@@ -292,5 +293,8 @@ SET search_path = public AS $$
   HAVING count(el.id) > 0;
 $$;
 
-REVOKE ALL ON FUNCTION template_answer_counts(uuid) FROM public;
+-- 063 revoked from public only, so anon kept its own grant. The can_use_template
+-- guard already returns nothing for anon, but nothing should call it that way.
+-- The task_id test keeps the subquery to the task's own results.
+REVOKE ALL ON FUNCTION template_answer_counts(uuid) FROM public, anon;
 GRANT EXECUTE ON FUNCTION template_answer_counts(uuid) TO authenticated;
