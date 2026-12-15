@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { buildTape, type SessionTape, type TapeTask } from "@/lib/session-tape";
 import { calculateSusScore } from "@/lib/sus";
+import type { ListedSession } from "@/components/sessions/session-row";
 
 type Answers = { question_number: number; score: number }[];
 
@@ -11,12 +12,20 @@ const AT_A_TIME = 50;
 /**
  * What the lists show of each session besides its names: the tape, how far it
  * got and its SUS. Read apart from the sessions, which the list reads again
- * every five seconds.
+ * every five seconds, but never older than what the sessions say: a session
+ * that moved on asks for its tape again, and so does every visit to the page.
+ * `refresh` also looks again from time to time, for a page that stays open.
  */
-export function useSessionTapes(ids: string[]) {
+export function useSessionTapes(
+  sessions: Pick<ListedSession, "id" | "status" | "current_task_index">[],
+  { refresh = false } = {},
+) {
+  const ids = sessions.map((s) => s.id);
   return useQuery({
-    queryKey: ["session-tapes", ids],
+    queryKey: ["session-tapes", sessions.map((s) => `${s.id} ${s.status} ${s.current_task_index}`)],
     enabled: ids.length > 0,
+    staleTime: 0,
+    refetchInterval: refresh && 30_000,
     placeholderData: keepPreviousData,
     queryFn: async () => {
       const parts = Array.from({ length: Math.ceil(ids.length / AT_A_TIME) }, (_, i) =>
@@ -50,6 +59,7 @@ export function useSessionTapes(ids: string[]) {
 export function useAverageSus() {
   return useQuery({
     queryKey: ["average-sus"],
+    staleTime: 0,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("test_sessions")

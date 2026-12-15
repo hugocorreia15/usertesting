@@ -7,6 +7,17 @@ export function truncateLabel(value: string, max = 14): string {
   return value.length > max ? value.slice(0, max - 1) + "…" : value;
 }
 
+/** The words of a name in lines of about `max` letters. */
+export function wrapLabel(value: string, max = 20): string[] {
+  const lines: string[] = [];
+  for (const word of value.split(/\s+/)) {
+    const last = lines.length - 1;
+    if (last >= 0 && `${lines[last]} ${word}`.length <= max) lines[last] += ` ${word}`;
+    else lines.push(truncateLabel(word, max));
+  }
+  return lines;
+}
+
 interface TickProps {
   x?: number;
   y?: number;
@@ -85,8 +96,8 @@ const legendText = (value: string) => (
 
 /**
  * The name of a slice and its share, beside it. Part of the drawing rather
- * than a legend, because a downloaded figure holds only the drawing. The full
- * name is on hover.
+ * than a legend, because a downloaded figure holds only the drawing, and the
+ * whole name, over as many lines as it needs, for the same reason.
  */
 export function SliceLabel({
   x = 0,
@@ -105,10 +116,21 @@ export function SliceLabel({
   value?: number;
   show: "percent" | "count";
 }) {
+  const lines = wrapLabel(name);
   return (
-    <text x={x} y={y} textAnchor={textAnchor} fontSize={12} fill="var(--color-foreground)">
-      <title>{name}</title>
-      <tspan x={x}>{truncateLabel(name, 20)}</tspan>
+    <text
+      x={x}
+      // Around the end of its line, not hanging from it.
+      y={y - ((lines.length - 1) * 15) / 2}
+      textAnchor={textAnchor}
+      fontSize={12}
+      fill="var(--color-foreground)"
+    >
+      {lines.map((line, i) => (
+        <tspan key={i} x={x} dy={i && 15}>
+          {line}
+        </tspan>
+      ))}
       <tspan x={x} dy={15} fill="var(--color-muted-foreground)">
         {show === "percent" ? `${(percent * 100).toFixed(0)}%` : value}
       </tspan>

@@ -31,6 +31,7 @@ import {
   Users,
   FileText,
 } from "lucide-react";
+import { participantName } from "@/lib/participant-name";
 
 export const Route = createFileRoute("/profile")({
   component: ProfilePage,
@@ -367,7 +368,7 @@ function ProfilePage() {
                           {s.templates?.name ?? "Untitled"}
                         </p>
                         <p className="text-xs text-muted-foreground truncate">
-                          {s.participants?.name ?? "No participant"} &middot;{" "}
+                          {participantName(s)} &middot;{" "}
                           {new Date(s.created_at).toLocaleDateString()}
                         </p>
                       </div>

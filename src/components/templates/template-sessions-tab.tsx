@@ -19,6 +19,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { ExternalLink } from "lucide-react";
+import { participantName } from "@/lib/participant-name";
 
 interface TemplateSessionsTabProps {
   sessions: TestSessionWithRelations[];
@@ -199,7 +200,7 @@ export function TemplateSessionsTab({ sessions }: TemplateSessionsTabProps) {
             <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-3">
               <div className="space-y-1">
                 <p className="font-semibold leading-none">
-                  {session.participants?.name ?? "Unknown"}
+                  {participantName(session)}
                 </p>
                 <p className="text-sm text-muted-foreground">
                   Evaluator: {session.evaluator_name}
