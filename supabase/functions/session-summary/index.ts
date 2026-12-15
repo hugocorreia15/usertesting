@@ -35,6 +35,13 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+/** The embedded question comes back as one object, or a list if the schema says so. */
+const taskQuestionType = (q: unknown): string | null => {
+  const one = Array.isArray(q) ? q[0] : q;
+  const t = (one as { question_type?: unknown } | null | undefined)?.question_type;
+  return typeof t === "string" ? t : null;
+};
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -173,7 +180,7 @@ Deno.serve(async (req) => {
     if (sessionOfResult.size > 0) {
       const { data: answers } = await supabase
         .from("task_question_answers")
-        .select("id, task_result_id, answer_text")
+        .select("id, task_result_id, answer_text, task_questions(question_type)")
         .in("task_result_id", [...sessionOfResult.keys()])
         .not("answer_text", "is", null);
 
@@ -182,6 +189,9 @@ Deno.serve(async (req) => {
         // Belt and braces: a row whose session is not in the allowed set never
         // gets here, but it costs nothing to say so.
         if (!sid || !allowed.has(sid)) continue;
+        // A number tapped on a keypad is not something a participant wrote.
+        // A missing type is kept: written text is never lost.
+        if (taskQuestionType(a.task_questions) === "number") continue;
         if (!a.answer_text?.trim()) continue;
         observations.push({
           id: a.id,
