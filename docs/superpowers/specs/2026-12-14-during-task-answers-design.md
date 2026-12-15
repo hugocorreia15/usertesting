@@ -297,7 +297,7 @@ submit every question and overwrite the during-task answers with nulls.
 
 ### Reports
 
-- **CSV/Excel:** `task_question_answers` gains columns, after the existing ones:
+- **CSV:** `task_question_answers` gains columns, after the existing ones:
   `answer_timing`, `number_value`, `not_understood`, `answer_state`
   (`answered`, `not_understood`, `blank`), `first_answered_at`,
   `last_changed_at`, `arrived_late`, `changed_after_close`, `corrected_at`.

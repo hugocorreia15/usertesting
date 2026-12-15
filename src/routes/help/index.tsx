@@ -853,9 +853,10 @@ function HelpPage() {
                 </li>
                 <li>
                   For several at once, press <em>Add step fields</em>, choose how
-                  many (1 to 20) and a name, and it adds <em>Meter 1</em> to{" "}
-                  <em>Meter 8</em>, for example, each as a number field during
-                  the task.
+                  many (1 to 20) and a name, and it adds numbered fields. For six
+                  meters, type 6 and <em>Meter</em> as the name (the default
+                  is <em>Step</em>), and you get <em>Meter 1</em> to{" "}
+                  <em>Meter 6</em>, each a number field during the task.
                 </li>
               </ol>
             </div>
@@ -864,10 +865,11 @@ function HelpPage() {
               <p>
                 While the evaluator is on that task, the participant’s screen
                 shows all the fields at once, beside a keypad with 0 to 9, ½, ¼
-                and ¾, and an <em>I didn’t catch it</em> key. Each tap is saved
+                and ¾, and an <em>I didn’t catch it</em> key (<em>Não percebi</em> when
+                the participant’s screen is in Portuguese). Each tap is saved
                 at once, with no submit button. The fields close when the
-                evaluator records the ease rating (SEQ), so the participant has
-                time to finish the last step.
+                evaluator records the ease rating (SEQ) or skips the task, so the
+                participant has time to finish the last step.
               </p>
             </div>
             <div>
@@ -892,7 +894,10 @@ function HelpPage() {
                 the number, <em>Didn’t catch it</em> or <em>Blank</em>, and the
                 export has an <code>answer_state</code> column that says{" "}
                 <code>answered</code>, <code>not_understood</code> or{" "}
-                <code>blank</code>.
+                <code>blank</code>. Opening the CSV directly in Excel can garble ½
+                and accented letters, so import it as UTF-8, and use the{" "}
+                <code>number_value</code> column for calculations, where 1½ is
+                1.5.
               </p>
             </div>
             <div>
@@ -919,7 +924,8 @@ function HelpPage() {
                 On the session’s <em>Edit Data</em> page, a number or{" "}
                 <em>Didn’t catch it</em> can be corrected. The change is recorded
                 as a correction (the export has a <code>corrected_at</code>{" "}
-                column), and the times of the participant’s own answer are left
+                column), but the session page shows the corrected number
+                without any mark, and the times of the participant’s own answer are left
                 as they were. If the participant’s tablet sends something later,
                 the correction stands.
               </p>

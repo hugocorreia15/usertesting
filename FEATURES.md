@@ -451,9 +451,10 @@ shows all the fields at once beside a keypad (0 to 9, ½, ¼, ¾, delete, "I did
 catch it", "Next"), every tap is saved without a submit button, and the
 evaluator watches the numbers arrive in a panel in live mode. The editor creates
 several fields at once ("Add step fields", "Meter 1" to "Meter 8"). The session
-page, the PDF report and the CSV/Excel export show each answer as a number,
+page, the PDF report and the CSV export show each answer as a number,
 "Didn't catch it" or blank, and which were given during the task. The
-`session-summary` function and the k6 journey skip these answers. Help section 16
+`session-summary` function leaves out every number answer, also those asked at
+the end; the k6 journey skips the during-task ones and fills in the others. Help section 16
 explains it.
 
 Migration 065 adds: `question_type = 'number'` and `answer_timing`
@@ -486,8 +487,8 @@ Decisions that are not obvious:
   and `sender_order` (the device's time of the change, raised by one when
   needed), and an older or repeated one from the same sender is dropped. Two tabs
   on one device agree because the order is a time, not a counter.
-- Fields close when the evaluator records the ease rating, not when the task is
-  completed, so the participant can finish the last step. Answers that arrive
+- Fields close when the evaluator records the ease rating, or skips the task,
+  not when the task is completed, so the participant can finish the last step. Answers that arrive
   after the close are kept and marked late. "Reset Task" stamps the task before
   deleting answers, so nothing older can slip in between.
 
