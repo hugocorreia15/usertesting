@@ -83,7 +83,7 @@ function SessionEditPage() {
       await updateSession.mutateAsync({
         id: sessionId,
         status: "completed",
-        completed_at: new Date().toISOString(),
+        completed_at: session.completed_at ?? new Date().toISOString(),
       });
       toast.success("Session marked as completed");
     } catch {
@@ -98,10 +98,14 @@ function SessionEditPage() {
       title="Edit Session Data"
       description={`${session.templates.name} — ${session.participants.name}`}
       actions={
-        <Button onClick={handleComplete} disabled={saving}>
-          <Save className="mr-2 h-4 w-4" />
-          Mark Completed
-        </Button>
+        // Nothing left to mark once it is finished, and marking it again used
+        // to replace the time at which it ended.
+        session.status !== "completed" && (
+          <Button onClick={handleComplete} disabled={saving}>
+            <Save className="mr-2 h-4 w-4" />
+            Mark Completed
+          </Button>
+        )
       }
     >
       <div className="space-y-3">
@@ -524,11 +528,13 @@ function InterviewAnswerEditor({
   onSave: (text: string) => Promise<void>;
 }) {
   const [text, setText] = useState(answer.answer_text ?? "");
+  const id = `interview-${answer.id}`;
 
   return (
     <div className="space-y-2">
-      <Label>Question {index + 1}</Label>
+      <Label htmlFor={id}>{answer.template_questions?.question_text ?? `Question ${index + 1}`}</Label>
       <Textarea
+        id={id}
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={2}
