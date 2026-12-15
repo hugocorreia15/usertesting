@@ -32,6 +32,10 @@ import { toast } from "sonner";
 import { ChevronDown, ChevronRight, Save } from "lucide-react";
 import { MediaCapture } from "@/components/live/media-capture";
 import type { TaskQuestion, TaskQuestionAnswer } from "@/types";
+import { participantName } from "@/lib/participant-name";
+import { useSubmitInstrumentAnswers } from "@/hooks/use-participant-sessions";
+import { InstrumentForm } from "@/components/live/instrument-form";
+import { INSTRUMENTS, INSTRUMENT_KEYS, instrumentsComplete } from "@/lib/instruments";
 
 export const Route = createFileRoute("/sessions/$sessionId/edit")({
   component: SessionEditPage,
@@ -46,6 +50,8 @@ function SessionEditPage() {
   const upsertSusAnswer = useUpsertSusAnswer();
   const upsertTaskQuestionAnswer = useUpsertTaskQuestionAnswer();
 
+  const submitInstrument = useSubmitInstrumentAnswers();
+
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
 
@@ -55,6 +61,17 @@ function SessionEditPage() {
   const taskResults = session.task_results?.sort(
     (a, b) => a.sort_order - b.sort_order,
   ) ?? [];
+
+  // Where nobody else has them open: with a join code the participant answers
+  // these on their own screen until the session is over.
+  const missingInstruments =
+    session.join_code && session.status !== "completed"
+      ? []
+      : INSTRUMENT_KEYS.filter(
+          (key) =>
+            session.templates.instruments?.includes(key) &&
+            !instrumentsComplete([key], session.instrument_answers ?? []),
+        );
 
   const toggle = (id: string) =>
     setExpanded((e) => ({ ...e, [id]: !e[id] }));
@@ -96,7 +113,7 @@ function SessionEditPage() {
   return (
     <PageWrapper help="sessions"
       title="Edit Session Data"
-      description={`${session.templates.name} — ${session.participants.name}`}
+      description={`${session.templates.name} — ${participantName(session)}`}
       actions={
         // Nothing left to mark once it is finished, and marking it again used
         // to replace the time at which it ended.
@@ -180,6 +197,23 @@ function SessionEditPage() {
           })}
         </CardContent>
       </Card>
+
+      {missingInstruments.map((key) => (
+        <section key={key} className="rounded-xl border bg-card p-4 md:p-6">
+          <InstrumentForm
+            def={INSTRUMENTS[key]}
+            submitting={submitInstrument.isPending}
+            onSubmit={async (answers) => {
+              try {
+                await submitInstrument.mutateAsync({ session_id: sessionId, instrument: key, answers });
+                toast.success("Answers saved");
+              } catch {
+                toast.error("Failed to save");
+              }
+            }}
+          />
+        </section>
+      ))}
     </PageWrapper>
   );
 }

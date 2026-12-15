@@ -336,8 +336,11 @@ export function useSubmitInstrumentAnswers() {
       );
       if (error) throw error;
     },
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["participant-live"] }),
+    onSuccess: () => {
+      // The evaluator's pages read the same answers when they entered them.
+      void qc.invalidateQueries({ queryKey: ["sessions"] });
+      return qc.invalidateQueries({ queryKey: ["participant-live"] });
+    },
   });
 }
 

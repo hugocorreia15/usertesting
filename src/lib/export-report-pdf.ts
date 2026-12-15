@@ -10,6 +10,7 @@ import { scoreTlx, scoreUeqS } from "@/lib/instruments";
 import { hasMeasuredTime } from "@/lib/metrics";
 import { susConfidenceInterval95 } from "@/lib/stats";
 import { numberAnswerText, reportedQuestions } from "@/lib/answer-state";
+import { participantName } from "@/lib/participant-name";
 
 // ── Chart colors ──────────────────────────────────────
 const C = {
@@ -305,7 +306,7 @@ export function exportReportPdf(
     // Session header
     doc.setFontSize(13);
     doc.setFont("helvetica", "bold");
-    doc.text(`Session ${idx + 1}: ${session.participants.name}`, margin, y);
+    doc.text(`Session ${idx + 1}: ${participantName(session)}`, margin, y);
     y += 6;
 
     const startedAt = session.started_at ? new Date(session.started_at).toLocaleString() : "—";
@@ -315,10 +316,10 @@ export function exportReportPdf(
       startY: y,
       head: [],
       body: [
-        ["Participant", session.participants.name],
-        ["Age", session.participants.age != null ? String(session.participants.age) : "—"],
-        ["Gender", session.participants.gender || "—"],
-        ["Tech Proficiency", session.participants.tech_proficiency || "—"],
+        ["Participant", participantName(session)],
+        ["Age", session.participants?.age != null ? String(session.participants.age) : "—"],
+        ["Gender", session.participants?.gender || "—"],
+        ["Tech Proficiency", session.participants?.tech_proficiency || "—"],
         ["Evaluator", session.evaluator_name],
         ["Status", session.status],
         ["Task order", session.task_order_strategy ?? "fixed"],
@@ -352,7 +353,7 @@ export function exportReportPdf(
             ? `${r.template_tasks.name} (practice)`
             : r.template_tasks.name,
           r.completion_status || "—",
-          r.time_seconds != null ? String(Number(r.time_seconds).toFixed(1)) : "—",
+          hasMeasuredTime(r) ? Number(r.time_seconds).toFixed(1) : "—",
           r.action_count != null ? String(r.action_count) : "—",
           r.template_tasks.optimal_actions != null ? String(r.template_tasks.optimal_actions) : "—",
           String(r.error_count),
@@ -849,7 +850,7 @@ function renderSessionCharts(
   const timeData = taskResults.map((tr) => ({
     label: tr.template_tasks.name,
     values: [
-      { value: tr.time_seconds != null ? Number(tr.time_seconds) : 0, color: C.primary, name: "Actual" },
+      { value: hasMeasuredTime(tr) ? Number(tr.time_seconds) : 0, color: C.primary, name: "Actual" },
       { value: tr.template_tasks.optimal_time_seconds ?? 0, color: C.secondary, name: "Optimal" },
     ],
   }));
@@ -1019,7 +1020,7 @@ function renderOverallCharts(
   const susScores = sessions
     .filter((s) => s.sus_answers && s.sus_answers.length > 0)
     .map((s) => ({
-      name: s.participants.name,
+      name: participantName(s),
       score: calculateSusScore(s.sus_answers),
     }))
     .filter((s) => s.score != null) as { name: string; score: number }[];
