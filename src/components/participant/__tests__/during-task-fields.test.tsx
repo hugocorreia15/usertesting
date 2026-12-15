@@ -11,6 +11,7 @@ import { useState } from "react";
 let session: unknown;
 const submitMutate = vi.hoisted(() => vi.fn());
 const refreshMock = vi.hoisted(() => vi.fn());
+const reloadMock = vi.hoisted(() => vi.fn());
 const during = vi.hoisted(() => ({
   hook: vi.fn(),
   setAnswer: vi.fn(),
@@ -18,7 +19,9 @@ const during = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/use-participant-sessions", () => ({
-  useParticipantLiveSession: () => ({ data: session, isLoading: false, refresh: refreshMock }),
+  useParticipantLiveSession: () => ({
+    data: session, isLoading: false, refresh: refreshMock, reloadDefinitions: reloadMock,
+  }),
   useSubmitParticipantAnswers: () => ({ mutateAsync: submitMutate, isPending: false }),
   useCreateParticipantSusAnswers: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useSubmitInstrumentAnswers: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -94,6 +97,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   submitMutate.mockReset();
+  reloadMock.mockReset();
   during.setAnswer.mockReset();
   during.flush.mockReset();
   delete document.documentElement.dataset.keypad;
@@ -248,6 +252,30 @@ describe("the fields and the keypad", () => {
   });
 });
 
+describe("when a field leaves the task", () => {
+  it("clears the selection, so no key writes to a field nobody sees", () => {
+    const log = vi.fn();
+    const { rerender } = render(<Harness log={log} />);
+    fireEvent.click(key("Meter 2: blank"));
+    rerender(<Harness log={log} qs={[meter(1), meter(3)]} />);
+    expect(screen.queryByRole("button", { name: /^Meter 2/ })).toBeNull();
+    expect((key("7") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(key("7"));
+    expect(log).not.toHaveBeenCalled();
+    // The participant chooses where to go on.
+    fireEvent.click(key("Meter 3: blank"));
+    fireEvent.click(key("7"));
+    expect(log).toHaveBeenCalledWith("m3", { text: "7", notUnderstood: false });
+  });
+
+  it("leaves the selection alone when another field goes or a label changes", () => {
+    const { rerender } = render(<Harness />);
+    fireEvent.click(key("Meter 3: blank"));
+    rerender(<Harness qs={[meter(1), meter(3, "Water meter")]} />);
+    expect(key("Water meter: blank").getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
 describe("after the evaluator resets the task", () => {
   const filled = {
     m1: { text: "1", notUnderstood: false },
@@ -379,6 +407,15 @@ describe("when the participant's view shows the fields", () => {
     render(<ParticipantLiveView sessionId="s" />);
     expect(screen.getByText(/Work through this task/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+  });
+
+  it("has the fields read again when the hook finds that one is gone", () => {
+    session = inProgress([taskResult({})]);
+    render(<ParticipantLiveView sessionId="s" />);
+    const { onQuestionGone } = during.hook.mock.lastCall![0] as { onQuestionGone: () => void };
+    expect(reloadMock).not.toHaveBeenCalled();
+    onQuestionGone();
+    expect(reloadMock).toHaveBeenCalledTimes(1);
   });
 
   it("hands the live session's refresh to the hook that sends the numbers", () => {
@@ -554,6 +591,32 @@ describe("a number question at the end of the task", () => {
     await waitFor(() => expect(submitMutate).toHaveBeenCalled());
     expect(submitMutate.mock.calls[0][0].answers).toEqual([
       expect.objectContaining({ question_id: "n1", answer_text: "1½", number_value: 1.5 }),
+    ]);
+  });
+
+  it("keeps what was typed when the questions are read again, and submits only those on screen", async () => {
+    // An answer sent late can find its field gone while this form is open.
+    const open = (id: string, text: string, n: number) => ({
+      ...meter(n), id, question_text: text, question_type: "open", answer_timing: "after",
+    });
+    const form = (...task_questions: unknown[]) =>
+      inProgress([
+        endTask({ template_tasks: { id: "tt", name: "Read the meters", description: null, task_questions } }),
+      ]);
+    submitMutate.mockResolvedValue(undefined);
+    session = form(open("e1", "How did it go?", 1), open("e2", "Removed later", 2));
+    const { rerender } = render(<ParticipantLiveView sessionId="s" />);
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "Fine" } });
+    session = form(open("e1", "How did it go?", 1), open("e3", "Added later", 3));
+    rerender(<ParticipantLiveView sessionId="s" />);
+    const boxes = screen.getAllByRole("textbox") as HTMLTextAreaElement[];
+    expect(boxes.map((b) => b.value)).toEqual(["Fine", ""]);
+    fireEvent.change(boxes[1], { target: { value: "Nothing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit Answers" }));
+    await waitFor(() => expect(submitMutate).toHaveBeenCalled());
+    expect(submitMutate.mock.calls[0][0].answers).toEqual([
+      { question_id: "e1", answer_text: "Fine" },
+      { question_id: "e3", answer_text: "Nothing" },
     ]);
   });
 

@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { planSync } from "@/lib/sync-plan";
 import { planArchive, type ArchivePlan } from "@/lib/archive-plan";
-import { activeProtocol } from "@/lib/active-protocol";
+import { activeOnly, activeProtocol } from "@/lib/active-protocol";
 import { supabase } from "@/lib/supabase";
 import type { ParticipantFieldType } from "@/lib/participant-fields";
 import type {
@@ -418,6 +418,42 @@ async function syncTasks(
  * that question was deleted along with it, on every save.
  */
 
+const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type AnsweredTable = "task_questions" | "template_questions" | "template_error_types";
+
+/**
+ * The ids to insert new rows under, in the same order.
+ *
+ * The editor makes an id for each row it adds and keeps it while the form is
+ * open. Storing the row under another one made the next save from that form
+ * delete and recreate it, and a tablet that had read the template in between
+ * then answered a field that was gone. So the editor's id is kept, unless a
+ * row has it already: a reworded question that was answered is archived under
+ * its id, and the form goes on sending it.
+ *
+ * Every row gets an id, because in a batch where only some have one PostgREST
+ * fills the others with null.
+ */
+async function idsForInsert(
+  table: AnsweredTable,
+  rows: readonly { id?: string | null }[],
+): Promise<string[]> {
+  const usable = rows.flatMap((r) => (r.id && UUID_FORM.test(r.id) ? [r.id] : []));
+  const taken = new Set<string>();
+  if (usable.length > 0) {
+    // Archived rows count too, so no filter on archived_at.
+    const { data, error } = await supabase.from(table).select("id").in("id", usable);
+    if (error) throw error;
+    for (const row of data ?? []) taken.add(row.id as string);
+  }
+  return rows.map(({ id }) => {
+    if (!id || !usable.includes(id) || taken.has(id)) return crypto.randomUUID();
+    taken.add(id);
+    return id;
+  });
+}
+
 /**
  * Apply an archive plan to one child table.
  *
@@ -426,7 +462,7 @@ async function syncTasks(
  * three times over.
  */
 async function applyArchivePlan<T extends { id?: string | null }>(
-  table: "task_questions" | "template_questions" | "template_error_types",
+  table: AnsweredTable,
   plan: ArchivePlan<T>,
   parent: Record<string, string>,
 ) {
@@ -440,9 +476,10 @@ async function applyArchivePlan<T extends { id?: string | null }>(
   }
 
   if (plan.toInsert.length > 0) {
+    const ids = await idsForInsert(table, plan.toInsert);
     const { error } = await supabase
       .from(table)
-      .insert(plan.toInsert.map(({ id, ...r }) => ({ ...r, ...parent })));
+      .insert(plan.toInsert.map((r, i) => ({ ...r, ...parent, id: ids[i] })));
     if (error) throw error;
   }
 
@@ -506,11 +543,13 @@ async function syncTaskQuestions(
   questions: TaskQuestionInput[],
   answerCounts: ReadonlyMap<string, number>,
 ) {
-  const { data: existing } = await supabase
+  const { data: existing, error } = await supabase
     .from("task_questions")
     .select("id, question_text, question_type, options, rating_min, rating_max, answer_timing")
     .eq("task_id", taskId)
     .is("archived_at", null);
+  // Read as "nothing stored", a failure would insert every question again.
+  if (error) throw error;
 
   const stored = new Map((existing ?? []).map((q) => [q.id as string, q]));
 
@@ -535,11 +574,12 @@ async function syncErrorTypes(
   errorTypes: ErrorTypeInput[],
   answerCounts: ReadonlyMap<string, number>,
 ) {
-  const { data: existing } = await supabase
+  const { data: existing, error } = await supabase
     .from("template_error_types")
     .select("id, code, label")
     .eq("template_id", templateId)
     .is("archived_at", null);
+  if (error) throw error;
 
   const stored = new Map((existing ?? []).map((e) => [e.id as string, e]));
 
@@ -562,11 +602,12 @@ async function syncQuestions(
   questions: InterviewQuestionInput[],
   answerCounts: ReadonlyMap<string, number>,
 ) {
-  const { data: existing } = await supabase
+  const { data: existing, error } = await supabase
     .from("template_questions")
     .select("id, question_text")
     .eq("template_id", templateId)
     .is("archived_at", null);
+  if (error) throw error;
 
   const stored = new Map((existing ?? []).map((q) => [q.id as string, q]));
 
@@ -703,9 +744,11 @@ export function useDuplicateTemplate() {
         );
       }
 
+      // The copy is a protocol to run, so what was archived stays behind:
+      // copied, it would come back as a question still being asked.
       // 5. Insert task questions, remapped to the new tasks
       const allQuestions = source.template_tasks.flatMap((t) =>
-        (t.task_questions ?? []).map((q) => ({
+        activeOnly(t.task_questions).map((q) => ({
           task_id: taskIdMap.get(t.id)!,
           sort_order: q.sort_order,
           question_text: q.question_text,
@@ -722,9 +765,10 @@ export function useDuplicateTemplate() {
       }
 
       // 6. Insert error types
-      if (source.template_error_types.length > 0) {
+      const errorTypes = activeOnly(source.template_error_types);
+      if (errorTypes.length > 0) {
         const { error: eErr } = await supabase.from("template_error_types").insert(
-          source.template_error_types.map((e) => ({
+          errorTypes.map((e) => ({
             template_id: newTemplate.id,
             code: e.code,
             label: e.label,
@@ -734,9 +778,10 @@ export function useDuplicateTemplate() {
       }
 
       // 7. Insert interview questions
-      if (source.template_questions.length > 0) {
+      const interviewQuestions = activeOnly(source.template_questions);
+      if (interviewQuestions.length > 0) {
         const { error: iErr } = await supabase.from("template_questions").insert(
-          source.template_questions.map((q) => ({
+          interviewQuestions.map((q) => ({
             template_id: newTemplate.id,
             sort_order: q.sort_order,
             question_text: q.question_text,

@@ -1,0 +1,122 @@
+// A few tables in memory behind the part of the Supabase client the template
+// hooks use. It copies two habits of PostgREST that a save depends on: a key
+// missing from one row of a batch arrives as null, not as the column's default,
+// and an id that is already in the table is refused.
+
+export type Row = Record<string, unknown>;
+type Reply = { data: unknown; error: { code?: string; message: string } | null };
+
+export interface FakeTables {
+  tables: Record<string, Row[]>;
+  /** Participant records per question or error type, as the database counts them. */
+  counts: Map<string, number>;
+  /** Tables whose reads fail. */
+  failReads: Set<string>;
+  /** Every call that reached a table, such as "insert task_questions". */
+  log: string[];
+  client: unknown;
+}
+
+export function fakeTables(): FakeTables {
+  const state: FakeTables = {
+    tables: {},
+    counts: new Map(),
+    failReads: new Set(),
+    log: [],
+    client: null,
+  };
+  const rowsOf = (table: string) => (state.tables[table] ??= []);
+
+  function insertRows(table: string, input: Row | Row[]): Reply {
+    const batch = Array.isArray(input) ? input : [input];
+    const columns = new Set(batch.flatMap((r) => Object.keys(r)));
+    const made: Row[] = [];
+    for (const row of batch) {
+      const full: Row = { archived_at: null, superseded_by: null };
+      if (!columns.has("id")) full.id = crypto.randomUUID();
+      for (const c of columns) full[c] = row[c] ?? null;
+      if (full.id === null) return { data: null, error: { code: "23502", message: "null value in column id" } };
+      if ([...rowsOf(table), ...made].some((r) => r.id === full.id)) {
+        return { data: null, error: { code: "23505", message: "duplicate key value" } };
+      }
+      made.push(full);
+    }
+    rowsOf(table).push(...made);
+    return { data: made, error: null };
+  }
+
+  function request(table: string) {
+    const filters: ((r: Row) => boolean)[] = [];
+    let run: () => Reply = () => ({ data: null, error: null });
+    let one = false;
+    const matching = () => rowsOf(table).filter((r) => filters.every((f) => f(r)));
+    const act = (name: string, what: () => Reply) => {
+      state.log.push(`${name} ${table}`);
+      run = what;
+      return chain;
+    };
+    const chain = {
+      select: (..._columns: unknown[]) => {
+        // After an insert, select only asks for the new rows back.
+        if (started) return chain;
+        started = true;
+        return act("select", () =>
+          state.failReads.has(table)
+            ? { data: null, error: { message: `could not read ${table}` } }
+            : { data: matching(), error: null },
+        );
+      },
+      insert: (rows: Row | Row[]) => {
+        started = true;
+        return act("insert", () => insertRows(table, rows));
+      },
+      upsert: (rows: Row[]) => {
+        started = true;
+        return act("upsert", () => {
+          for (const r of rows) {
+            const at = rowsOf(table).findIndex((x) => x.id === r.id);
+            if (at < 0) rowsOf(table).push({ ...r });
+            else Object.assign(rowsOf(table)[at], r);
+          }
+          return { data: null, error: null };
+        });
+      },
+      update: (values: Row) => {
+        started = true;
+        return act("update", () => {
+          for (const r of matching()) Object.assign(r, values);
+          return { data: null, error: null };
+        });
+      },
+      delete: () => {
+        started = true;
+        return act("delete", () => {
+          const gone = new Set(matching());
+          state.tables[table] = rowsOf(table).filter((r) => !gone.has(r));
+          return { data: null, error: null };
+        });
+      },
+      eq: (column: string, value: unknown) => (filters.push((r) => r[column] === value), chain),
+      is: (column: string, value: unknown) => (filters.push((r) => (r[column] ?? null) === value), chain),
+      in: (column: string, values: unknown[]) => (filters.push((r) => values.includes(r[column])), chain),
+      single: () => ((one = true), chain),
+      then: (resolve: (r: Reply) => unknown, reject?: (e: unknown) => unknown) => {
+        const reply = run();
+        const data = one && Array.isArray(reply.data) ? (reply.data[0] ?? null) : reply.data;
+        return Promise.resolve({ ...reply, data }).then(resolve, reject);
+      },
+    };
+    let started = false;
+    return chain;
+  }
+
+  state.client = {
+    auth: { getUser: async () => ({ data: { user: { id: "user" } } }) },
+    from: request,
+    rpc: async () => ({
+      data: [...state.counts].map(([ref_id, n]) => ({ ref_id, n })),
+      error: null,
+    }),
+  };
+  return state;
+}

@@ -229,6 +229,11 @@ Fields appear when the evaluator moves to the task, not when the timer starts,
 because the timer exists only in the evaluator's browser. The client polls every
 2.5 s, so opening and closing can lag by that much.
 
+The tablet reads the fields once, when it joins, and again when the session goes
+from planned to in progress, because the template can be edited while it waits.
+Until that second read works, the waiting screen stays: the fields as they were
+before are never shown in a running session.
+
 ### Saving
 
 - Each tap is written to `localStorage` at once, under the task result id, with
@@ -240,6 +245,9 @@ because the timer exists only in the evaluator's browser. The client polls every
   an older value cannot overwrite a newer one.
 - Editing the template deletes a question nobody has answered yet. If an answer is
   refused for that reason, the others are sent without it and it is discarded.
+  The fields are then read again, so that one leaves the screen.
+- A question added in the editor is stored under the id the open form gave it,
+  so saving the same form twice does not delete and recreate its field.
 - After a failure, retry every 5 s and when the browser comes back online.
 - Sending lives in the participant view, not in the fields, so it continues
   after the fields close.

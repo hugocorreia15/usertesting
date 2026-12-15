@@ -138,7 +138,7 @@ nothing.
 
 ### P2.8 Polish grab-bag — SHIPPED
 Template duplication (deep copy incl. groups/tasks/questions/error
-types/fields/code book, never session data); chart PNG (3x)/SVG export
+types/fields/code book, never session data nor archived rows); chart PNG (3x)/SVG export
 button on all 17 titled charts (session detail, analytics, template
 overview) for paper figures; media capture hardening (photos downscaled
 to 1600 px JPEG q0.8, size caps 5/20/50 MB, recording auto-stop 3 min
@@ -181,10 +181,11 @@ Load-test fix: the participant client's 4-level nested select (session +
 task definitions + questions + answers), re-fetched on every realtime
 tick, caused 57014 statement timeouts near 15 concurrent participants.
 Now split: static half (template instruments/questions + task
-definitions) fetched once per session (staleTime Infinity), light live
+definitions) never polled (staleTime Infinity), light live
 half (status, progress, answers) on ticks; merged in
 src/lib/participant-live.ts (pure, tested; null-merge triggers a static
-refetch if a session is rebuilt). Hook API unchanged. k6 journey
+refetch if a session is rebuilt; it is also read again when the session
+starts and when a during-task field turns out to be gone, see P3.19). Hook API unchanged. k6 journey
 scenario mirrors the split.
 
 ### P3.7 First-class organization groups + role management — SHIPPED

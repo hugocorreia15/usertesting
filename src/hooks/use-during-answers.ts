@@ -121,6 +121,8 @@ export function useDuringAnswers(input: {
   activeTaskResultId: string | null;
   /** Reads the session again; rejects if that fails. Called after a reset. */
   refresh: () => Promise<void>;
+  /** An answer was refused because its field no longer exists. */
+  onQuestionGone?: () => void;
 }): {
   values: Record<string, StepValue>;
   setAnswer: (questionId: string, value: StepValue) => void;
@@ -128,7 +130,7 @@ export function useDuringAnswers(input: {
   status: "saved" | "saving" | "offline";
   hasUnsent: boolean;
 } {
-  const { taskResults, activeTaskResultId, refresh } = input;
+  const { taskResults, activeTaskResultId, refresh, onQuestionGone } = input;
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   const tasks = useRef(new Map<string, LocalTask>());
@@ -141,8 +143,8 @@ export function useDuringAnswers(input: {
   const freshUnsent = useRef(false);
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const latest = useRef({ taskResults, activeTaskResultId, refresh });
-  latest.current = { taskResults, activeTaskResultId, refresh };
+  const latest = useRef({ taskResults, activeTaskResultId, refresh, onQuestionGone });
+  latest.current = { taskResults, activeTaskResultId, refresh, onQuestionGone };
   const lastValues = useRef<Record<string, StepValue>>({});
 
   // Read storage before the first render so a reload shows its values at once.
@@ -278,6 +280,7 @@ export function useDuringAnswers(input: {
         else entry.sent = true;
         saveLocalTask(row.task_result_id, task);
       }
+      if (batch.dropped.length > 0) latest.current.onQuestionGone?.();
       failed.current = batch.failed;
       driveResets();
       settleClosed();
