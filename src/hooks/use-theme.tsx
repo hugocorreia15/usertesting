@@ -4,7 +4,8 @@ type Theme = "light" | "dark";
 
 interface ThemeContextValue {
   theme: Theme;
-  toggleTheme: (e?: React.MouseEvent) => void;
+  /** From a point of the window, the change spreads outwards from there. */
+  toggleTheme: (from?: { x: number; y: number }) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -24,15 +25,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("theme", theme);
   }, [theme]);
 
-  const toggleTheme = useCallback((e?: React.MouseEvent) => {
+  const toggleTheme = useCallback((from?: { x: number; y: number }) => {
     const newTheme: Theme = theme === "light" ? "dark" : "light";
 
     // If View Transitions API is available, use circular clip-path reveal
-    if (document.startViewTransition && e) {
-      const x = e.clientX;
-      const y = e.clientY;
-      document.documentElement.style.setProperty("--reveal-x", `${x}px`);
-      document.documentElement.style.setProperty("--reveal-y", `${y}px`);
+    if (document.startViewTransition && from) {
+      document.documentElement.style.setProperty("--reveal-x", `${from.x}px`);
+      document.documentElement.style.setProperty("--reveal-y", `${from.y}px`);
 
       const transition = document.startViewTransition(() => {
         setTheme(newTheme);
