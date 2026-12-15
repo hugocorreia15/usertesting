@@ -74,6 +74,25 @@ describe("useSubmitParticipantAnswers", () => {
     expect(rows[3].media_url).toBe("u/s/t/q4.webm");
   });
 
+  it("writes the number of a number question, and nulls it when left empty", async () => {
+    upsert.mockResolvedValue({ error: null });
+    const { result } = renderHook(() => useSubmitParticipantAnswers(), {
+      wrapper,
+    });
+
+    await result.current.mutateAsync({
+      task_result_id: "tr1",
+      answers: [
+        { question_id: "n1", answer_text: "1½", number_value: 1.5 },
+        { question_id: "n2", answer_text: null, number_value: null },
+      ],
+    });
+
+    const rows = upsert.mock.calls[0][0] as Record<string, unknown>[];
+    expect(rows[0]).toMatchObject({ answer_text: "1½", number_value: 1.5 });
+    expect(rows[1]).toMatchObject({ answer_text: null, number_value: null });
+  });
+
   it("rejects when the write fails, so the caller can tell the participant", async () => {
     // The rejection used to be unhandled: the form sat there and the button
     // appeared to do nothing.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { setSessionContext } from "@/lib/monitoring";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,14 +30,21 @@ import type { TaskQuestion } from "@/types";
 import { useLang, format, type Dict } from "@/lib/i18n";
 import { toast } from "sonner";
 
-import { afterQuestions } from "@/lib/answer-timing";
+import { afterQuestions, duringQuestions } from "@/lib/answer-timing";
+import { useDuringAnswers } from "@/hooks/use-during-answers";
+import { DuringTaskFields, NumberAnswerField } from "./during-task-fields";
 import { hasUnansweredQuestions } from "@/lib/session-gating";
 interface ParticipantLiveViewProps {
   sessionId: string;
+  /** The join page makes room while the during-task fields are on screen. */
+  onDuringFieldsShown?: (shown: boolean) => void;
 }
 
-export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
-  const { data: session, isLoading } = useParticipantLiveSession(sessionId);
+// Stable, so the hook does not see a new list on every render while loading.
+const NO_TASKS: ParticipantLiveTaskResult[] = [];
+
+export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: ParticipantLiveViewProps) {
+  const { data: session, isLoading, refresh } = useParticipantLiveSession(sessionId);
   const { dict } = useLang();
 
   // Monitoring context: opaque ids only (no participant data)
@@ -53,8 +60,11 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
   const submitAnswers = useSubmitParticipantAnswers();
   const createSusAnswers = useCreateParticipantSusAnswers();
   const updateInterviewAnswer = useUpdateParticipantInterviewAnswer();
-  const [answeredTaskIds, setAnsweredTaskIds] = useState<Set<string>>(
-    new Set(),
+  // The reset_at each task had when it was answered: a reset and a new close
+  // can both happen between two polls, so the task is never seen open and only
+  // this tells that the old answer no longer counts.
+  const [answeredTasks, setAnsweredTasks] = useState<Map<string, string | null>>(
+    new Map(),
   );
   const [susSubmitted, setSusSubmitted] = useState(false);
   const [submittedInstruments, setSubmittedInstruments] = useState<Set<string>>(
@@ -62,6 +72,79 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
   );
   const submitInstrument = useSubmitInstrumentAnswers();
   const [interviewDone, setInterviewDone] = useState(false);
+
+  const sessionTaskResults = session?.task_results;
+  const taskResults = useMemo(
+    () =>
+      sessionTaskResults
+        ? [...sessionTaskResults].sort((a, b) => a.sort_order - b.sort_order)
+        : NO_TASKS,
+    [sessionTaskResults],
+  );
+  const isAnswered = (tr: ParticipantLiveTaskResult) =>
+    answeredTasks.has(tr.id) && answeredTasks.get(tr.id) === (tr.reset_at ?? null);
+
+  // Task needing participant answers: closed by the evaluator and not yet answered
+  const pendingTask = taskResults.find((tr) => {
+    // Observer must have finished this task (has seq_rating or completion_status)
+    if (!tr.completion_status) return false;
+    // Skip if already answered in this session
+    if (isAnswered(tr)) return false;
+    // Same rule the evaluator's gate uses, so the two cannot disagree about
+    // whether a task is still waiting on this participant.
+    return hasUnansweredQuestions(
+      tr.template_tasks?.task_questions,
+      tr.task_question_answers,
+    );
+  });
+
+  // The task the evaluator is running, which the participant reads and, when
+  // it has during-task questions, answers on the keypad. An earlier task's
+  // unanswered form comes first: the evaluator is blocked until it is answered.
+  const activeTask =
+    session?.status === "in_progress" && !pendingTask
+      ? (taskResults[session.current_task_index] ??
+        taskResults.find((tr) => !tr.completion_status))
+      : undefined;
+  const duringTask =
+    activeTask &&
+    !activeTask.completion_status &&
+    duringQuestions(activeTask.template_tasks?.task_questions).length > 0
+      ? activeTask
+      : null;
+
+  // Before any early return: sending goes on after the fields have closed.
+  const during = useDuringAnswers({
+    taskResults,
+    activeTaskResultId: duringTask?.id ?? null,
+    refresh,
+  });
+
+  const fieldsShown = !!duringTask;
+  useLayoutEffect(() => {
+    if (!fieldsShown) return;
+    onDuringFieldsShown?.(true);
+    // The cookie banner moves to the top so it never covers the keypad.
+    document.documentElement.dataset.keypad = "on";
+    return () => {
+      onDuringFieldsShown?.(false);
+      delete document.documentElement.dataset.keypad;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fieldsShown]);
+
+  // Answers still on the way after the fields are gone are told on every
+  // screen. Always a fragment, so a form does not remount when this appears.
+  const withNotice = (screen: ReactNode) => (
+    <>
+      {during.hasUnsent && (
+        <p className="mb-4 rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">
+          {dict.live.stepsUnsent}
+        </p>
+      )}
+      {screen}
+    </>
+  );
 
   if (isLoading || !session) {
     return (
@@ -81,14 +164,11 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
   // participantStep below already orders every step, pending task first, and
   // owns the thank-you screen; nothing may end the session ahead of it.
 
-  const taskResults = [...(session.task_results ?? [])].sort(
-    (a, b) => a.sort_order - b.sort_order,
-  );
   const totalTasks = taskResults.length;
 
   // Waiting for session to start
   if (session.status === "planned") {
-    return (
+    return withNotice(
       <Card className="mx-auto max-w-md bg-transparent backdrop-blur-md">
         <CardContent className="flex flex-col items-center gap-4 pt-6">
           <Clock className="h-12 w-12 animate-pulse text-muted-foreground" />
@@ -104,30 +184,17 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
     );
   }
 
-  // In progress — find task needing participant answers
-  const pendingTask = taskResults.find((tr) => {
-    // Observer must have finished this task (has seq_rating or completion_status)
-    if (!tr.completion_status) return false;
-    // Skip if already answered in this session
-    if (answeredTaskIds.has(tr.id)) return false;
-    // Same rule the evaluator's gate uses, so the two cannot disagree about
-    // whether a task is still waiting on this participant.
-    return hasUnansweredQuestions(
-      tr.template_tasks?.task_questions,
-      tr.task_question_answers,
-    );
-  });
-
   // A reset puts the task back to open with no answers. Without forgetting it
   // here the old "answered" mark would hide its questions the next time it is
   // closed, and the evaluator would wait until the participant reloaded.
-  if (taskResults.some((tr) => answeredTaskIds.has(tr.id) && !tr.completion_status)) {
-    setAnsweredTaskIds(
+  if (taskResults.some((tr) => answeredTasks.has(tr.id) && (!tr.completion_status || !isAnswered(tr)))) {
+    setAnsweredTasks(
       (prev) =>
-        new Set(
-          [...prev].filter(
-            (id) => taskResults.find((tr) => tr.id === id)?.completion_status,
-          ),
+        new Map(
+          [...prev].filter(([id]) => {
+            const tr = taskResults.find((t) => t.id === id);
+            return !!tr?.completion_status && isAnswered(tr);
+          }),
         ),
     );
   }
@@ -139,7 +206,7 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
     // No questions to answer counts as answered, and the rule is the
     // evaluator's, so the two counters cannot drift apart.
     return (
-      answeredTaskIds.has(tr.id) ||
+      isAnswered(tr) ||
       !hasUnansweredQuestions(
         tr.template_tasks?.task_questions,
         tr.task_question_answers,
@@ -157,6 +224,7 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
         selected_options?: string[] | null;
         rating_value?: number | null;
         media_url?: string | null;
+        number_value?: number | null;
       }
     >,
   ) => {
@@ -165,7 +233,9 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
         task_result_id: taskResult.id,
         answers: Object.values(answers),
       });
-      setAnsweredTaskIds((prev) => new Set(prev).add(taskResult.id));
+      setAnsweredTasks((prev) =>
+        new Map(prev).set(taskResult.id, taskResult.reset_at ?? null),
+      );
     } catch (e) {
       // Without this the rejection was unhandled: nothing was shown and the
       // form stayed put, so the only feedback was the button doing nothing.
@@ -232,7 +302,7 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
     });
 
     if (step === "interview") {
-      return (
+      return withNotice(
         <InterviewQuestionsForm
           sessionId={sessionId}
           questions={interviewQuestions}
@@ -244,7 +314,7 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
     }
 
     if (step === "sus") {
-      return (
+      return withNotice(
         <SusQuestionnaire
           onSubmit={handleSusSubmit}
           submitting={createSusAnswers.isPending}
@@ -253,7 +323,7 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
     }
 
     if (step === "instrument" && nextInstrument) {
-      return (
+      return withNotice(
         <InstrumentForm
           key={nextInstrument}
           def={INSTRUMENTS[nextInstrument]}
@@ -267,6 +337,18 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
             });
           }}
         />
+      );
+    }
+
+    if (step === "thank-you" && during.hasUnsent) {
+      // participantStep stays the evaluator's rule; the thank-you is held here.
+      return (
+        <Card className="mx-auto max-w-md bg-transparent backdrop-blur-md">
+          <CardContent className="flex flex-col items-center gap-4 pt-6">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <p className="text-center text-lg font-medium">{dict.live.stepsSendingLast}</p>
+          </CardContent>
+        </Card>
       );
     }
 
@@ -288,11 +370,36 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
     // running so the participant can read it without the evaluator
     // narrating. Follows the evaluator's persisted current_task_index.
     if (session.status === "in_progress") {
-      const activeTask =
-        taskResults[session.current_task_index] ??
-        taskResults.find((tr) => !tr.completion_status);
-      if (activeTask) {
+      if (activeTask && duringTask) {
         return (
+          <DuringTaskFields
+            key={duringTask.id}
+            questions={duringQuestions(duringTask.template_tasks.task_questions)}
+            values={during.values}
+            onChange={during.setAnswer}
+            onLeaveField={during.flush}
+            status={during.status}
+            header={
+              <div className="min-w-0">
+                <p className="text-sm text-muted-foreground">
+                  {format(dict.live.taskOf, {
+                    i: duringTask.sort_order + 1,
+                    n: totalTasks,
+                  })}
+                </p>
+                <h2 className="text-xl font-semibold">{duringTask.template_tasks.name}</h2>
+                {duringTask.template_tasks.description && (
+                  <p className="mt-1 text-base text-muted-foreground">
+                    {duringTask.template_tasks.description}
+                  </p>
+                )}
+              </div>
+            }
+          />
+        );
+      }
+      if (activeTask) {
+        return withNotice(
           <div className="space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
@@ -334,7 +441,7 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
     }
 
     // Waiting for observer to finish more tasks
-    return (
+    return withNotice(
       <Card className="mx-auto max-w-md bg-transparent backdrop-blur-md">
         <CardContent className="flex flex-col items-center gap-4 pt-6">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -360,7 +467,7 @@ export function ParticipantLiveView({ sessionId }: ParticipantLiveViewProps) {
   // question it shows, so showing one would overwrite it with nothing.
   const questions = afterQuestions(pendingTask.template_tasks?.task_questions);
 
-  return (
+  return withNotice(
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
@@ -419,6 +526,7 @@ function TaskQuestionForm({
         selected_options?: string[] | null;
         rating_value?: number | null;
         media_url?: string | null;
+        number_value?: number | null;
       }
     >,
   ) => void;
@@ -429,12 +537,17 @@ function TaskQuestionForm({
     selected_options?: string[] | null;
     rating_value?: number | null;
     media_url?: string | null;
+    number_value?: number | null;
   };
 
   const [answers, setAnswers] = useState<Record<string, AnswerData>>(() => {
     const init: Record<string, AnswerData> = {};
     for (const q of questions) {
-      init[q.id] = { question_id: q.id };
+      // A number question left empty is submitted as nulls, not left out.
+      init[q.id] =
+        q.question_type === "number"
+          ? { question_id: q.id, answer_text: null, number_value: null }
+          : { question_id: q.id };
     }
     return init;
   });
@@ -503,6 +616,7 @@ function QuestionField({
     selected_options?: string[] | null;
     rating_value?: number | null;
     media_url?: string | null;
+    number_value?: number | null;
   };
   storagePath: string;
   onChange: (data: Partial<typeof value>) => void;
@@ -604,6 +718,16 @@ function QuestionField({
             return buttons;
           })()}
         </div>
+      )}
+
+      {question.question_type === "number" && (
+        <NumberAnswerField
+          label={question.question_text}
+          text={value.answer_text ?? ""}
+          onChange={(text, number) =>
+            onChange({ answer_text: text === "" ? null : text, number_value: number })
+          }
+        />
       )}
 
       {isMedia && (
