@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "@tanstack/react-router";
 import { Cookie } from "lucide-react";
 import {
@@ -21,6 +21,7 @@ import {
   type OptionalPurpose,
 } from "@/lib/consent-preferences";
 import { useConsent } from "@/hooks/use-consent";
+import { cn } from "@/lib/utils";
 
 const PURPOSES: {
   id: OptionalPurpose;
@@ -170,6 +171,25 @@ export function CookieSettingsButton({
 }
 
 /**
+ * True while the participant's number keypad is on screen. It sits at the
+ * bottom, where the banner would be, so the banner moves to the top.
+ */
+function useKeypadOn(): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      const observer = new MutationObserver(notify);
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-keypad"],
+      });
+      return () => observer.disconnect();
+    },
+    () => document.documentElement.dataset.keypad === "on",
+    () => false,
+  );
+}
+
+/**
  * Asked once, on the first visit, and never again once answered either way.
  *
  * Rejecting is one click and sits beside accepting, because consent that is
@@ -178,14 +198,36 @@ export function CookieSettingsButton({
  */
 export function CookieBanner() {
   const { pending } = useConsent();
+  const atTop = useKeypadOn();
+  const ref = useRef<HTMLDivElement>(null);
+
+  // The page below reads this to keep out from under the banner, so it covers
+  // nothing. The legal menu moves down by it too.
+  useEffect(() => {
+    const el = ref.current;
+    if (!pending || !atTop || !el || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--cookie-banner-h", `${el.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--cookie-banner-h");
+    };
+  }, [pending, atTop]);
 
   if (!pending) return null;
 
   return (
     <div
+      ref={ref}
       role="region"
       aria-label="Cookie choices"
-      className="fixed inset-x-0 bottom-0 z-50 border-t bg-background/95 p-4 shadow-lg backdrop-blur"
+      className={cn(
+        "fixed inset-x-0 z-50 bg-background/95 p-4 shadow-lg backdrop-blur",
+        atTop ? "top-0 border-b" : "bottom-0 border-t",
+      )}
     >
       <div className="mx-auto flex max-w-4xl flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
         <p className="text-muted-foreground">

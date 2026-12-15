@@ -74,6 +74,7 @@ function JoinPage() {
   const [saving, setSaving] = useState(false);
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [consentGiven, setConsentGiven] = useState(false);
+  const [fieldsShown, setFieldsShown] = useState(false);
 
   const {
     register,
@@ -107,17 +108,39 @@ function JoinPage() {
 
   // ── Existing session found by join code → show participant live view ──
   if (existingSession) {
+    // While the number fields are shown the page is a fixed-height workspace:
+    // the keypad must stay in view, so nothing may push it past the screen.
+    // The same elements stay in the same places, so the view is not remounted
+    // when the fields open or close. --cookie-banner-h is set by the banner
+    // while it sits at the top.
     return (
-      <div className="mx-auto max-w-2xl space-y-6 pt-12">
+      <div
+        className={
+          fieldsShown
+            ? "mx-auto flex h-[calc(100dvh-2rem-var(--cookie-banner-h,0px))] max-w-5xl flex-col gap-2 md:h-[calc(100dvh-3rem-var(--cookie-banner-h,0px))] mt-[var(--cookie-banner-h,0px)]"
+            : "mx-auto max-w-2xl space-y-6 pt-12"
+        }
+      >
         <div className="space-y-2">
-          <div className="flex justify-end">
+          <div className={fieldsShown ? "flex justify-start" : "flex justify-end"}>
             <LangToggle />
           </div>
-          <h1 className="text-balance text-center text-2xl font-bold">
+          <h1
+            className={
+              fieldsShown
+                ? "sr-only"
+                : "text-balance text-center text-2xl font-bold"
+            }
+          >
             {existingSession.templates?.name ?? dict.join.usabilityTest}
           </h1>
         </div>
-        <ParticipantLiveView sessionId={existingSession.id} />
+        <div className={fieldsShown ? "min-h-0 flex-1" : undefined}>
+          <ParticipantLiveView
+            sessionId={existingSession.id}
+            onDuringFieldsShown={setFieldsShown}
+          />
+        </div>
       </div>
     );
   }

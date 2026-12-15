@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { activeOnly } from "@/lib/active-protocol";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
@@ -248,9 +248,18 @@ export function useParticipantLiveSession(sessionId: string | null) {
     if (merged) lastGood.current = merged;
   }, [merged]);
 
+  // Reads the live half again and rejects if that fails. invalidateQueries is
+  // no use here: offline it resolves at once without reading, and the caller
+  // would then drop answers the server never confirmed.
+  const { refetch } = liveQuery;
+  const refresh = useCallback(async () => {
+    await refetch({ throwOnError: true });
+  }, [refetch]);
+
   return {
     data: merged ?? lastGood.current,
     isLoading: staticQuery.isLoading || liveQuery.isLoading,
+    refresh,
   };
 }
 
@@ -266,6 +275,7 @@ export function useSubmitParticipantAnswers() {
           selected_options?: string[] | null;
           rating_value?: number | null;
           media_url?: string | null;
+          number_value?: number | null;
         }[];
       },
     ) => {
@@ -281,6 +291,8 @@ export function useSubmitParticipantAnswers() {
           selected_options: answer.selected_options ?? null,
           rating_value: answer.rating_value ?? null,
           media_url: answer.media_url ?? null,
+          // Only a number question has one; the other rows keep their columns.
+          ...(answer.number_value !== undefined && { number_value: answer.number_value }),
         })),
         { onConflict: "task_result_id,question_id" },
       );

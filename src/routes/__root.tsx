@@ -101,10 +101,12 @@ function RootLayout() {
           {/* Sign-in and the participant's session have no header, and they
               are exactly where someone agrees to something, so the legal menu
               sits in the same top right corner it occupies in the app. */}
-          <div className="fixed right-3 top-3 z-40">
+          <div className="fixed right-3 top-[calc(0.75rem+var(--cookie-banner-h,0px))] z-40">
             <LegalMenu />
           </div>
-          <main className="min-h-screen p-4 md:p-6">
+          {/* min-h-screen is taller than what a tablet shows while its toolbars are
+              out, which would add a page scroll under the keypad. */}
+          <main className="min-h-screen p-4 md:p-6 [html[data-keypad=on]_&]:min-h-dvh">
             <ErrorBoundary>
               <Outlet />
             </ErrorBoundary>
