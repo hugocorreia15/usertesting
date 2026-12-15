@@ -9,7 +9,7 @@ import {
   CartesianGrid,
   ResponsiveContainer,
 } from "recharts";
-import { COLORS, CHART_TOOLTIP_STYLE } from "@/lib/chart-constants";
+import { COLORS, CHART_TOOLTIP_PROPS } from "@/lib/chart-constants";
 import { TOP_LEGEND_PROPS } from "@/components/charts/chart-axis";
 import { useAutoEvents } from "@/hooks/use-auto-events";
 import { summarizeAutoEvents } from "@/lib/auto-events";
@@ -33,7 +33,7 @@ export function AutoEventsSummary({
   const summary = summarizeAutoEvents(events, sessionStartedAt);
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle className="text-base">Auto-captured events</CardTitle>
         <p className="text-sm text-muted-foreground">
@@ -65,11 +65,11 @@ export function AutoEventsSummary({
                 }}
               />
               <YAxis fontSize={11} allowDecimals={false} />
-              <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+              <Tooltip {...CHART_TOOLTIP_PROPS} />
               <Legend {...TOP_LEGEND_PROPS} />
-              <Bar dataKey="click" name="Clicks" stackId="a" fill={COLORS.primary} />
-              <Bar dataKey="keydown" name="Keys" stackId="a" fill={COLORS.secondary} />
-              <Bar dataKey="navigation" name="Navigations" stackId="a" fill={COLORS.partial} />
+              <Bar isAnimationActive={false} dataKey="click" name="Clicks" stackId="a" fill={COLORS.primary} />
+              <Bar isAnimationActive={false} dataKey="keydown" name="Keys" stackId="a" fill={COLORS.secondary} />
+              <Bar isAnimationActive={false} dataKey="navigation" name="Navigations" stackId="a" fill={COLORS.partial} />
             </BarChart>
           </ResponsiveContainer>
         )}

@@ -8,6 +8,27 @@ function findChartSvg(container: HTMLElement): SVGSVGElement | null {
   return container.querySelector<SVGSVGElement>("svg.recharts-surface");
 }
 
+/**
+ * Puts the light colours in place of the names the page uses. A file on its own
+ * knows none of those names, and the figure is for white paper also when the
+ * person works in dark.
+ */
+export function resolveColors(markup: string): string {
+  const root = document.documentElement;
+  const dark = root.classList.contains("dark");
+  // Off and on again before anything is painted.
+  if (dark) root.classList.remove("dark");
+  try {
+    const styles = getComputedStyle(root);
+    return markup.replace(
+      /var\((--[\w-]+)\)/g,
+      (name, property: string) => styles.getPropertyValue(property).trim() || name,
+    );
+  } finally {
+    if (dark) root.classList.add("dark");
+  }
+}
+
 function serializeChart(svg: SVGSVGElement): {
   markup: string;
   width: number;
@@ -33,7 +54,7 @@ function serializeChart(svg: SVGSVGElement): {
   bg.setAttribute("fill", "#ffffff");
   clone.insertBefore(bg, clone.firstChild);
 
-  return { markup: new XMLSerializer().serializeToString(clone), width, height };
+  return { markup: resolveColors(new XMLSerializer().serializeToString(clone)), width, height };
 }
 
 function downloadBlob(blob: Blob, filename: string) {

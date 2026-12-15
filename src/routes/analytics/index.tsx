@@ -1,3 +1,4 @@
+import { AnalyticsSummary } from "@/components/charts/analytics-summary";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { PageWrapper } from "@/components/layout/page-wrapper";
@@ -26,18 +27,12 @@ import {
   Cell,
   ResponsiveContainer,
 } from "recharts";
-import {
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
-  Users,
-  Star,
-} from "lucide-react";
-import { COLORS, PIE_COLORS, CHART_TOOLTIP_STYLE } from "@/lib/chart-constants";
+import { COLORS, PIE_COLORS, CHART_TOOLTIP_PROPS } from "@/lib/chart-constants";
 import {
   TASK_AXIS_PROPS,
   CHART_MARGIN,
   TOP_LEGEND_PROPS,
+  SliceLabel,
   ChartScroll,
 } from "@/components/charts/chart-axis";
 import { ExportableChart } from "@/components/charts/exportable-chart";
@@ -111,86 +106,10 @@ function AnalyticsPage() {
 
       {analytics && analytics.summary.totalSessions > 0 && (
         <>
-          {/* Summary stat cards */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <Card data-animate-card className="bg-transparent backdrop-blur-md">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Completed Sessions
-                </CardTitle>
-                <Users className="h-4 w-4 text-indigo-500" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold">
-                  {analytics.summary.totalSessions}
-                </p>
-              </CardContent>
-            </Card>
-            <Card data-animate-card className="bg-transparent backdrop-blur-md">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Avg Completion Rate
-                </CardTitle>
-                <CheckCircle2 className="h-4 w-4 text-teal-500" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold">
-                  {analytics.summary.avgCompletionRate}%
-                </p>
-              </CardContent>
-            </Card>
-            <Card data-animate-card className="bg-transparent backdrop-blur-md">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Avg Task Time
-                </CardTitle>
-                <Clock className="h-4 w-4 text-violet-500" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold">
-                  {analytics.summary.avgTaskTime == null ? "Not timed" : `${analytics.summary.avgTaskTime}s`}
-                </p>
-              </CardContent>
-            </Card>
-            <Card data-animate-card className="bg-transparent backdrop-blur-md">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Total Errors
-                </CardTitle>
-                <AlertTriangle className="h-4 w-4 text-red-500" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold">
-                  {analytics.summary.totalErrors}
-                </p>
-              </CardContent>
-            </Card>
-            <Card data-animate-card className="bg-transparent backdrop-blur-md">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Avg SUS Score
-                </CardTitle>
-                <Star className="h-4 w-4 text-amber-500" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold">
-                  {analytics.summary.avgSusScore != null
-                    ? analytics.summary.avgSusScore
-                    : "—"}
-                </p>
-                {analytics.summary.susCi && (
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    95% CI [{analytics.summary.susCi.low.toFixed(1)},{" "}
-                    {analytics.summary.susCi.high.toFixed(1)}] · n=
-                    {analytics.summary.susCi.n}
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+          <AnalyticsSummary summary={analytics.summary} />
 
           {/* Task Completion Chart */}
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader>
               <CardTitle>Task Completion</CardTitle>
             </CardHeader>
@@ -200,24 +119,22 @@ function AnalyticsPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                   <XAxis {...TASK_AXIS_PROPS} />
                   <YAxis allowDecimals={false} />
-                  <Tooltip
-                    contentStyle={CHART_TOOLTIP_STYLE}
-                  />
+                  <Tooltip {...CHART_TOOLTIP_PROPS} />
                   <Legend {...TOP_LEGEND_PROPS} />
-                  <Bar
+                  <Bar isAnimationActive={false}
                     dataKey="success"
                     stackId="a"
                     fill={COLORS.success}
                     name="Success"
                     radius={[0, 0, 0, 0]}
                   />
-                  <Bar
+                  <Bar isAnimationActive={false}
                     dataKey="partial"
                     stackId="a"
                     fill={COLORS.partial}
                     name="Partial"
                   />
-                  <Bar
+                  <Bar isAnimationActive={false}
                     dataKey="failure"
                     stackId="a"
                     fill={COLORS.failure}
@@ -231,7 +148,7 @@ function AnalyticsPage() {
 
           {/* Time & Efficiency */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="bg-transparent backdrop-blur-md">
+            <Card>
               <CardHeader>
                 <CardTitle>Time per Task (seconds)</CardTitle>
               </CardHeader>
@@ -241,15 +158,15 @@ function AnalyticsPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                     <XAxis {...TASK_AXIS_PROPS} />
                     <YAxis />
-                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                    <Tooltip {...CHART_TOOLTIP_PROPS} />
                     <Legend {...TOP_LEGEND_PROPS} />
-                    <Bar
+                    <Bar isAnimationActive={false}
                       dataKey="avgTime"
                       fill={COLORS.primary}
                       name="Avg Time"
                       radius={[4, 4, 0, 0]}
                     />
-                    <Bar
+                    <Bar isAnimationActive={false}
                       dataKey="optimalTime"
                       fill={COLORS.secondary}
                       name="Optimal Time"
@@ -260,7 +177,7 @@ function AnalyticsPage() {
               </CardContent>
             </Card>
 
-            <Card className="bg-transparent backdrop-blur-md">
+            <Card>
               <CardHeader>
                 <CardTitle>Actions per Task</CardTitle>
               </CardHeader>
@@ -270,15 +187,15 @@ function AnalyticsPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                     <XAxis {...TASK_AXIS_PROPS} />
                     <YAxis />
-                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                    <Tooltip {...CHART_TOOLTIP_PROPS} />
                     <Legend {...TOP_LEGEND_PROPS} />
-                    <Bar
+                    <Bar isAnimationActive={false}
                       dataKey="avgActions"
                       fill={COLORS.tertiary}
                       name="Avg Actions"
                       radius={[4, 4, 0, 0]}
                     />
-                    <Bar
+                    <Bar isAnimationActive={false}
                       dataKey="optimalActions"
                       fill={COLORS.secondary}
                       name="Optimal Actions"
@@ -293,24 +210,21 @@ function AnalyticsPage() {
           {/* Error Analysis */}
           <div className="grid gap-4 lg:grid-cols-2">
             {analytics.errorsByType.length > 0 && (
-              <Card className="bg-transparent backdrop-blur-md">
+              <Card>
                 <CardHeader>
                   <CardTitle>Errors by Type</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <ExportableChart filename="analytics-errors-by-type"><ResponsiveContainer width="100%" height={300}>
                     <PieChart>
-                      <Pie
+                      <Pie isAnimationActive={false}
                         data={analytics.errorsByType}
                         cx="50%"
                         cy="50%"
-                        outerRadius={100}
+                        outerRadius={80}
                         dataKey="count"
                         nameKey="name"
-                        label={(props: any) =>
-                          `${props.name} (${((props.percent ?? 0) * 100).toFixed(0)}%)`
-                        }
-                        labelLine
+                        label={<SliceLabel show="percent" />}
                       >
                         {analytics.errorsByType.map((_, i) => (
                           <Cell
@@ -319,14 +233,14 @@ function AnalyticsPage() {
                           />
                         ))}
                       </Pie>
-                      <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                      <Tooltip {...CHART_TOOLTIP_PROPS} />
                     </PieChart>
                   </ResponsiveContainer></ExportableChart>
                 </CardContent>
               </Card>
             )}
 
-            <Card className="bg-transparent backdrop-blur-md">
+            <Card>
               <CardHeader>
                 <CardTitle>Errors by Task</CardTitle>
               </CardHeader>
@@ -336,10 +250,10 @@ function AnalyticsPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                     <XAxis {...TASK_AXIS_PROPS} />
                     <YAxis allowDecimals={false} />
-                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                    <Bar
+                    <Tooltip {...CHART_TOOLTIP_PROPS} />
+                    <Bar isAnimationActive={false}
                       dataKey="errorCount"
-                      fill={COLORS.failure}
+                      fill={COLORS.error}
                       name="Errors"
                       radius={[4, 4, 0, 0]}
                     />

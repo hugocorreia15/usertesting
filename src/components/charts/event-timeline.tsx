@@ -80,7 +80,7 @@ export function EventTimeline({
               cx={PAD_X + timelinePosition(h.t, duration) * (400 - 2 * PAD_X)}
               cy={TRACK_H / 2}
               r={4}
-              fill="#f59e0b"
+              fill="var(--color-mark-hesitation)"
             >
               <title>{`Hesitation @ ${h.t.toFixed(1)}s${h.label ? ` — ${h.label}` : ""}`}</title>
             </circle>
@@ -96,7 +96,7 @@ export function EventTimeline({
               width={8}
               height={8}
               transform={`rotate(45 ${PAD_X + timelinePosition(e.t, duration) * (400 - 2 * PAD_X)} ${TRACK_H / 2})`}
-              fill="#ef4444"
+              fill="var(--color-mark-error)"
             >
               <title>{`Error @ ${e.t.toFixed(1)}s${e.label ? ` — ${e.label}` : ""}`}</title>
             </rect>

@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,11 +32,12 @@ import {
   PolarRadiusAxis,
   ResponsiveContainer,
 } from "recharts";
-import { COLORS, PIE_COLORS, CHART_TOOLTIP_STYLE } from "@/lib/chart-constants";
+import { COLORS, PIE_COLORS, CHART_TOOLTIP_PROPS } from "@/lib/chart-constants";
 import {
   TASK_AXIS_PROPS,
   CHART_MARGIN,
   TOP_LEGEND_PROPS,
+  SliceLabel,
   PolarTick,
   ChartScroll,
 } from "@/components/charts/chart-axis";
@@ -109,7 +111,7 @@ export const Route = createFileRoute("/sessions/$sessionId/")({
 
 function timeColor(seconds: number | null, optimal: number | null) {
   if (seconds == null || optimal == null) return "";
-  return seconds <= optimal ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400";
+  return seconds <= optimal ? "text-green-700 dark:text-green-400" : "text-red-600 dark:text-red-400";
 }
 
 /** What went wrong: the kind the evaluator pressed, and the note if there is one. */
@@ -124,8 +126,8 @@ function errorColor(count: number) {
 
 function seqColor(rating: number | null) {
   if (rating == null) return "";
-  if (rating >= 5) return "text-green-600 dark:text-green-400";
-  if (rating >= 3) return "text-amber-600 dark:text-amber-400";
+  if (rating >= 5) return "text-green-700 dark:text-green-400";
+  if (rating >= 3) return "text-amber-700 dark:text-amber-400";
   return "text-red-600 dark:text-red-400";
 }
 
@@ -175,7 +177,7 @@ function SessionDetailPage() {
       title={session.templates.name}
       description={`${participantName(session)} — ${session.evaluator_name}`}
       actions={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {session.status === "in_progress" && (
             <Button
               variant="outline"
@@ -241,9 +243,7 @@ function SessionDetailPage() {
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Badge variant="secondary" className="capitalize">
-          {session.status.replace("_", " ")}
-        </Badge>
+        <StatusBadge status={session.status} />
         {session.is_pilot && (
           <HoverTip>
             <HoverTipTrigger asChild>
@@ -306,7 +306,7 @@ function SessionDetailPage() {
 
         <TabsContent value="tasks">
           <div className="space-y-6">
-            <div className="rounded-md border bg-transparent backdrop-blur-md">
+            <div className="rounded-md border bg-card">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -376,7 +376,7 @@ function SessionDetailPage() {
             )}
 
             {(observerNotes?.length ?? 0) > 0 && (
-              <Card className="bg-transparent backdrop-blur-md">
+              <Card>
                 <CardHeader>
                   <CardTitle>Observer Notes</CardTitle>
                 </CardHeader>
@@ -404,7 +404,7 @@ function SessionDetailPage() {
         </TabsContent>
 
         <TabsContent value="questions">
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardContent>
               {reportedByTask.every(({ rows }) => rows.length === 0) ? (
                 <p className="text-muted-foreground">No question answers recorded yet.</p>
@@ -519,7 +519,7 @@ function SessionDetailPage() {
         </TabsContent>
 
         <TabsContent value="errors">
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardContent>
               {taskResults.flatMap((tr) =>
                 tr.error_logs.map((e) => ({
@@ -559,7 +559,7 @@ function SessionDetailPage() {
         </TabsContent>
 
         <TabsContent value="hesitations">
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardContent>
               {taskResults.flatMap((tr) => tr.hesitation_logs).length === 0 ? (
                 <p className="text-muted-foreground">No hesitations logged.</p>
@@ -594,7 +594,7 @@ function SessionDetailPage() {
         </TabsContent>
 
         <TabsContent value="interview">
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardContent>
               {session.interview_answers.length === 0 ? (
                 <p className="text-muted-foreground">No interview questions.</p>
@@ -627,7 +627,7 @@ function SessionDetailPage() {
 
         <TabsContent value="sus">
           <InstrumentScores answers={session.instrument_answers ?? []} />
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardContent>
               {(!session.sus_answers || session.sus_answers.length === 0) ? (
                 <p className="text-muted-foreground">No SUS questionnaire completed.</p>
@@ -644,8 +644,8 @@ function SessionDetailPage() {
                               <p className="text-sm text-muted-foreground">SUS Score</p>
                               <p className={cn(
                                 "text-3xl font-bold",
-                                susScore >= 68 ? "text-green-600 dark:text-green-400" :
-                                susScore >= 51 ? "text-amber-600 dark:text-amber-400" :
+                                susScore >= 68 ? "text-green-700 dark:text-green-400" :
+                                susScore >= 51 ? "text-amber-700 dark:text-amber-400" :
                                 "text-red-600 dark:text-red-400",
                               )}>
                                 {susScore.toFixed(1)}
@@ -713,7 +713,7 @@ function InstrumentScores({ answers }: { answers: InstrumentAnswer[] }) {
   return (
     <div className="mb-4 grid gap-4 lg:grid-cols-2">
       {tlx && (
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">NASA-TLX (Raw)</CardTitle>
           </CardHeader>
@@ -736,7 +736,7 @@ function InstrumentScores({ answers }: { answers: InstrumentAnswer[] }) {
         </Card>
       )}
       {ueq && (
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">UEQ-S</CardTitle>
           </CardHeader>
@@ -777,15 +777,15 @@ function EventTimelines({
   if (withEvents.length === 0) return null;
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle>Event Timeline</CardTitle>
         <p className="text-xs text-muted-foreground">
           <span className="mr-3 inline-flex items-center gap-1">
-            <span className="inline-block h-2 w-2 rotate-45 bg-red-500" /> Error
+            <span className="inline-block h-2 w-2 rotate-45 bg-mark-error" /> Error
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />{" "}
+            <span className="inline-block h-2 w-2 rounded-full bg-mark-hesitation" />{" "}
             Hesitation
           </span>
           {" — hover a marker for details"}
@@ -828,7 +828,7 @@ function JoinCodeBanner({ joinCode }: { joinCode: string }) {
   };
 
   return (
-    <Card className="bg-transparent backdrop-blur-md border-primary/30">
+    <Card className="border-primary/30">
       <CardContent className="flex items-center gap-3 py-3">
         <div className="flex-1">
           <p className="text-xs font-medium text-muted-foreground">
@@ -999,7 +999,7 @@ function AgreementCard({
   if (agreements.length === 0) return null;
 
   return (
-    <Card className="bg-transparent backdrop-blur-md">
+    <Card>
       <CardHeader>
         <CardTitle>Inter-rater Agreement</CardTitle>
         <p className="text-sm text-muted-foreground">
@@ -1148,32 +1148,29 @@ function SessionCharts({
     <div className="space-y-6">
       {/* Row 1: Completion pie + SEQ ratings */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardHeader>
             <CardTitle>Task Completion Status</CardTitle>
           </CardHeader>
           <CardContent>
             <ExportableChart filename="session-task-completion-status"><ResponsiveContainer width="100%" height={280}>
               <PieChart>
-                <Pie
+                <Pie isAnimationActive={false}
                   data={completionPieData}
                   cx="50%"
                   cy="50%"
                   outerRadius={100}
                   dataKey="value"
                   nameKey="name"
-                  label={(props: any) =>
-                    `${props.name} (${props.value})`
-                  }
-                  labelLine
+                  label={<SliceLabel show="count" />}
                 >
                   {completionPieData.map((entry, i) => {
                     const colorMap: Record<string, string> = {
                       Success: COLORS.success,
                       Partial: COLORS.partial,
                       Failure: COLORS.failure,
-                      Skipped: "#94a3b8",
-                      Pending: "#64748b",
+                      Skipped: COLORS.skipped,
+                      Pending: COLORS.pending,
                     };
                     return (
                       <Cell
@@ -1183,14 +1180,14 @@ function SessionCharts({
                     );
                   })}
                 </Pie>
-                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                <Tooltip {...CHART_TOOLTIP_PROPS} />
               </PieChart>
             </ResponsiveContainer></ExportableChart>
           </CardContent>
         </Card>
 
         {seqData.length > 0 && (
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader>
               <CardTitle>SEQ Ratings per Task</CardTitle>
             </CardHeader>
@@ -1200,10 +1197,10 @@ function SessionCharts({
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                   <XAxis {...TASK_AXIS_PROPS} />
                   <YAxis domain={[0, 7]} />
-                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                  <Bar
+                  <Tooltip {...CHART_TOOLTIP_PROPS} />
+                  <Bar isAnimationActive={false}
                     dataKey="seq"
-                    fill={COLORS.quaternary}
+                    fill={COLORS.primary}
                     name="SEQ (1–7)"
                     radius={[4, 4, 0, 0]}
                   />
@@ -1216,7 +1213,7 @@ function SessionCharts({
 
       {/* Row 2: Time vs Optimal + Actions vs Optimal */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardHeader>
             <CardTitle>Time vs Optimal (seconds)</CardTitle>
           </CardHeader>
@@ -1226,15 +1223,15 @@ function SessionCharts({
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                 <XAxis {...TASK_AXIS_PROPS} />
                 <YAxis />
-                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                <Tooltip {...CHART_TOOLTIP_PROPS} />
                 <Legend {...TOP_LEGEND_PROPS} />
-                <Bar
+                <Bar isAnimationActive={false}
                   dataKey="actual"
                   fill={COLORS.primary}
                   name="Actual Time"
                   radius={[4, 4, 0, 0]}
                 />
-                <Bar
+                <Bar isAnimationActive={false}
                   dataKey="optimal"
                   fill={COLORS.secondary}
                   name="Optimal Time"
@@ -1245,7 +1242,7 @@ function SessionCharts({
           </CardContent>
         </Card>
 
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardHeader>
             <CardTitle>Actions vs Optimal</CardTitle>
           </CardHeader>
@@ -1255,15 +1252,15 @@ function SessionCharts({
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                 <XAxis {...TASK_AXIS_PROPS} />
                 <YAxis allowDecimals={false} />
-                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                <Tooltip {...CHART_TOOLTIP_PROPS} />
                 <Legend {...TOP_LEGEND_PROPS} />
-                <Bar
+                <Bar isAnimationActive={false}
                   dataKey="actual"
                   fill={COLORS.tertiary}
                   name="Actual Actions"
                   radius={[4, 4, 0, 0]}
                 />
-                <Bar
+                <Bar isAnimationActive={false}
                   dataKey="optimal"
                   fill={COLORS.secondary}
                   name="Optimal Actions"
@@ -1277,7 +1274,7 @@ function SessionCharts({
 
       {/* Row 3: Errors & Hesitations + Error type pie (if available) */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardHeader>
             <CardTitle>Errors & Hesitations per Task</CardTitle>
           </CardHeader>
@@ -1287,17 +1284,17 @@ function SessionCharts({
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                 <XAxis {...TASK_AXIS_PROPS} />
                 <YAxis allowDecimals={false} />
-                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                <Tooltip {...CHART_TOOLTIP_PROPS} />
                 <Legend {...TOP_LEGEND_PROPS} />
-                <Bar
+                <Bar isAnimationActive={false}
                   dataKey="errors"
-                  fill={COLORS.failure}
+                  fill={COLORS.error}
                   name="Errors"
                   radius={[4, 4, 0, 0]}
                 />
-                <Bar
+                <Bar isAnimationActive={false}
                   dataKey="hesitations"
-                  fill={COLORS.quaternary}
+                  fill={COLORS.hesitation}
                   name="Hesitations"
                   radius={[4, 4, 0, 0]}
                 />
@@ -1307,7 +1304,7 @@ function SessionCharts({
         </Card>
 
         {hasErrors && (
-          <Card className="bg-transparent backdrop-blur-md">
+          <Card>
             <CardHeader>
               <CardTitle>Errors by Task</CardTitle>
             </CardHeader>
@@ -1325,10 +1322,10 @@ function SessionCharts({
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                   <XAxis {...TASK_AXIS_PROPS} />
                   <YAxis allowDecimals={false} />
-                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                  <Bar
+                  <Tooltip {...CHART_TOOLTIP_PROPS} />
+                  <Bar isAnimationActive={false}
                     dataKey="errorCount"
-                    fill={COLORS.failure}
+                    fill={COLORS.error}
                     name="Errors"
                     radius={[4, 4, 0, 0]}
                   />
@@ -1343,7 +1340,7 @@ function SessionCharts({
       {radarData.length > 0 && radarData.some(
         (d) => d["Time Efficiency"] > 0 || d["Action Efficiency"] > 0 || d["SEQ Score"] > 0,
       ) && (
-        <Card className="bg-transparent backdrop-blur-md">
+        <Card>
           <CardHeader>
             <CardTitle>Task Performance Radar</CardTitle>
           </CardHeader>
@@ -1353,36 +1350,36 @@ function SessionCharts({
                 <PolarGrid stroke="var(--color-border)" />
                 <PolarAngleAxis dataKey="task" tick={<PolarTick />} />
                 <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 9 }} />
-                <Radar
+                <Radar isAnimationActive={false}
                   name="Time Efficiency"
                   dataKey="Time Efficiency"
                   stroke={COLORS.primary}
                   fill={COLORS.primary}
                   fillOpacity={0.15}
                 />
-                <Radar
+                <Radar isAnimationActive={false}
                   name="Action Efficiency"
                   dataKey="Action Efficiency"
                   stroke={COLORS.secondary}
                   fill={COLORS.secondary}
                   fillOpacity={0.15}
                 />
-                <Radar
+                <Radar isAnimationActive={false}
                   name="SEQ Score"
                   dataKey="SEQ Score"
                   stroke={COLORS.quaternary}
                   fill={COLORS.quaternary}
                   fillOpacity={0.15}
                 />
-                <Radar
+                <Radar isAnimationActive={false}
                   name="Error Free"
                   dataKey="Error Free"
-                  stroke={COLORS.failure}
-                  fill={COLORS.failure}
+                  stroke={COLORS.tertiary}
+                  fill={COLORS.tertiary}
                   fillOpacity={0.1}
                 />
                 <Legend {...TOP_LEGEND_PROPS} />
-                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                <Tooltip {...CHART_TOOLTIP_PROPS} />
               </RadarChart>
             </ResponsiveContainer></ExportableChart>
           </CardContent>
@@ -1406,7 +1403,7 @@ function ConsentBadge({ session }: { session: TestSessionWithRelations }) {
   if (session.consent_accepted_at) {
     return (
       <Badge variant="outline" className="gap-1">
-        <ShieldCheck className="h-3 w-3 text-green-600 dark:text-green-400" />
+        <ShieldCheck className="h-3 w-3 text-green-700 dark:text-green-400" />
         Consent{" "}
         {session.consent_method === "join_form" ? "accepted" : "recorded"}{" "}
         {new Date(session.consent_accepted_at).toLocaleDateString()}
