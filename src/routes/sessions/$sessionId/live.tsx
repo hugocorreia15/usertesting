@@ -25,6 +25,7 @@ import type { CompletionStatus } from "@/lib/constants";
 
 import { closingStepsComplete } from "@/lib/participant-live";
 import { duringQuestions, afterQuestions } from "@/lib/answer-timing";
+import { duringIdsOnClose, duringIdsOnSkip, fieldsNotOnScreen, runReset, saveAnswers } from "@/lib/live-decisions";
 export const Route = createFileRoute("/sessions/$sessionId/live")({
   component: LiveSessionPage,
 });
@@ -59,6 +60,7 @@ function LiveSessionPage() {
   const [pendingStatus, setPendingStatus] = useState<CompletionStatus | null>(null);
   const [waitingForSus, setWaitingForSus] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [savingAnswers, setSavingAnswers] = useState(false);
   const upsertTaskQuestionAnswer = useUpsertTaskQuestionAnswer();
   const resetTaskResult = useResetTaskResult();
   // Corrections leave no trace in the results, so they are recorded as they
@@ -175,7 +177,11 @@ function LiveSessionPage() {
   // Fields shown on the participant's tablet only exist in join-code sessions.
   const fields = duringQuestions(currentTaskResult?.template_tasks?.task_questions);
   const showDuringPanel = !!session?.join_code && fields.length > 0;
-  const { data: duringAnswers } = useDuringTaskAnswers(currentTaskResult?.id, showDuringPanel);
+  // Not on the "All Tasks Completed" screen: nobody is watching the panel.
+  const { data: duringAnswers, isError: duringFailed } = useDuringTaskAnswers(
+    currentTaskResult?.id,
+    showDuringPanel && !waitingForSus,
+  );
 
   if (isLoading || !session || !template) {
     return <p className="p-6 text-muted-foreground">Loading session...</p>;
@@ -230,6 +236,8 @@ function LiveSessionPage() {
         completion_status: "skipped",
         time_seconds: timer.seconds,
         action_count: actionCount,
+        // A skipped task has no list, also one left by an earlier close.
+        during_question_ids: duringIdsOnSkip(showDuringPanel),
       });
     }
     advanceToNext();
@@ -248,8 +256,12 @@ function LiveSessionPage() {
         hesitation_count: hesitationCount,
         seq_rating: rating,
         // Which fields were on screen, so a blank can be told from a field
-        // nobody was asked. A skipped task has none.
-        ...(showDuringPanel && { during_question_ids: fields.map((q) => q.id) }),
+        // nobody was asked. A second close keeps the first one's list.
+        during_question_ids: duringIdsOnClose(
+          showDuringPanel,
+          fields.map((q) => q.id),
+          currentTaskResult.during_question_ids,
+        ),
       });
     }
     // If session has a join_code, participant answers questions on their side
@@ -267,15 +279,20 @@ function LiveSessionPage() {
   };
 
   const handleTaskQuestionsSubmit = async (answers: TaskQuestionAnswerData[]) => {
+    if (savingAnswers) return;
+    setSavingAnswers(true);
+    // Stay on the form until everything is saved, so nothing typed is lost.
+    const saved = currentTaskResult
+      ? await saveAnswers(
+          answers,
+          (answer) =>
+            upsertTaskQuestionAnswer.mutateAsync({ task_result_id: currentTaskResult.id, ...answer }),
+          toast,
+        )
+      : true;
+    setSavingAnswers(false);
+    if (!saved) return;
     setShowTaskQuestions(false);
-    if (currentTaskResult) {
-      for (const answer of answers) {
-        await upsertTaskQuestionAnswer.mutateAsync({
-          task_result_id: currentTaskResult.id,
-          ...answer,
-        });
-      }
-    }
     advanceToNext();
   };
 
@@ -335,14 +352,9 @@ function LiveSessionPage() {
       taskIndex: currentTaskIndex,
       timerSeconds: timer.seconds,
     });
-    if (currentTaskResult) {
-      try {
-        await resetTaskResult.mutateAsync(currentTaskResult.id);
-      } catch {
-        // Counters stay: part of the task may still be in the database.
-        toast.error("The task was not fully reset. Try again.");
-        return;
-      }
+    // On failure the counters stay: part of the task may still be in the database.
+    if (currentTaskResult && !(await runReset(() => resetTaskResult.mutateAsync(currentTaskResult.id), toast))) {
+      return;
     }
     resetLiveCounters();
     toast.success("Task reset");
@@ -449,7 +461,7 @@ function LiveSessionPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4">
-      <div className={showDuringPanel ? "grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_18rem]" : undefined}>
+      <div className={showDuringPanel ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]" : undefined}>
         <TaskNavigator
           tasks={taskResults.map((tr) => tr.template_tasks)}
           currentIndex={currentTaskIndex}
@@ -462,8 +474,9 @@ function LiveSessionPage() {
         {showDuringPanel && (
           <DuringAnswersPanel
             questions={fields}
-            answers={duringAnswers ?? []}
-            notOnScreen={blockedForParticipant}
+            answers={duringAnswers}
+            failed={duringFailed}
+            notOnScreen={fieldsNotOnScreen(blockedForParticipant, currentTaskResult?.completion_status)}
           />
         )}
       </div>
@@ -551,6 +564,7 @@ function LiveSessionPage() {
         questions={currentTaskResult?.template_tasks?.task_questions ?? []}
         storagePath={`${session.user_id}/${sessionId}/${currentTaskResult?.id}`}
         taskResultId={currentTaskResult?.id ?? ""}
+        saving={savingAnswers}
         onSubmit={handleTaskQuestionsSubmit}
       />
     </div>

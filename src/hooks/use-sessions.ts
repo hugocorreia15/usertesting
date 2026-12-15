@@ -293,9 +293,11 @@ export function useResetTaskResult() {
         .eq("task_result_id", taskResultId);
       if (hErr) throw hErr;
     },
-    onSuccess: () => {
+    // Also after a failure: the first step has already stamped and cleared
+    // the task, so what is cached is stale either way. The panel is read again
+    // so it does not show old numbers until its next poll.
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ["sessions"] });
-      // So the cockpit's panel does not show old numbers until its next poll.
       qc.invalidateQueries({ queryKey: ["during-answers"] });
     },
   });

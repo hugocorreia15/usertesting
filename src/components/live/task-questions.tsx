@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { MediaCapture } from "@/components/live/media-capture";
 import { duringQuestions, afterQuestions } from "@/lib/answer-timing";
-import { parseTypedNumber } from "@/lib/number-answer";
+import { numberAnswerColumns, parseTypedNumber } from "@/lib/number-answer";
 import type { TaskQuestion } from "@/types";
 
 interface TaskQuestionsDialogProps {
@@ -22,6 +22,8 @@ interface TaskQuestionsDialogProps {
   storagePath: string;
   /** What the answers belong to. A new task result starts the form afresh. */
   taskResultId: string;
+  /** Answers are being saved: Continue waits, so a double click saves once. */
+  saving?: boolean;
   onSubmit: (answers: TaskQuestionAnswerData[]) => void;
 }
 
@@ -53,6 +55,7 @@ function TaskQuestionsForm({
   open,
   questions,
   storagePath,
+  saving = false,
   onSubmit,
 }: TaskQuestionsDialogProps) {
   const during = duringQuestions(questions);
@@ -68,7 +71,8 @@ function TaskQuestionsForm({
   const updateAnswer = (id: string, data: Partial<TaskQuestionAnswerData>) => {
     setAnswers((prev) => ({
       ...prev,
-      [id]: { ...prev[id], ...data },
+      // A question added after the form was made has no entry yet.
+      [id]: { ...prev[id], ...data, question_id: id },
     }));
   };
 
@@ -81,23 +85,16 @@ function TaskQuestionsForm({
     // A blank during-task field is not an answer, and no times are recorded:
     // there is no participant device to time them.
     for (const q of during) {
-      const a = answers[q.id];
-      if (a?.not_understood) {
-        out.push({ question_id: q.id, not_understood: true });
-        continue;
+      const a = answers[q.id] ?? { question_id: q.id };
+      const columns = numberAnswerColumns(a.answer_text ?? "", !!a.not_understood);
+      if (columns.not_understood || columns.number_value !== null) {
+        out.push({ question_id: q.id, ...columns });
       }
-      const parsed = parseTypedNumber(a?.answer_text?.trim() ?? "");
-      if (parsed) out.push({ question_id: q.id, answer_text: parsed.text, number_value: parsed.value });
     }
     for (const q of after) {
-      const a = answers[q.id];
+      const a = answers[q.id] ?? { question_id: q.id };
       if (q.question_type === "number") {
-        const parsed = parseTypedNumber(a?.answer_text?.trim() ?? "");
-        out.push(
-          parsed
-            ? { question_id: q.id, answer_text: parsed.text, number_value: parsed.value }
-            : { question_id: q.id },
-        );
+        out.push({ question_id: q.id, ...numberAnswerColumns(a.answer_text ?? "", false) });
       } else {
         out.push(a);
       }
@@ -122,7 +119,7 @@ function TaskQuestionsForm({
                 <QuestionField
                   key={q.id}
                   question={q}
-                  value={answers[q.id]}
+                  value={answers[q.id] ?? { question_id: q.id }}
                   storagePath={storagePath}
                   allowNotUnderstood
                   onChange={(data) => updateAnswer(q.id, data)}
@@ -134,14 +131,14 @@ function TaskQuestionsForm({
             <QuestionField
               key={q.id}
               question={q}
-              value={answers[q.id]}
+              value={answers[q.id] ?? { question_id: q.id }}
               storagePath={storagePath}
               onChange={(data) => updateAnswer(q.id, data)}
             />
           ))}
         </div>
         <div className="flex justify-end pt-2">
-          <Button onClick={handleSubmit} disabled={invalid}>Continue</Button>
+          <Button onClick={handleSubmit} disabled={invalid || saving}>Continue</Button>
         </div>
       </DialogContent>
     </Dialog>

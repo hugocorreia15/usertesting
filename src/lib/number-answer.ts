@@ -83,3 +83,25 @@ export function parseTypedNumber(input: string): { text: string; value: number }
   const value = Number(`${whole}.${match[2]}`);
   return { text: keypadForm(value) ?? `${whole}.${match[2]}`, value };
 }
+
+/** The three columns that make up a number answer, always written together. */
+export interface NumberAnswerColumns {
+  answer_text: string | null;
+  number_value: number | null;
+  not_understood: boolean;
+}
+
+/**
+ * What to write for a number answer typed on a keyboard.
+ *
+ * All three columns are sent every time, with explicit null and false: an
+ * upsert that leaves one out keeps the old value, and a stored 1.5 next to a
+ * new "didn't catch it" is refused by the database (not_understood and a
+ * number exclude each other). Blank text clears the answer.
+ */
+export function numberAnswerColumns(text: string, notUnderstood: boolean): NumberAnswerColumns {
+  if (notUnderstood) return { answer_text: null, number_value: null, not_understood: true };
+  const parsed = parseTypedNumber(text);
+  if (!parsed) return { answer_text: null, number_value: null, not_understood: false };
+  return { answer_text: parsed.text, number_value: parsed.value, not_understood: false };
+}
