@@ -1,119 +1,188 @@
+import { useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageWrapper } from "@/components/layout/page-wrapper";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SessionRow, SessionRowsLoading, type ListedSession } from "@/components/sessions/session-row";
+import { TapeKey } from "@/components/sessions/session-tape";
 import { Button } from "@/components/ui/button";
-import { useTemplates } from "@/hooks/use-templates";
+import { EmptyState } from "@/components/ui/empty-state";
+import { NoNumber, Stat } from "@/components/ui/stat";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useParticipants } from "@/hooks/use-participants";
+import { useParticipantSessions } from "@/hooks/use-participant-sessions";
+import { useAverageSus, useSessionTapes } from "@/hooks/use-session-tapes";
 import { useSessions } from "@/hooks/use-sessions";
-import { FileText, Users, ClipboardList, Plus } from "lucide-react";
+import { useTemplates } from "@/hooks/use-templates";
+import { latestFirst } from "@/lib/session-date";
+import type { SessionTape } from "@/lib/session-tape";
 
 export const Route = createFileRoute("/")({
   component: Dashboard,
 });
 
-function Dashboard() {
-  const { data: templates } = useTemplates();
-  const { data: participants } = useParticipants();
-  const { data: sessions } = useSessions();
+const cardClass = "rounded-xl border bg-card shadow-sm";
 
-  const completedSessions =
-    sessions?.filter((s: any) => s.status === "completed").length ?? 0;
+/** The session that was left open, with the way back into it. */
+function OpenSession({ session, tape }: { session: ListedSession; tape: SessionTape | undefined }) {
+  const next = tape?.next;
+  return (
+    <section
+      aria-label="Session in progress"
+      className={`${cardClass} flex flex-wrap items-center gap-x-7 gap-y-4 px-5 py-5 sm:px-6`}
+    >
+      <div className="min-w-0 flex-[1_1_320px]">
+        <StatusBadge status={session.status} />
+        <h2 className="mt-2 text-xl font-bold">{session.templates?.name}</h2>
+        <p className="text-muted-foreground">
+          {session.participants?.name ?? "No participant"}
+          {next && `, task ${next.number} of ${tape.tasks}${next.name && `: ${next.name}`}`}
+          {tape && !next && ", every task has an outcome"}
+        </p>
+        {tape && tape.tasks > 0 && (
+          <div aria-hidden="true" className="mt-3 flex max-w-[340px] gap-1">
+            {Array.from({ length: tape.tasks }, (_, i) => (
+              <span
+                key={i}
+                className={`h-1.5 flex-1 rounded-full ${i < tape.closed ? "bg-primary" : "bg-border"}`}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+      <Button asChild size="lg">
+        <Link to="/sessions/$sessionId/live" params={{ sessionId: session.id }}>
+          Resume
+        </Link>
+      </Button>
+    </section>
+  );
+}
+
+const RECENT = 5;
+
+function Dashboard() {
+  const templates = useTemplates();
+  const participants = useParticipants();
+  const sessionsQuery = useSessions();
+  const sessions = useMemo(
+    () => sessionsQuery.data && latestFirst(sessionsQuery.data as ListedSession[]),
+    [sessionsQuery.data],
+  );
+  const { data: takingPart } = useParticipantSessions();
+  const sus = useAverageSus();
+
+  const open = sessions?.filter((s) => s.status === "in_progress") ?? [];
+  const recent = sessions?.slice(0, RECENT) ?? [];
+  const shown = [...new Set([...open.slice(0, 1), ...recent].map((s) => s.id))];
+  const { data: tapes } = useSessionTapes(shown);
+
+  const description =
+    open.length === 0
+      ? "Overview of your usability testing"
+      : open.length === 1
+        ? "One session is still open. Pick it up where you left it."
+        : `${open.length} sessions are still open. This is the latest.`;
 
   return (
-    <PageWrapper title="Dashboard" description="Overview of your usability testing">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Card data-animate-card className="bg-transparent backdrop-blur-md transition-all duration-200 hover:bg-muted/50 hover:-translate-y-0.5">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Templates</CardTitle>
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 dark:bg-indigo-500/10">
-              <FileText className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{templates?.length ?? 0}</div>
-          </CardContent>
-        </Card>
-        <Card data-animate-card className="bg-transparent backdrop-blur-md transition-all duration-200 hover:bg-muted/50 hover:-translate-y-0.5">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Participants</CardTitle>
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-100 dark:bg-teal-500/10">
-              <Users className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {participants?.length ?? 0}
-            </div>
-          </CardContent>
-        </Card>
-        <Card data-animate-card className="bg-transparent backdrop-blur-md transition-all duration-200 hover:bg-muted/50 hover:-translate-y-0.5">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">
-              Sessions (Completed)
-            </CardTitle>
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-100 dark:bg-violet-500/10">
-              <ClipboardList className="h-4 w-4 text-violet-600 dark:text-violet-400" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {completedSessions} / {sessions?.length ?? 0}
-            </div>
-          </CardContent>
-        </Card>
+    <PageWrapper
+      title="Dashboard"
+      description={description}
+      actions={
+        <>
+          <Button asChild variant="outline">
+            <Link to="/templates/new">New Template</Link>
+          </Button>
+          <Button asChild variant="outline" className="max-sm:hidden">
+            <Link to="/participants/new">New Participant</Link>
+          </Button>
+          <Button asChild>
+            <Link to="/sessions/new" search={{}}>
+              New Session
+            </Link>
+          </Button>
+        </>
+      }
+    >
+      {open.length > 0 && <OpenSession session={open[0]} tape={tapes?.[open[0].id]} />}
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat label="Templates" to="/templates" ready={!!templates.data}>
+          {templates.data?.length}
+        </Stat>
+        <Stat label="Participants" to="/participants" ready={!!participants.data}>
+          {participants.data?.length}
+        </Stat>
+        <Stat
+          label="Sessions completed"
+          to="/sessions"
+          ready={!!sessions}
+          note={`of ${sessions?.length}`}
+        >
+          {sessions?.filter((s) => s.status === "completed").length}
+        </Stat>
+        <Stat
+          label="Average SUS, all templates"
+          to="/analytics"
+          ready={!sus.isPending}
+        >
+          {sus.data ? (
+            sus.data.score.toFixed(1)
+          ) : (
+            <NoNumber>None yet</NoNumber>
+          )}
+        </Stat>
       </div>
 
-      <div className="flex flex-wrap gap-3">
-        <Button asChild>
-          <Link to="/templates/new">
-            <Plus className="mr-2 h-4 w-4" />
-            New Template
-          </Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link to="/participants/new">
-            <Plus className="mr-2 h-4 w-4" />
-            New Participant
-          </Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link to="/sessions/new" search={{}}>
-            <Plus className="mr-2 h-4 w-4" />
-            New Session
-          </Link>
-        </Button>
-      </div>
-
-      {sessions && sessions.length > 0 && (
-        <Card className="bg-transparent backdrop-blur-md">
-          <CardHeader>
-            <CardTitle>Recent Sessions</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {sessions.slice(0, 5).map((session: any) => (
-                <Link
-                  key={session.id}
-                  to="/sessions/$sessionId"
-                  params={{ sessionId: session.id }}
-                  className="flex items-center justify-between rounded-md border p-3 transition-all duration-200 hover:bg-muted hover:border-l-2 hover:border-l-accent"
-                >
-                  <div>
-                    <p className="font-medium">{session.templates?.name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {session.participants?.name} &middot;{" "}
-                      {session.evaluator_name}
-                    </p>
-                  </div>
-                  <span className="text-xs capitalize text-muted-foreground">
-                    {session.status}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+      {takingPart && takingPart.length > 0 && (
+        <p className={`${cardClass} flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6`}>
+          <span>
+            You take part in {takingPart.length === 1 ? "one session" : `${takingPart.length} sessions`} yourself.
+          </span>
+          <Button asChild variant="outline" size="sm">
+            <Link to="/my-sessions">See them</Link>
+          </Button>
+        </p>
       )}
+
+      <section className={`${cardClass} overflow-hidden`}>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 pb-2.5 pt-3.5 sm:px-6">
+          <h2 className="text-[17px] font-bold">Recent sessions</h2>
+          {recent.length > 0 && (
+            <div className="flex flex-wrap items-center gap-4">
+              <TapeKey />
+              <Button asChild variant="ghost" size="sm" className="text-primary">
+                <Link to="/sessions">All sessions</Link>
+              </Button>
+            </div>
+          )}
+        </div>
+        {sessionsQuery.isPending ? (
+          <SessionRowsLoading />
+        ) : sessionsQuery.isError ? (
+          <p className="px-6 py-8 text-center text-muted-foreground">
+            The sessions could not be read. Check the connection and reload the page.
+          </p>
+        ) : recent.length === 0 ? (
+          <EmptyState
+            framed={false}
+            variant="sessions"
+            title="No sessions yet"
+            description="A session is one participant going through one template. Create a template first, then a session."
+            action={
+              <Button asChild>
+                <Link to={templates.data?.length ? "/sessions/new" : "/templates/new"}>
+                  {templates.data?.length ? "New Session" : "New Template"}
+                </Link>
+              </Button>
+            }
+          />
+        ) : (
+          <ul>
+            {recent.map((s) => (
+              <SessionRow key={s.id} session={s} tape={tapes?.[s.id]} />
+            ))}
+          </ul>
+        )}
+      </section>
     </PageWrapper>
   );
 }

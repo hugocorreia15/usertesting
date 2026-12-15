@@ -1,8 +1,9 @@
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Link } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { COLORS, CHART_TOOLTIP_STYLE } from "@/lib/chart-constants";
+import { COLORS, CHART_TOOLTIP_PROPS } from "@/lib/chart-constants";
 import { calculateSusScore, getSusLabel } from "@/lib/sus";
 import {
   computeSessionAverages,
@@ -18,15 +19,6 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { ExternalLink } from "lucide-react";
-
-const statusStyles: Record<string, string> = {
-  planned:
-    "ring-1 ring-amber-400/30 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/20",
-  in_progress:
-    "ring-1 ring-indigo-400/30 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-400/20",
-  completed:
-    "ring-1 ring-emerald-400/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/20",
-};
 
 interface TemplateSessionsTabProps {
   sessions: TestSessionWithRelations[];
@@ -48,7 +40,7 @@ function CompletionDonut({ session }: { session: TestSessionWithRelations }) {
     ...(remaining > 0 ? [{ name: "Pending", value: remaining }] : []),
   ].filter((d) => d.value > 0);
 
-  const colors = [COLORS.success, COLORS.partial, COLORS.failure, "#d1d5db"];
+  const colors = [COLORS.success, COLORS.partial, COLORS.failure, COLORS.skipped];
 
   if (data.length === 0) {
     return (
@@ -63,7 +55,7 @@ function CompletionDonut({ session }: { session: TestSessionWithRelations }) {
       <p className="mb-1 text-xs font-medium text-muted-foreground">Completion</p>
       <ResponsiveContainer width="100%" height={130}>
         <PieChart>
-          <Pie
+          <Pie isAnimationActive={false}
             data={data}
             cx="50%"
             cy="50%"
@@ -91,7 +83,7 @@ function CompletionDonut({ session }: { session: TestSessionWithRelations }) {
               />
             ))}
           </Pie>
-          <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+          <Tooltip {...CHART_TOOLTIP_PROPS} />
         </PieChart>
       </ResponsiveContainer>
     </div>
@@ -122,9 +114,9 @@ function SessionAverages({ session }: { session: TestSessionWithRelations }) {
   const effColor =
     timeEfficiency != null
       ? timeEfficiency >= 80
-        ? "text-green-600 dark:text-green-400"
+        ? "text-green-700 dark:text-green-400"
         : timeEfficiency >= 50
-          ? "text-amber-600 dark:text-amber-400"
+          ? "text-amber-700 dark:text-amber-400"
           : "text-red-600 dark:text-red-400"
       : "";
 
@@ -202,7 +194,7 @@ export function TemplateSessionsTab({ sessions }: TemplateSessionsTabProps) {
         const susScore = calculateSusScore(session.sus_answers || []);
 
         return (
-          <Card key={session.id} className="flex flex-col bg-transparent backdrop-blur-md">
+          <Card key={session.id} className="flex flex-col">
             {/* Header */}
             <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-3">
               <div className="space-y-1">
@@ -214,11 +206,7 @@ export function TemplateSessionsTab({ sessions }: TemplateSessionsTabProps) {
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <span
-                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${statusStyles[session.status] || ""}`}
-                >
-                  {session.status.replace("_", " ")}
-                </span>
+                <StatusBadge status={session.status} />
                 {session.is_pilot && (
                   <Badge variant="outline" className="ml-2">
                     Pilot

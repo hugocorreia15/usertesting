@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { activeProtocol } from "@/lib/active-protocol";
 import { useState } from "react";
 import { PageWrapper } from "@/components/layout/page-wrapper";
+import { TemplatePages } from "@/components/layout/page-switch";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -41,7 +42,7 @@ function MyTemplatesPage() {
 
   return (
     <PageWrapper help="templates"
-      title="My Templates"
+      title="Templates"
       description="Templates you've created"
       actions={
         <Button asChild>
@@ -52,6 +53,7 @@ function MyTemplatesPage() {
         </Button>
       }
     >
+      <TemplatePages />
       {isLoading && <p className="text-muted-foreground">Loading...</p>}
       {templates && templates.length === 0 && (
         <EmptyState
@@ -72,7 +74,7 @@ function MyTemplatesPage() {
         {templates?.map((t) => (
           <Card
             key={t.id}
-            className="group relative cursor-pointer bg-transparent backdrop-blur-md transition-all duration-200 hover:bg-muted/50 hover:-translate-y-0.5"
+            className="group relative cursor-pointer transition-all duration-200 hover:bg-card-hover hover:-translate-y-0.5"
             onClick={() => setPreviewTemplate(t)}
           >
             <CardHeader>
@@ -138,7 +140,7 @@ function MyTemplatesPage() {
           <Separator />
           <div className="space-y-3">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Description
               </p>
               <p className="mt-1 text-sm text-foreground">
@@ -235,7 +237,7 @@ function MyTemplatesPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="hover:bg-destructive hover:text-white hover:border-destructive"
+                  className="hover:border-destructive hover:bg-destructive hover:text-destructive-foreground"
                   onClick={() => {
                     setPreviewTemplate(null);
                     setDeleteTarget(previewTemplate);
