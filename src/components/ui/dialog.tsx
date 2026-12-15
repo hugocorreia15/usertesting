@@ -1,22 +1,14 @@
 import * as React from "react"
 import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
-import { AnimatePresence, motion } from "framer-motion"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 
-const DialogContext = React.createContext<{ open: boolean }>({ open: false })
-
 function Dialog({
-  open,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return (
-    <DialogContext.Provider value={{ open: !!open }}>
-      <DialogPrimitive.Root data-slot="dialog" open={open} {...props} />
-    </DialogContext.Provider>
-  )
+  return <DialogPrimitive.Root data-slot="dialog" {...props} />
 }
 
 function DialogTrigger({
@@ -44,21 +36,9 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
-      forceMount
-      asChild
+      className={cn("layer-shade fixed inset-0 z-50 bg-black/50", className)}
       {...props}
-    >
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
-        className={cn(
-          "fixed inset-0 z-50 bg-black/60 backdrop-blur-sm",
-          className
-        )}
-      />
-    </DialogPrimitive.Overlay>
+    />
   )
 }
 
@@ -70,64 +50,29 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
-  const { open } = React.useContext(DialogContext)
-
   return (
-    <AnimatePresence>
-      {open && (
-        <DialogPortal data-slot="dialog-portal" forceMount>
-          <DialogOverlay />
-          <DialogPrimitive.Content
-            data-slot="dialog-content"
-            forceMount
-            asChild
-            {...props}
+    <DialogPortal data-slot="dialog-portal">
+      <DialogOverlay />
+      <DialogPrimitive.Content
+        data-slot="dialog-content"
+        className={cn(
+          "layer-dialog bg-popover text-popover-foreground fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-hidden rounded-[14px] border p-6 shadow-2xl outline-none sm:max-w-lg",
+          className
+        )}
+        {...props}
+      >
+        {children}
+        {showCloseButton && (
+          <DialogPrimitive.Close
+            data-slot="dialog-close"
+            className="absolute top-3 right-3 grid size-8 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
-            <motion.div
-              initial={{
-                opacity: 0,
-                scale: 0.4,
-                scaleX: 0.1,
-                borderRadius: "2rem",
-              }}
-              animate={{
-                opacity: 1,
-                scale: 1,
-                scaleX: 1,
-                borderRadius: "0.75rem",
-              }}
-              exit={{
-                opacity: 0,
-                scale: 0.4,
-                scaleX: 0.1,
-                borderRadius: "2rem",
-              }}
-              transition={{
-                type: "spring",
-                stiffness: 320,
-                damping: 26,
-                mass: 0.8,
-              }}
-              className={cn(
-                "bg-background fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-hidden border p-6 shadow-2xl outline-none sm:max-w-lg",
-                className
-              )}
-            >
-              {children}
-              {showCloseButton && (
-                <DialogPrimitive.Close
-                  data-slot="dialog-close"
-                  className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-                >
-                  <XIcon />
-                  <span className="sr-only">Close</span>
-                </DialogPrimitive.Close>
-              )}
-            </motion.div>
-          </DialogPrimitive.Content>
-        </DialogPortal>
-      )}
-    </AnimatePresence>
+            <XIcon />
+            <span className="sr-only">Close</span>
+          </DialogPrimitive.Close>
+        )}
+      </DialogPrimitive.Content>
+    </DialogPortal>
   )
 }
 
