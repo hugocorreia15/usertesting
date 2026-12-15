@@ -1,3 +1,4 @@
+import { Wordmark } from "@/components/layout/wordmark";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -68,13 +69,9 @@ function CompleteProfilePage() {
 
   return (
     <div className="flex pt-24 items-center justify-center p-4">
-      <Card className="w-full max-w-md border-border/50 bg-card/80 backdrop-blur-xl shadow-xl">
+      <Card className="w-full max-w-md shadow-xl">
         <CardHeader className="text-center">
-          <img
-            src="/logo_name.svg"
-            alt="Avalux"
-            className="mx-auto mb-2 h-24"
-          />
+          <Wordmark />
           <CardTitle>Complete Your Profile</CardTitle>
           <CardDescription>
             Please fill in the missing information to get started
@@ -121,7 +118,7 @@ function CompleteProfilePage() {
             <Button
               type="submit"
               disabled={isSubmitting}
-              className="w-full bg-gradient-to-r from-indigo-500 to-teal-400 text-white hover:from-indigo-600 hover:to-teal-500"
+              className="w-full"
             >
               {isSubmitting ? "Saving..." : "Continue"}
             </Button>

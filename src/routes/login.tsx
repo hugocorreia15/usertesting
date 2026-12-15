@@ -1,3 +1,4 @@
+import { Wordmark } from "@/components/layout/wordmark";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -9,7 +10,6 @@ import {
   Card,
   CardContent,
   CardHeader,
-  CardTitle,
   CardDescription,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -54,16 +54,9 @@ function LoginPage() {
 
   return (
       <div className="flex pt-24 items-center justify-center p-4">
-        <Card className="w-full max-w-md border-border/50 bg-card/80 backdrop-blur-xl shadow-xl">
+        <Card className="w-full max-w-md shadow-xl">
           <CardHeader className="text-center">
-            <img
-              src="/logo_name.svg"
-              alt="Avalux"
-              className="mx-auto mb-2 h-24"
-            />
-            <CardTitle className="sr-only">
-              Avalux
-            </CardTitle>
+            <Wordmark />
             <CardDescription>
               Sign in to manage your testing sessions
             </CardDescription>
@@ -226,7 +219,7 @@ function SignInForm({
       <Button
         type="submit"
         disabled={isSubmitting}
-        className="w-full bg-gradient-to-r from-indigo-500 to-teal-400 text-white hover:from-indigo-600 hover:to-teal-500"
+        className="w-full"
       >
         {isSubmitting ? "Signing in..." : "Sign In"}
       </Button>
@@ -406,7 +399,7 @@ function SignUpForm({
       <Button
         type="submit"
         disabled={isSubmitting}
-        className="w-full bg-gradient-to-r from-indigo-500 to-teal-400 text-white hover:from-indigo-600 hover:to-teal-500"
+        className="w-full"
       >
         {isSubmitting ? "Creating account..." : "Sign Up"}
       </Button>
