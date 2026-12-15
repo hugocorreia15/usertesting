@@ -131,6 +131,8 @@ export function Breadcrumbs() {
             {crumb.href && !isLast ? (
               <Link
                 to={crumb.href}
+                // Only the last crumb is the current page, not every parent.
+                activeOptions={{ exact: true }}
                 className={cn("max-w-[180px] truncate transition-colors hover:text-foreground", early)}
               >
                 {crumb.label}
