@@ -7,6 +7,7 @@ import type {
 } from "@/types";
 import { SUS_QUESTIONS, calculateSusScore, getSusLabel } from "@/lib/sus";
 import { scoreTlx, scoreUeqS } from "@/lib/instruments";
+import { hasMeasuredTime } from "@/lib/metrics";
 import { susConfidenceInterval95 } from "@/lib/stats";
 import { numberAnswerText, reportedQuestions } from "@/lib/answer-state";
 
@@ -951,7 +952,7 @@ function renderOverallCharts(
         taskMap.set(key, { name: tr.template_tasks.name, times: [], actions: [], errors: [], hesitations: [], seqs: [], statuses: [] });
       }
       const entry = taskMap.get(key)!;
-      if (tr.time_seconds != null) entry.times.push(Number(tr.time_seconds));
+      if (hasMeasuredTime(tr)) entry.times.push(Number(tr.time_seconds));
       if (tr.action_count != null) entry.actions.push(tr.action_count);
       entry.errors.push(tr.error_count);
       entry.hesitations.push(tr.hesitation_count);

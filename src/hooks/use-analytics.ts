@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { hasMeasuredTime } from "@/lib/metrics";
 import { calculateSusScore } from "@/lib/sus";
 import {
   susConfidenceInterval95,
@@ -38,7 +39,8 @@ export interface ErrorByTaskDatum {
 export interface AnalyticsSummary {
   totalSessions: number;
   avgCompletionRate: number;
-  avgTaskTime: number;
+  /** Null when no task was timed, which is not the same as zero seconds. */
+  avgTaskTime: number | null;
   totalErrors: number;
   avgSusScore: number | null;
   susCi: ConfidenceInterval | null;
@@ -52,7 +54,7 @@ export interface AnalyticsData {
   errorsByTask: ErrorByTaskDatum[];
 }
 
-function computeAnalytics(
+export function computeAnalytics(
   template: TemplateWithRelations,
   sessions: TestSessionWithRelations[],
 ): AnalyticsData {
@@ -81,13 +83,12 @@ function computeAnalytics(
   // Time & efficiency data
   const timeEfficiency: TimeEfficiencyDatum[] = tasks.map((task) => {
     const results = sessions.flatMap((s) =>
-      s.task_results.filter(
-        (r) => r.task_id === task.id && r.time_seconds != null,
-      ),
+      s.task_results.filter((r) => r.task_id === task.id),
     );
+    const timed = results.filter(hasMeasuredTime);
     const avgTime =
-      results.length > 0
-        ? results.reduce((sum, r) => sum + r.time_seconds!, 0) / results.length
+      timed.length > 0
+        ? timed.reduce((sum, r) => sum + Number(r.time_seconds), 0) / timed.length
         : 0;
     const resultsWithActions = results.filter((r) => r.action_count != null);
     const avgActions =
@@ -146,15 +147,15 @@ function computeAnalytics(
     resultsWithStatus.length > 0
       ? Math.round((completedResults.length / resultsWithStatus.length) * 100)
       : 0;
-  const resultsWithTime = allResults.filter((r) => r.time_seconds != null);
+  const resultsWithTime = allResults.filter(hasMeasuredTime);
   const avgTaskTime =
     resultsWithTime.length > 0
       ? Math.round(
-          (resultsWithTime.reduce((s, r) => s + r.time_seconds!, 0) /
+          (resultsWithTime.reduce((s, r) => s + Number(r.time_seconds), 0) /
             resultsWithTime.length) *
             10,
         ) / 10
-      : 0;
+      : null;
   const totalErrors = allResults.reduce((s, r) => s + r.error_count, 0);
 
   // SUS scores

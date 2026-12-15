@@ -127,7 +127,7 @@ export function TemplateOverviewTab({
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-bold">
-              {analytics.summary.avgTaskTime}s
+              {analytics.summary.avgTaskTime == null ? "Not timed" : `${analytics.summary.avgTaskTime}s`}
             </p>
           </CardContent>
         </Card>
