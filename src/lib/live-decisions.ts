@@ -19,6 +19,14 @@ export function duringIdsOnClose(
   return [...(stored ?? currentIds)];
 }
 
+/**
+ * The time to store for a closed task. A clock that never ran measured nothing,
+ * and nothing is a blank: a stored zero enters averages and reads as a result.
+ */
+export function timeToSave(seconds: number): number | null {
+  return seconds > 0 ? Math.max(0.1, parseFloat(seconds.toFixed(1))) : null;
+}
+
 /** A skipped task has no list (spec): clear one left by an earlier close. */
 export function duringIdsOnSkip(applies: boolean): null | undefined {
   return applies ? null : undefined;

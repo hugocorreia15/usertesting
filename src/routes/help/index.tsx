@@ -219,7 +219,11 @@ function HelpPage() {
               caption="The live evaluator view."
             />
             <ol>
-              <li><strong>Timer</strong> — start/pause/reset per task; elapsed time is saved with the task result.</li>
+              <li>
+                <strong>Timer</strong> — start/pause/reset per task; elapsed time is saved with the task result.
+                If you choose an outcome and the clock was never started, you are asked first. A task closed
+                without a time stays blank and out of every average.
+              </li>
               <li><strong>Actions</strong> — count the participant’s actions with +/−; compared against the task’s optimal count.</li>
               <li><strong>Errors</strong> — one tap per error type logs a timestamped error of that category.</li>
               <li><strong>Hesitations</strong> — log each moment of visible doubt; timestamped.</li>
@@ -231,9 +235,14 @@ function HelpPage() {
               </li>
               <li>
                 <strong>Previous / Reset Task</strong> — go back one task
-                (saved results and answers are preserved) or reset the current
-                task entirely (clears metrics, answers and logs after a
-                confirmation).
+                (it shows the time, counts and answers saved for it, and you
+                carry on from there) or reset the current task entirely (clears
+                metrics, answers and logs after a confirmation).
+              </li>
+              <li>
+                Pressed the wrong outcome? Leave the ease question with{" "}
+                <em>Back to the task</em>, the X or Escape: nothing is saved and
+                the clock goes on as if you had not pressed it.
               </li>
             </ol>
             <p>
