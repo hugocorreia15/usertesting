@@ -1,5 +1,6 @@
 import {
   createRootRouteWithContext,
+  Link,
   Outlet,
   redirect,
   useNavigate,
@@ -42,7 +43,14 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     const {
       data: { session },
     } = await supabase.auth.getSession();
-    if (!session && location.pathname !== "/login" && !location.pathname.startsWith("/join")) {
+    // The sign-in and join pages link to the legal pages, so these open for
+    // someone without an account too.
+    if (
+      !session &&
+      location.pathname !== "/login" &&
+      !location.pathname.startsWith("/join") &&
+      !location.pathname.startsWith("/legal")
+    ) {
       throw redirect({
         to: "/login",
         search: { redirect: location.href },
@@ -78,9 +86,10 @@ function RootLayout() {
     // the session is read, and whoever was running a session landed on the
     // dashboard, by way of the sign-in page.
     if (authLoading || session || isBarePage) return;
+    // Also when signing out on a legal page, which stays open.
     queryClient.clear();
-    navigate({ to: "/login" });
-  }, [authLoading, session, queryClient, navigate, isBarePage]);
+    if (!isLegalPage) navigate({ to: "/login" });
+  }, [authLoading, session, queryClient, navigate, isBarePage, isLegalPage]);
 
   // Redirect to complete-profile if OAuth user is missing required fields
   useEffect(() => {
@@ -95,7 +104,8 @@ function RootLayout() {
   }, [session, isCompleteProfilePage, isLoginPage, navigate]);
 
 
-  if (isBarePage) {
+  const isPublicLegalPage = isLegalPage && !session && !authLoading;
+  if (isBarePage || isPublicLegalPage) {
     return (
       <ThemeProvider>
         <TooltipProvider>
@@ -110,6 +120,14 @@ function RootLayout() {
               out, which would add a page scroll under the keypad. */}
           <main className="min-h-screen p-4 md:p-6 [html[data-keypad=on]_&]:min-h-dvh">
             <ErrorBoundary>
+              {isPublicLegalPage && (
+                <Link
+                  to="/login"
+                  className="mb-6 block w-fit text-sm font-medium text-primary hover:underline"
+                >
+                  Go to sign in
+                </Link>
+              )}
               <Outlet />
             </ErrorBoundary>
           </main>

@@ -28,9 +28,9 @@ const STORED = [
     life: "Until you change or clear it",
   },
   {
-    name: "avalux-timer-*",
+    name: "avalux-live-timer-*, avalux-live-actions-*",
     purpose:
-      "The running task timer for a live session, so a reload or a browser crash mid-task does not lose the measurement.",
+      "The running task timer and the count of actions for a live session, so a reload or a browser crash mid-task does not lose the measurement.",
     kind: "Strictly necessary",
     life: "Until the task ends",
   },
