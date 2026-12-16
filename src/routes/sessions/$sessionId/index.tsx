@@ -101,6 +101,7 @@ import { SUS_QUESTIONS, calculateSusScore, getSusLabel } from "@/lib/sus";
 import { administersSus } from "@/lib/instruments";
 import { hasMeasuredTime } from "@/lib/metrics";
 import { participantName } from "@/lib/participant-name";
+import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/sessions/$sessionId/")({
   component: SessionDetailPage,
@@ -130,6 +131,7 @@ function seqColor(rating: number | null) {
 
 function SessionDetailPage() {
   const { sessionId } = Route.useParams();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const { data: session, isLoading } = useOpenSession(sessionId);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
@@ -196,7 +198,7 @@ function SessionDetailPage() {
               Co-rate
             </Link>
           </Button>
-          {session.status !== "completed" && (
+          {session.status !== "completed" && session.user_id === user?.id && (
             <Button
               asChild
               tooltip="Run the session: time each task and log actions, errors and hesitations"
