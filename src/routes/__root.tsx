@@ -54,7 +54,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 });
 
 function RootLayout() {
-  const { session } = useAuth();
+  const { session, isLoading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -74,11 +74,13 @@ function RootLayout() {
   );
 
   useEffect(() => {
-    if (!session && !isBarePage) {
-      queryClient.clear();
-      navigate({ to: "/login" });
-    }
-  }, [session, queryClient, navigate, isBarePage]);
+    // No session yet is not signed out: on a reload the page can be drawn before
+    // the session is read, and whoever was running a session landed on the
+    // dashboard, by way of the sign-in page.
+    if (authLoading || session || isBarePage) return;
+    queryClient.clear();
+    navigate({ to: "/login" });
+  }, [authLoading, session, queryClient, navigate, isBarePage]);
 
   // Redirect to complete-profile if OAuth user is missing required fields
   useEffect(() => {
