@@ -51,6 +51,8 @@ function SessionEditPage() {
   const upsertTaskQuestionAnswer = useUpsertTaskQuestionAnswer();
 
   const submitInstrument = useSubmitInstrumentAnswers();
+  // Questionnaires the evaluator chose to fill in for the participant.
+  const [byHand, setByHand] = useState<string[]>([]);
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
@@ -62,16 +64,11 @@ function SessionEditPage() {
     (a, b) => a.sort_order - b.sort_order,
   ) ?? [];
 
-  // Where nobody else has them open: with a join code the participant answers
-  // these on their own screen until the session is over.
-  const missingInstruments =
-    session.join_code && session.status !== "completed"
-      ? []
-      : INSTRUMENT_KEYS.filter(
-          (key) =>
-            session.templates.instruments?.includes(key) &&
-            !instrumentsComplete([key], session.instrument_answers ?? []),
-        );
+  const missingInstruments = INSTRUMENT_KEYS.filter(
+    (key) =>
+      session.templates.instruments?.includes(key) &&
+      !instrumentsComplete([key], session.instrument_answers ?? []),
+  );
 
   const toggle = (id: string) =>
     setExpanded((e) => ({ ...e, [id]: !e[id] }));
@@ -200,18 +197,33 @@ function SessionEditPage() {
 
       {missingInstruments.map((key) => (
         <section key={key} className="rounded-xl border bg-card p-4 md:p-6">
-          <InstrumentForm
-            def={INSTRUMENTS[key]}
-            submitting={submitInstrument.isPending}
-            onSubmit={async (answers) => {
-              try {
-                await submitInstrument.mutateAsync({ session_id: sessionId, instrument: key, answers });
-                toast.success("Answers saved");
-              } catch {
-                toast.error("Failed to save");
-              }
-            }}
-          />
+          {/* With a join code the participant answers on their own screen, also
+              after the last task has closed the session, and only the first
+              answers are kept. So filling it in here is a choice, not an offer. */}
+          {session.join_code && !byHand.includes(key) ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm">
+                <b>{INSTRUMENTS[key].name}</b> has no answers yet. The participant can still give them on
+                their own screen.
+              </p>
+              <Button variant="outline" size="sm" onClick={() => setByHand((keys) => [...keys, key])}>
+                Enter them here instead
+              </Button>
+            </div>
+          ) : (
+            <InstrumentForm
+              def={INSTRUMENTS[key]}
+              submitting={submitInstrument.isPending}
+              onSubmit={async (answers) => {
+                try {
+                  await submitInstrument.mutateAsync({ session_id: sessionId, instrument: key, answers });
+                  toast.success("Answers saved");
+                } catch {
+                  toast.error("Not saved. Reload the page: the participant may have answered meanwhile.");
+                }
+              }}
+            />
+          )}
         </section>
       ))}
     </PageWrapper>
