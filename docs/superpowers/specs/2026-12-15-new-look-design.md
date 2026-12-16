@@ -93,11 +93,12 @@ Measured on local production builds, processor slowed four times, page at rest:
 What is left is the moving shapes: without them both are at zero. The browser
 used draws in software, so a real machine should do better than this.
 
-## Open question
+## Decided after trying it
 
-The shapes also move behind the participant's screen during a task. That is
-movement in the corner of the eye while something is being measured.
-Recommendation: keep them still on that screen. Today they move, as before.
+- The shapes keep moving behind the participant's screen during a task, as
+  before. Keeping them still there was proposed and turned down.
+- Going back to the previous task stops the clock of the one left unfinished. It
+  keeps its time and is started again by hand on return.
 
 ## Not part of this
 
