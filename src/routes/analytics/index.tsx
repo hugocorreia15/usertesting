@@ -215,7 +215,7 @@ function AnalyticsPage() {
                   <CardTitle>Errors by Type</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <ExportableChart filename="analytics-errors-by-type"><ResponsiveContainer width="100%" height={300}>
+                  <ExportableChart filename="analytics-errors-by-type"><ChartScroll><ResponsiveContainer width="100%" height={300}>
                     <PieChart>
                       <Pie isAnimationActive={false}
                         data={analytics.errorsByType}
@@ -235,7 +235,7 @@ function AnalyticsPage() {
                       </Pie>
                       <Tooltip {...CHART_TOOLTIP_PROPS} />
                     </PieChart>
-                  </ResponsiveContainer></ExportableChart>
+                  </ResponsiveContainer></ChartScroll></ExportableChart>
                 </CardContent>
               </Card>
             )}

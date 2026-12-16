@@ -194,7 +194,7 @@ export function TemplateOverviewTab({
               <CardTitle>Errors by Type</CardTitle>
             </CardHeader>
             <CardContent>
-              <ExportableChart filename="template-errors-by-type"><ResponsiveContainer width="100%" height={300}>
+              <ExportableChart filename="template-errors-by-type"><ChartScroll><ResponsiveContainer width="100%" height={300}>
                 <PieChart>
                   <Pie isAnimationActive={false}
                     data={analytics.errorsByType}
@@ -214,7 +214,7 @@ export function TemplateOverviewTab({
                   </Pie>
                       <Tooltip {...CHART_TOOLTIP_PROPS} />
                 </PieChart>
-              </ResponsiveContainer></ExportableChart>
+              </ResponsiveContainer></ChartScroll></ExportableChart>
             </CardContent>
           </Card>
         )}
