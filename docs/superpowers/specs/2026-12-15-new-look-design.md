@@ -57,8 +57,13 @@ session; a colleague is led to the observer's page. **(call)**
 
 **Participant's screen.** Same layout and key sizes, solid fields and keys.
 
-**Charts.** Same data. New colours, full names on hover, no cut labels.
+**Charts.** Same data. New colours. The names of the slices are written out in
+full; long task names under the bars are shortened, with the whole name on hover.
 Downloaded figures always use the light colours.
+
+**Legal pages.** Terms, privacy and cookies open without an account, because the
+sign-in and join pages link to them. Every other page still asks to sign in.
+**(call)**
 
 ## Movement
 
@@ -99,6 +104,14 @@ Recommendation: keep them still on that screen. Today they move, as before.
 - Reorganising the session page, which is still long. To propose separately.
 - First steps for someone who has just created an account.
 
+## Checked
+
+In Chromium, on a disposable local database: a whole session with a laptop and a
+tablet, on a normal and on a slow line; a session without a tablet; sidebar, lamp,
+lists, dialogs and focus by mouse and keyboard; reduced motion; text contrast on
+20 pages in light and dark; width on a phone. In Firefox: a session without a
+tablet, the sidebar, the lamp and the lists.
+
 ## Not checked
 
-A real tablet, a screen reader, Safari, Firefox, and speed on the public site.
+A real tablet, a screen reader, Safari, and speed on the public site.

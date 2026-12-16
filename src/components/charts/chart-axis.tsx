@@ -8,7 +8,7 @@ export function truncateLabel(value: string, max = 14): string {
 }
 
 /** The words of a name in lines of about `max` letters. */
-export function wrapLabel(value: string, max = 20): string[] {
+export function wrapLabel(value: string, max = 17): string[] {
   const lines: string[] = [];
   for (const word of value.split(/\s+/)) {
     const last = lines.length - 1;
