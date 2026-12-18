@@ -1,11 +1,12 @@
 import { useMemo, type CSSProperties } from "react";
 import { SHAPE_PATHS, type ShapeName } from "@/components/ui/shape-icon";
 
+/** Four colours that change with the page (index.css). */
 const COLORS = [
-  "text-indigo-500/[0.10] dark:text-indigo-400/[0.15]",
-  "text-violet-400/[0.10] dark:text-violet-400/[0.15]",
-  "text-teal-400/[0.10] dark:text-teal-400/[0.15]",
-  "text-emerald-400/[0.10] dark:text-emerald-400/[0.15]",
+  "text-drift-1/[0.10] dark:text-drift-1/[0.15]",
+  "text-drift-2/[0.10] dark:text-drift-2/[0.15]",
+  "text-drift-3/[0.10] dark:text-drift-3/[0.15]",
+  "text-drift-4/[0.10] dark:text-drift-4/[0.15]",
 ];
 
 const SHAPES: ShapeName[] = ["circle", "hexagon", "dots", "blob"];
