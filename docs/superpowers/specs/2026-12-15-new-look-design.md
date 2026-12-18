@@ -99,6 +99,11 @@ used draws in software, so a real machine should do better than this.
   before. Keeping them still there was proposed and turned down.
 - Going back to the previous task stops the clock of the one left unfinished. It
   keeps its time and is started again by hand on return.
+- The logo is an A cut out of three of the shapes: a circle, a hexagon and a
+  circle, in the teal, indigo and orange of the sidebar. It was picked among four.
+  In the page it is drawn in place, so that it follows the lamp. The browser tab
+  has its own drawing with a larger A, as the A got lost at 16 pixels, and follows
+  the browser's light or dark.
 
 ## Not part of this
 
