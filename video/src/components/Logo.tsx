@@ -18,7 +18,7 @@ export const LogoMark: React.FC<{ size: number; style?: React.CSSProperties }> =
 }) => (
   <Img
     src={staticFile("logo.svg")}
-    style={{ width: size, height: size * (459 / 541), ...style }}
+    style={{ width: size, height: size, ...style }}
   />
 );
 

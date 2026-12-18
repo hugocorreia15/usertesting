@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The logo drawn for 16 pixels: a larger A. A tab follows the browser's light or dark, not the lamp's. -->
+  <style>
+    .t { fill: #0d9488 }
+    .i { fill: #4f46e5; stroke: #4f46e5 }
+    .o { fill: #c2410c }
+    @media (prefers-color-scheme: dark) {
+      .t { fill: #2dd4bf }
+      .i { fill: #8b93ff; stroke: #8b93ff }
+      .o { fill: #f08a4b }
+    }
+  </style>
+  <mask id="a">
+    <rect width="64" height="64" fill="#fff"/>
+    <path d="M16 52L32 14L48 52M22.5 40H41.5" fill="none" stroke="#000" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  </mask>
+  <g mask="url(#a)">
+    <circle class="t" cx="32" cy="20" r="19"/>
+    <path class="i" d="M19 24L35 33V53L19 62L2 53V33Z" stroke-width="4" stroke-linejoin="round"/>
+    <circle class="o" cx="45" cy="43" r="19"/>
+  </g>
+</svg>

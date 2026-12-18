@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Logo } from "@/components/layout/logo";
 import { ShapeIcon, THING_COLOR } from "@/components/ui/shape-icon";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { CookieSettingsDialog } from "@/components/legal/cookie-settings";
@@ -157,7 +158,7 @@ function SidebarContents({ collapsed, onNavigate }: { collapsed: boolean; onNavi
   return (
     <div className="flex h-full flex-col gap-5 overflow-y-auto overflow-x-hidden px-3 py-4">
       <div className="flex h-9 shrink-0 items-center gap-2.5 overflow-hidden pl-[5px]">
-        <img src="/logo.svg" alt="" className="size-[34px] shrink-0" />
+        <Logo className="size-[34px]" />
         <span className={cn("text-[19px] font-bold text-sidebar-accent-foreground", labelClass(collapsed))}>
           Avalux
         </span>
