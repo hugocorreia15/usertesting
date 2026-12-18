@@ -5,7 +5,7 @@
 #   bash scripts/help-screenshots/capture.sh 21 22      # only these
 #
 # Starts the demo build (real app, stubbed database, fictional data), drives it
-# with agent-browser at the same 1440x900 viewport as the existing help images,
+# with agent-browser at 1440x900, or 375x812 for what a participant sees,
 # writes public/help/NN-name.png, and stops the server it started.
 #
 # `?as=<name>` picks which fictional user is signed in; see fixtures.ts.
@@ -21,7 +21,8 @@ LOG="$(mktemp)"
 
 started_server=false
 if ! curl -s -o /dev/null --max-time 2 "$BASE/"; then
-  npx vite --config scripts/help-screenshots/vite.config.ts >"$LOG" 2>&1 &
+  # Not through npx, which would leave the server running when it is stopped.
+  node_modules/.bin/vite --config scripts/help-screenshots/vite.config.ts >"$LOG" 2>&1 &
   SERVER_PID=$!
   started_server=true
   for _ in $(seq 1 60); do
@@ -36,16 +37,38 @@ cleanup() {
   rm -f "$LOG"
 }
 trap cleanup EXIT
+trap 'echo "stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 
-$AB set viewport 1440 900 >/dev/null
+desktop() { $AB set viewport 1440 900 >/dev/null; }
+phone() { $AB set viewport 375 812 >/dev/null; }
+desktop
 
-# open PATH, wait for TEXT to be on the page, let the page's entrance animation
-# finish.
+# Asks the pages for less movement, so that nothing is caught halfway, and
+# answers the cookie notice, which would cover the bottom of every picture.
+$AB set media light reduced-motion >/dev/null
+$AB open "$BASE/legal/terms" >/dev/null
+$AB eval "localStorage.setItem('avalux-consent', JSON.stringify({ version: 1, decidedAt: '2026-09-08T09:00:00Z', monitoring: false, embeds: false }))" >/dev/null
+
+# Whatever moves once has stopped, and the letters are in their typeface.
+settle() {
+  $AB wait --fn "document.fonts.status === 'loaded' && !document.getAnimations().some(a => a.playState === 'running' && a.effect.getComputedTiming().endTime !== Infinity)" >/dev/null
+}
+
+# open PATH, wait for TEXT to be on the page, let what moves finish.
 visit() {
   $AB open "$BASE$1" >/dev/null
   $AB wait --text "$2" >/dev/null
-  $AB wait 1200 >/dev/null
+  settle
 }
+
+# open_tab NAME: the tab that starts with that name, whatever count follows it.
+open_tab() {
+  $AB eval "[...document.querySelectorAll('[role=tab]')].find(t => t.textContent.trim().startsWith('$1')).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))" >/dev/null
+  settle
+}
+
+# The charts grow by script, which no animation of the browser tells of.
+charts_grow() { $AB wait 1800 >/dev/null; }
 
 # Scroll the app's main column so the element whose own text is TEXT sits
 # OFFSET px below the top of that column, which starts under the fixed header.
@@ -59,7 +82,7 @@ scroll_to_text() {
     main.scrollTop += el.getBoundingClientRect().top - main.getBoundingClientRect().top - $offset;
     return 'ok';
   })()"
-  $AB wait 400 >/dev/null
+  settle
 }
 
 shoot() {
@@ -75,11 +98,109 @@ want() {
   return 1
 }
 
+if want 01; then
+  visit "/?as=bruno" "Resume"
+  shoot 01-dashboard.png
+fi
+
+if want 02; then
+  visit "/templates/tpl-transit?as=bruno&tab=edit" "Basic Info"
+  shoot 02-template-basics.png
+fi
+
+if want 03; then
+  visit "/templates/tpl-transit?as=bruno&tab=edit" "Basic Info"
+  open_tab "Tasks"
+  # From the first task down, with the questions it opens with.
+  $AB eval "document.querySelector('main').scrollTop += [...document.querySelectorAll('main button')].find(b => b.textContent.trim().startsWith('Questions (')).getBoundingClientRect().top - 330" >/dev/null
+  settle
+  shoot 03-task-editor.png
+fi
+
+if want 04; then
+  visit "/templates/tpl-transit?as=bruno&tab=edit" "Basic Info"
+  open_tab "Error Types"
+  shoot 04-error-types-fields.png
+fi
+
+if want 05; then
+  visit "/sessions/new?as=bruno&templateId=tpl-transit" "Shared Link"
+  shoot 05-session-new.png
+fi
+
+if want 06; then
+  visit "/sessions/tr-s1?as=bruno" "Task Results"
+  charts_grow
+  scroll_to_text "Task Results" 16
+  shoot 06-session-detail.png
+fi
+
+if want 07; then
+  visit "/sessions/tr-s1?as=bruno" "Task Results"
+  open_tab "SUS"
+  scroll_to_text "Task Results" 16
+  shoot 07-session-sus.png
+fi
+
+if want 08; then
+  # A clock that has been running for a while, and four actions counted.
+  $AB eval "localStorage.setItem('avalux-live-timer-tr-live-2', JSON.stringify({ accumulated: 23, startedAt: Date.now() })); localStorage.setItem('avalux-live-actions-tr-live-2', '4')" >/dev/null
+  visit "/sessions/tr-live/live?as=bruno" "Log Hesitation"
+  shoot 08-live-evaluator.png
+fi
+
+if want 09; then
+  visit "/analytics?as=bruno" "Task Completion"
+  charts_grow
+  shoot 09-analytics-completion.png
+fi
+
+if want 10; then
+  visit "/analytics?as=bruno" "Task Completion"
+  charts_grow
+  scroll_to_text "Time per Task (seconds)" 16
+  shoot 10-analytics-time.png
+fi
+
+if want 11; then
+  visit "/participants?as=bruno" "Marta Nunes"
+  shoot 11-participants.png
+fi
+
+if want 12; then
+  visit "/participants/tp-1?as=bruno" "Extra Info"
+  shoot 12-participant-detail.png
+fi
+
+if want 13; then
+  visit "/templates/tpl-transit?as=bruno&tab=sessions" "Marta Nunes"
+  charts_grow
+  shoot 13-export.png
+fi
+
+if want 14; then
+  phone
+  visit "/join/demo0001?as=bruno&lang=en" "Buy a single ticket"
+  shoot 14-join-mobile.png
+  desktop
+fi
+
+if want 15; then
+  phone
+  visit "/join/ask00001?as=bruno&lang=en" "Did you see the price"
+  shoot 15-participant-questions-mobile.png
+  desktop
+fi
+
+if want 16; then
+  phone
+  visit "/join/end00001?as=bruno&lang=en" "I think that I would like"
+  shoot 16-participant-sus-mobile.png
+  desktop
+fi
+
 if want 17; then
   visit "/inspections/i2?as=bruno" "Your pass"
-  # Just enough to show the Submit button without losing the page title.
-  $AB eval "document.querySelector('main').scrollTop = 30" >/dev/null
-  $AB wait 300 >/dev/null
   shoot 17-inspection-pass.png
 fi
 
@@ -110,7 +231,7 @@ if want 22; then
   visit "/sessions/s1?as=bruno" "Anonymize"
   $AB find role button click --name "Anonymize" --exact >/dev/null
   $AB wait --text "Anonymize this participant?" >/dev/null
-  $AB wait 500 >/dev/null
+  settle
   shoot 22-anonymize.png
 fi
 
@@ -137,7 +258,7 @@ if want 26; then
   # The tab carries its count, and the sidebar has a button of the same name.
   $AB find role tab click --name "Sessions (3)" >/dev/null
   $AB wait --text "What these sessions point to" >/dev/null
-  $AB wait 800 >/dev/null
+  charts_grow
   scroll_to_text "What these sessions point to" 16
   shoot 26-session-summary.png
 fi

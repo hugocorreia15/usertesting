@@ -8,6 +8,8 @@
  *   Carla Mendes   student who observed S1 and co-rated it
  *   Diogo Rocha, Eva Martins   students who joined the inspection
  *
+ * Bruno also has a study of his own, outside the class, in transit.ts.
+ *
  * Where the real app would hide rows from the viewer, the fixtures leave them
  * out, so a screenshot never shows something row-level security would refuse.
  * Bruno's unsubmitted pass in inspection I2 is stored without anyone else's
@@ -33,30 +35,17 @@ import type {
   TestSessionWithRelations,
 } from "@/types";
 
-const T0 = "2026-09-08T09:00:00Z";
-const at = (hours: number) =>
-  new Date(Date.parse(T0) + hours * 3600_000).toISOString();
+import { at, T0, USERS } from "./base";
+import {
+  transitFieldValues,
+  transitInvitation,
+  transitParticipants,
+  transitPhoneSessions,
+  transitSessions,
+  transitTemplate,
+} from "./transit";
 
-export const USERS = {
-  ana: { id: "u-ana", email: "ana.silva@example.edu", first_name: "Ana", last_name: "Silva" },
-  bruno: { id: "u-bruno", email: "bruno.costa@example.edu", first_name: "Bruno", last_name: "Costa" },
-  carla: { id: "u-carla", email: "carla.mendes@example.edu", first_name: "Carla", last_name: "Mendes" },
-  diogo: { id: "u-diogo", email: "diogo.rocha@example.edu", first_name: "Diogo", last_name: "Rocha" },
-  eva: { id: "u-eva", email: "eva.martins@example.edu", first_name: "Eva", last_name: "Martins" },
-} as const;
-
-export function userFor(as: string | null) {
-  const u = USERS[(as as keyof typeof USERS) ?? "ana"] ?? USERS.ana;
-  return {
-    id: u.id,
-    email: u.email,
-    aud: "authenticated",
-    role: "authenticated",
-    created_at: T0,
-    app_metadata: {},
-    user_metadata: { first_name: u.first_name, last_name: u.last_name },
-  };
-}
+export { userFor } from "./base";
 
 // ── organization ──────────────────────────────────────────────
 
@@ -517,6 +506,7 @@ const museum = otherTemplate(
 );
 
 type LightSession = {
+  evaluator_name: string; user_id: string; templates: { name: string }; sus_answers: unknown[];
   id: string; template_id: string; org_id: string; status: "completed" | "planned";
   is_pilot: boolean; consent_accepted_at: string | null; consent_method: string | null;
   task_order_strategy: "fixed" | "shuffled" | "latin_square"; completed_at: string | null;
@@ -524,6 +514,7 @@ type LightSession = {
   created_at: string;
 };
 const light = (id: string, tpl: string, over: Partial<LightSession> = {}): LightSession => ({
+  evaluator_name: "Bruno Costa", user_id: USERS.bruno.id, templates: { name: template.name }, sus_answers: [],
   id, template_id: tpl, org_id: ORG_ID, status: "completed", is_pilot: false,
   consent_accepted_at: at(50), consent_method: "join_form", task_order_strategy: "fixed",
   completed_at: at(52),
@@ -534,9 +525,21 @@ const light = (id: string, tpl: string, over: Partial<LightSession> = {}): Light
   task_results: [],
   ...over,
 });
+/** The results of S1 again, a little faster or slower, under another session. */
+const resultsLike = (id: string, pace: number): TaskResultWithRelations[] =>
+  taskResults.map((r, i) => ({
+    ...r,
+    id: `${id}-r${i + 1}`,
+    session_id: id,
+    time_seconds: Math.round((r.time_seconds ?? 0) * pace * 10) / 10,
+    error_logs: r.error_logs.map((e) => ({ ...e, id: `${id}-${e.id}`, task_result_id: `${id}-r${i + 1}` })),
+    hesitation_logs: r.hesitation_logs.map((h) => ({ ...h, id: `${id}-${h.id}`, task_result_id: `${id}-r${i + 1}` })),
+    task_question_answers: [],
+  }));
+
 const otherSessions: (LightSession & { participants?: { name: string } })[] = [
-  { ...light("th2", "tpl-thermo", { task_order_strategy: "latin_square", completed_at: at(20) }), participants: { name: "Hugo Pires" } },
-  { ...light("th3", "tpl-thermo", { task_order_strategy: "latin_square", completed_at: at(22) }), participants: { name: "Inês Lobo" } },
+  { ...light("th2", "tpl-thermo", { task_order_strategy: "latin_square", completed_at: at(20), task_results: resultsLike("th2", 0.8) }), participants: { name: "Hugo Pires" } },
+  { ...light("th3", "tpl-thermo", { task_order_strategy: "latin_square", completed_at: at(22), task_results: resultsLike("th3", 1.1) }), participants: { name: "Inês Lobo" } },
   light("lib1", "tpl-library"),
   light("lib2", "tpl-library", { consent_accepted_at: null, consent_method: null }),
   light("lib3", "tpl-library", { completed_at: at(60) }),
@@ -569,25 +572,55 @@ const bikeEvaluators = [
 
 // ── the table store the mock reads ────────────────────────────
 
+/**
+ * Who sees a row, for the lists that a person opens without naming a study. A
+ * row that does not say is seen by everyone in the demo.
+ */
+const seenBy = <T extends object>(row: T, ...who: (keyof typeof USERS)[]) => ({
+  ...row,
+  seen_by: who.map((name) => USERS[name].id),
+});
+const TEAMS: Record<string, (keyof typeof USERS)[]> = {
+  "tpl-thermo": ["ana", "bruno", "carla"],
+  "tpl-library": ["ana", "carla", "eva"],
+  "tpl-bike": ["ana", "diogo"],
+  "tpl-museum": ["ana", "carla", "eva"],
+  "tpl-transit": ["bruno"],
+};
+
 export const DB: Record<string, unknown[]> = {
   organizations,
   org_groups: groups,
   // The organization page also reads each project's members and a session count.
-  templates: [template, library, bike, museum].map((t) => ({
-    ...t,
-    template_members: templateMembers.filter((m) => m.template_id === t.id),
-    test_sessions: [
-      { count: [session, ...otherSessions].filter((x) => x.template_id === t.id).length },
-    ],
-  })),
+  templates: [transitTemplate, template, library, bike, museum].map((t) =>
+    seenBy(
+      {
+        ...t,
+        template_members: templateMembers.filter((m) => m.template_id === t.id),
+        test_sessions: [
+          {
+            count: [session, ...otherSessions, ...transitSessions].filter((x) => x.template_id === t.id).length,
+          },
+        ],
+      },
+      ...TEAMS[t.id],
+    ),
+  ),
   template_members: templateMembers,
-  test_sessions: [session, ...otherSessions],
+  test_sessions: [
+    ...[session, ...otherSessions, ...transitSessions].map((x) => seenBy(x, ...TEAMS[x.template_id])),
+    ...transitPhoneSessions.map((x) => seenBy(x)),
+  ],
   // Flat copy for queries that read task results directly rather than nested.
   task_results: [
     ...taskResults.map(({ template_tasks: _t, error_logs: _e, hesitation_logs: _h, task_question_answers: _a, ...r }) => r),
     ...museumResults,
   ],
-  participants: [participant],
+  participants: [participant, ...transitParticipants].map((p) => seenBy(p, "bruno")),
+  participant_field_values: transitFieldValues,
+  template_participant_fields: transitTemplate.template_participant_fields,
+  session_invitations: [transitInvitation],
+  task_question_answers: transitSessions.flatMap((x) => x.task_results.flatMap((r) => r.task_question_answers)),
   observer_notes: [
     ...observerNotes,
     { id: "on-m", session_id: "mus1", author_id: USERS.carla.id, author_email: USERS.carla.email, note: "Found the language switch without help.", task_index: 1, created_at: at(52) },

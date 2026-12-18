@@ -24,7 +24,11 @@ type Row = Record<string, unknown>;
 type Result = { data: unknown; error: null; count?: number };
 
 function query(table: string) {
-  let rows: Row[] = [...((DB[table] as Row[] | undefined) ?? [])];
+  // A row the signed-in person would not be given is left out, unless it is
+  // asked for by its code: that is how a participant without an account gets in.
+  const all = (DB[table] as Row[] | undefined) ?? [];
+  const isSeen = (r: Row) => !Array.isArray(r.seen_by) || r.seen_by.includes(user.id);
+  let rows: Row[] = all.filter(isSeen);
   let mode: "many" | "single" | "maybe" = "many";
   let head = false;
 
@@ -34,6 +38,7 @@ function query(table: string) {
       return proxy;
     },
     eq(col: string, val: unknown) {
+      if (col === "join_code" || col === "id") rows = [...rows, ...all.filter((r) => !isSeen(r))];
       rows = rows.filter((r) => r[col] === val);
       return proxy;
     },

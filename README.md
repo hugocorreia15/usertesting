@@ -1,15 +1,21 @@
+<img src="public/logo.svg" alt="" width="72">
+
 # Avalux
 
 Avalux is an open, self-hostable web platform for moderated usability testing. It integrates the complete moderated-testing pipeline that evaluators otherwise assemble from stopwatches, spreadsheets, and questionnaire tools: reusable test protocols, a live evaluator cockpit for structured per-task logging, a participant client that runs on the participant's own device and stays synchronized in real time, standardized post-session instruments, and automatic analysis and reporting. Around that sits a teaching layer for running the method with a class: heuristic inspection before testing, instructor review of a protocol, consent, co-rating, reflection, and a view of what every team has produced. A hosted instance runs at [avalux.pt](https://avalux.pt).
 
-![Session detail view with per-task results](public/help/06-session-detail.png)
+![A session in Avalux: the result of each task, a timeline of its errors and hesitations, and charts](public/help/06-session-detail.png)
+
+The study and the people in the pictures are invented.
 
 ## Features
 
 ### Test templates
 
 - Reusable protocols: tasks with optimal-path baselines (expected action counts), user-defined task groups, and typed error taxonomies.
-- Per-task questions, including in-browser audio, video, and photo capture from the participant's device.
+- Per-task questions asked when the task ends, including in-browser audio, video, and photo capture from the participant's device.
+- Number fields answered while the task runs, for tasks made of steps with a value to note at each.
+- A protocol can change after it has been used: a question or error type that already holds data is archived with its answers rather than deleted, and the editor says how many there are before you remove it.
 - Semi-structured interview scripts and template-scoped participant fields (study-specific attributes collected at session creation).
 
 ### Live sessions
@@ -17,6 +23,8 @@ Avalux is an open, self-hostable web platform for moderated usability testing. I
 - Evaluator cockpit: per-task timer that survives reloads and tab crashes, action counter, one-tap logging of typed errors and hesitation events with undo, and a per-task Single Ease Question (SEQ) rating.
 - Keyboard shortcuts: `A` action, `1`-`9` typed errors, `H` hesitation, `Z` undo.
 - Participant client on the participant's own device via join links (personal invitations or shared links), synchronized with the evaluator over realtime channels, with two-way gating so the session cannot advance while the participant is still answering.
+- Numbers entered during a task: the participant gets all the fields beside a keypad, and the evaluator sees each value arrive. "I didn't catch it", a zero, and a field left blank are kept apart. Answers given without a connection stay on the device until it returns.
+- Participant screens in English and Portuguese.
 - Task order strategies per session: fixed, shuffled, or Latin square.
 
 ### Measurement instruments
@@ -26,6 +34,7 @@ Avalux is an open, self-hostable web platform for moderated usability testing. I
 
 ### Analysis and reporting
 
+- A dashboard that opens on the session still under way, and a small tape of errors and hesitations beside every session in the lists.
 - Per-task event timelines plotting logged errors and hesitations over task time.
 - Analytics dashboards for completion, time on task, efficiency, and questionnaire scores.
 - Self-contained PDF report export and raw data export (flat CSVs or JSON) for external statistical analysis.
@@ -52,11 +61,17 @@ Avalux is an open, self-hostable web platform for moderated usability testing. I
 - Participant text is a separate decision, off by default and made per study. It cannot be enabled until the consent text carries a clause about automated processing, and eligibility is then a timestamp comparison: a session qualifies only if its own recorded consent is at or after the moment the study enabled it, so a study that has already run can never be included afterwards.
 - Runs as a Supabase Edge Function configured by three environment variables, so it can point at any OpenAI-compatible endpoint including a model on your own infrastructure. With no key set it reports that no model is configured and nothing else changes.
 
+### Interface
+
+- Light and dark themes, switched by pulling the cord of the lamp in the corner.
+- Each part of the app has its own colour, from its icon in the sidebar to its buttons and background: orange for sessions, green for participants, purple for analytics.
+
 ### Infrastructure
 
 - Private media storage: participant recordings live in a private bucket and render through short-lived signed URLs.
+- Terms, privacy and cookie pages, with the terms accepted before the app opens. Error monitoring and the embedded video stay off until the visitor allows them.
 - Optional error monitoring with Sentry (errors only, no PII, no replays).
-- In-app documentation at `/help`: fifteen sections with screenshots, and an eight-minute video walkthrough with chapter jump links.
+- In-app documentation at `/help`: sixteen sections with screenshots, and a video walkthrough with chapter jump links.
 
 ## Tech stack
 
@@ -105,13 +120,17 @@ npm test          # run the suite once
 npm run test:watch
 ```
 
-The suite (380 tests) covers scoring and statistics (SUS, instruments, confidence intervals), metrics aggregation, task ordering, session gating, timer persistence, data export, chart components, inspection agreement and coverage, protocol review warnings, consent composition, and the validator that treats a model's answer as untrusted input. CI runs the tests plus a typecheck and production build on every push and pull request.
+The suite (over 950 tests) covers scoring and statistics (SUS, instruments, confidence intervals), metrics aggregation, task ordering, session gating, timer persistence, answers given during a task and without a connection, data export, chart components, inspection agreement and coverage, protocol review warnings, consent composition, and the validator that treats a model's answer as untrusted input. CI runs the tests plus a typecheck and production build on every push and pull request.
 
 Load tests live in [`loadtests/`](loadtests/README.md): four [k6](https://k6.io) scenarios that replay the real client's request sequences with many simultaneous users — concurrent participant journeys, a join spike that verifies atomic invitation consumption under contention, evaluator dashboard reads, and concurrent Realtime subscriptions.
 
 ## Deployment
 
 The app is a static single-page application and deploys directly to [Vercel](https://vercel.com) (`vercel.json` provides the SPA rewrite). Set the environment variables from the section above in the Vercel project: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and optionally `VITE_SENTRY_DSN`.
+
+### Keeping a free Supabase project awake (optional)
+
+Supabase pauses a project on its free plan after about a week without activity. `.github/workflows/supabase-keepalive.yml` makes one small read on Mondays, Wednesdays and Fridays to prevent that. It needs two repository secrets, `SUPABASE_URL` and `SUPABASE_ANON_KEY`. On a paid plan, delete the file.
 
 ### Model assistance (optional)
 
@@ -135,21 +154,22 @@ An organization owner then turns suggestions on in the organization's settings; 
 
 ```
 src/
-  routes/       file-based routes: templates, sessions, analytics, join, help
+  routes/       file-based routes: templates, sessions, participants, analytics,
+                organizations, inspections, join, help, legal
   components/   charts, live cockpit, participant client, media, shadcn/ui primitives
   hooks/        data hooks (TanStack Query), auth, timer, theme
   lib/          domain logic: SUS and instrument scoring, stats, metrics,
                 task ordering, session gating, CSV/JSON and PDF export
   types/        shared TypeScript types
 supabase/
-  migrations/   60 SQL migrations: schema, RLS policies, storage, RPCs
+  migrations/   65 SQL migrations: schema, RLS policies, storage, RPCs
   functions/    Edge Functions: the two model-assistance endpoints
 scripts/
   verify/       checks run by hand against a deployed instance: RLS probes,
                 a SQL linter, and a script that tests a model provider before
                 anything is deployed
   help-screenshots/  the real app with a stubbed database and fictional data,
-                driven to capture the help-page screenshots
+                driven to capture every picture in public/help
 video/          Remotion sources for the documentation video
 paper/          LaTeX sources of the accompanying research paper
 public/help/    screenshots used by the in-app help page

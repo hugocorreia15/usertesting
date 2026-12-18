@@ -1,22 +1,25 @@
 # Help screenshots
 
-Regenerates the images in `public/help/` that document features added after
-the original screenshots were taken (sections 9 to 13 of the help page).
+Regenerates every image in `public/help/`, with invented data. Never replace
+one with a picture of a real account: this repository is public, and a real
+account shows the names and addresses of participants.
 
 ```
 bash scripts/help-screenshots/capture.sh          # every shot
 bash scripts/help-screenshots/capture.sh 18 21    # only these
 ```
 
-Needs `agent-browser` on the PATH. Output is 1440x900, matching the existing
-images.
+Needs `agent-browser` on the PATH. Output is 1440x900, or 375x812 for the
+three pictures of a participant's phone (14 to 16). The script asks the pages
+for reduced motion and answers the cookie notice, so that nothing is caught
+halfway or covered.
 
 ## How it works
 
 The capture runs the **real app**, with its routes, layout, hooks and
 components unchanged, from a separate Vite config that swaps a single module:
 `src/lib/supabase` becomes `supabase-mock.ts`, an in-memory stub that answers
-from `fixtures.ts`.
+from `fixtures.ts`, `transit.ts` and `base.ts`.
 
 That design follows from two constraints.
 
@@ -31,12 +34,16 @@ That design follows from two constraints.
 
 ## Fixtures
 
-Everything in `fixtures.ts` is fictional: one class, one study, five invented
-people. `?as=<name>` in a URL picks who is signed in (`ana` the instructor,
-`bruno` who owns the study, `carla` who co-rated it).
+Everything is fictional. `fixtures.ts` holds a class with four projects, and
+`transit.ts` a study of Bruno's outside the class, tested with eight people,
+for the pictures that need numbers: the dashboard, the analytics, the cockpit
+and the phone. `base.ts` has the people who sign in. `?as=<name>` in a URL
+picks one of them (`ana` the instructor, `bruno` who owns both studies,
+`carla` who co-rated a session).
 
 Where the real app would hide rows from the viewer, the fixtures leave them
-out, so a screenshot never shows something row-level security would refuse.
+out, or name who sees them in `seen_by`, so a screenshot never shows something
+row-level security would refuse.
 
 The fixtures are type-checked against the app's types:
 

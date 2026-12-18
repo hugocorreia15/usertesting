@@ -126,6 +126,11 @@ function HelpPage() {
                 logs errors with one tap per type, and reports break errors
                 down by category.
               </p>
+              <HelpScreenshot
+                src="/help/04-error-types-fields.png"
+                alt="The Error Types tab of the template editor"
+                caption="The error types of a template. Each one is a button in the live view."
+              />
             </div>
             <div>
               <p className="font-medium">Interview questions & participant fields</p>
@@ -137,11 +142,6 @@ function HelpPage() {
                 Condition/Group — shown on the join form and the participant’s
                 detail page.
               </p>
-              <HelpScreenshot
-                src="/help/04-error-types-fields.png"
-                alt="Error type and participant field editors"
-                caption="Custom error taxonomy and template-specific participant fields."
-              />
             </div>
           </HelpSection>
 
@@ -344,8 +344,8 @@ function HelpPage() {
             </ul>
             <HelpScreenshot
               src="/help/13-export.png"
-              alt="Export controls on the template sessions tab"
-              caption="Generating the PDF report."
+              alt="A template with its export buttons at the top, above the list of sessions"
+              caption="Export PDF, Export Report and Export Data, at the top of the template."
             />
           </HelpSection>
 
@@ -358,7 +358,7 @@ function HelpPage() {
             <HelpScreenshot
               src="/help/12-participant-detail.png"
               alt="Participant detail with custom fields and portal invite"
-              caption="Participant detail: profile, template-specific extra info, session history."
+              caption="Participant detail: the profile, and the extra info a template asks for."
             />
             <ul>
               <li>
