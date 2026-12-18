@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useCallback } from 'react';
 
 interface ClickSparkProps {
+  /** Any colour of CSS, a variable included: it is read at each click. */
   sparkColor?: string;
   sparkSize?: number;
   sparkRadius?: number;
@@ -31,6 +32,7 @@ const ClickSpark: React.FC<ClickSparkProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sparksRef = useRef<Spark[]>([]);
   const frameRef = useRef<number | null>(null);
+  const colorRef = useRef(sparkColor);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -108,7 +110,7 @@ const ClickSpark: React.FC<ClickSparkProps> = ({
         const x2 = spark.x + (distance + lineLength) * Math.cos(spark.angle);
         const y2 = spark.y + (distance + lineLength) * Math.sin(spark.angle);
 
-        ctx.strokeStyle = sparkColor;
+        ctx.strokeStyle = colorRef.current;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
@@ -120,7 +122,7 @@ const ClickSpark: React.FC<ClickSparkProps> = ({
 
       if (sparksRef.current.length > 0) frameRef.current = requestAnimationFrame(draw);
     },
-    [sparkColor, sparkSize, sparkRadius, duration, easeFunc, extraScale]
+    [sparkSize, sparkRadius, duration, easeFunc, extraScale]
   );
 
   useEffect(
@@ -137,6 +139,8 @@ const ClickSpark: React.FC<ClickSparkProps> = ({
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
+    // A canvas does not know variables, the browser's own style does.
+    colorRef.current = getComputedStyle(canvas).color;
     const now = performance.now();
     const newSparks: Spark[] = Array.from({ length: sparkCount }, (_, i) => ({
       x,
@@ -163,6 +167,7 @@ const ClickSpark: React.FC<ClickSparkProps> = ({
         style={{
           position: 'absolute',
           inset: 0,
+          color: sparkColor,
           pointerEvents: 'none'
         }}
       />

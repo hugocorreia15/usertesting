@@ -27,6 +27,11 @@ export function activeNavIndex(pathname: string): number {
   );
 }
 
+/** What the page at this address is about, whose colour it takes. */
+export function pageThing(pathname: string): Thing | undefined {
+  return NAV_ITEMS[activeNavIndex(pathname)]?.thing;
+}
+
 export const COMPLETION_STATUS = ["success", "partial", "failure", "skipped"] as const;
 export type CompletionStatus = (typeof COMPLETION_STATUS)[number];
 

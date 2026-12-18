@@ -104,6 +104,14 @@ used draws in software, so a real machine should do better than this.
   In the page it is drawn in place, so that it follows the lamp. The browser tab
   has its own drawing with a larger A, as the A got lost at 16 pixels, and follows
   the browser's light or dark.
+- A page takes the colour it has in the sidebar: buttons, links, fields, menus,
+  the shapes behind it and the spark of a click. Templates keep the indigo, which
+  is theirs already, and so do the dashboard, organizations and help, which have
+  no hue of their own; behind these the shapes mix all four. The participant's
+  screen does not change. States, outcomes, marks, charts and deleting keep their
+  colour everywhere, because it means something.
+- In the cockpit the orange of the page is also the one of errors, so the count of
+  hesitations wears the teal of hesitations.
 
 ## Not part of this
 

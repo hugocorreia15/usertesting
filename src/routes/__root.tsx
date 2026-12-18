@@ -20,6 +20,7 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { useAuth } from "@/hooks/use-auth";
+import { usePageColour } from "@/hooks/use-page-colour";
 import { ErrorBoundary } from "@/components/layout/error-boundary";
 import { SkaterGame } from "@/components/layout/skater-game";
 import { AnimatedBackground } from "@/components/layout/animated-background";
@@ -66,6 +67,7 @@ function RootLayout() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
+  usePageColour(location.pathname);
 
   const isJoinPage = location.pathname.startsWith("/join");
   const isLoginPage = location.pathname === "/login";
@@ -163,7 +165,7 @@ function RootLayout() {
   return (
     <ThemeProvider>
       <ClickSpark
-        sparkColor="#14b8a6"
+        sparkColor="var(--color-drift-3)"
         sparkSize={10}
         sparkRadius={15}
         sparkCount={8}

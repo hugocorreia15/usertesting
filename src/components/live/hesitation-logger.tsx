@@ -26,7 +26,8 @@ export function HesitationLogger({ count, onLog }: HesitationLoggerProps) {
             <PauseCircle className="mr-2 h-5 w-5" />
             Log Hesitation
           </Button>
-          <Badge variant="secondary" className="px-3 py-1 text-lg tabular-nums">
+          {/* In its own colour: the page's is the one of errors here. */}
+          <Badge className="bg-mark-hesitation/15 px-3 py-1 text-lg tabular-nums text-foreground">
             {count}
           </Badge>
         </div>
