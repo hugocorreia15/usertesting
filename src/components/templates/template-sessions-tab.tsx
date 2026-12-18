@@ -35,13 +35,11 @@ function CompletionDonut({ session }: { session: TestSessionWithRelations }) {
   const remaining = results.length - success - partial - failure;
 
   const data = [
-    { name: "Success", value: success },
-    { name: "Partial", value: partial },
-    { name: "Failure", value: failure },
-    ...(remaining > 0 ? [{ name: "Pending", value: remaining }] : []),
+    { name: "Success", value: success, color: COLORS.success },
+    { name: "Partial", value: partial, color: COLORS.partial },
+    { name: "Failure", value: failure, color: COLORS.failure },
+    { name: "Pending", value: remaining, color: COLORS.skipped },
   ].filter((d) => d.value > 0);
-
-  const colors = [COLORS.success, COLORS.partial, COLORS.failure, COLORS.skipped];
 
   if (data.length === 0) {
     return (
@@ -54,7 +52,7 @@ function CompletionDonut({ session }: { session: TestSessionWithRelations }) {
   return (
     <div>
       <p className="mb-1 text-xs font-medium text-muted-foreground">Completion</p>
-      <ResponsiveContainer width="100%" height={130}>
+      <ResponsiveContainer width="100%" height={108}>
         <PieChart>
           <Pie isAnimationActive={false}
             data={data}
@@ -63,30 +61,31 @@ function CompletionDonut({ session }: { session: TestSessionWithRelations }) {
             innerRadius={30}
             outerRadius={50}
             dataKey="value"
-            label={(props: any) =>
-                `${props.name}`
-            }
-            labelLine
             nameKey="name"
           >
-            {data.map((entry, i) => (
-              <Cell
-                key={entry.name}
-                fill={
-                  entry.name === "Success"
-                    ? colors[0]
-                    : entry.name === "Partial"
-                      ? colors[1]
-                      : entry.name === "Failure"
-                        ? colors[2]
-                        : colors[3]
-                }
-              />
+            {data.map((entry) => (
+              <Cell key={entry.name} fill={entry.color} />
             ))}
           </Pie>
           <Tooltip {...CHART_TOOLTIP_PROPS} />
         </PieChart>
       </ResponsiveContainer>
+      {/* Not around the drawing, which is too small to hold the names. */}
+      <ul
+        aria-label="Completion"
+        className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs"
+      >
+        {data.map((entry) => (
+          <li key={entry.name} className="flex items-center gap-1.5 whitespace-nowrap">
+            <span
+              aria-hidden
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: entry.color }}
+            />
+            {entry.name} {entry.value}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
