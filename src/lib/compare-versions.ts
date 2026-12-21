@@ -1,16 +1,27 @@
 // Comparing two versions of a design, each tested as its own template.
 // Everything here is pure: the page only renders what these functions return.
 
-import type { InstrumentAnswerRow } from "@/lib/instruments";
+import type { Cell, ExportTable } from "@/lib/export-data";
+import {
+  administersSus,
+  NASA_TLX,
+  scoreTlx,
+  scoreUeqS,
+  UEQ_S,
+  type InstrumentAnswerRow,
+} from "@/lib/instruments";
 import { hasMeasuredTime } from "@/lib/metrics";
 import {
+  confidenceInterval95,
   geometricMean,
   logRatio95,
   mean,
   proportionDifference95,
+  susConfidenceInterval95,
   welchDifference95,
   type ConfidenceInterval,
 } from "@/lib/stats";
+import { calculateSusScore } from "@/lib/sus";
 
 export type Side = "before" | "after";
 
@@ -284,20 +295,20 @@ interface Change {
   same: boolean;
 }
 
+/** What a row says about each side, before the change is read. */
+type RowSides = Pick<ComparisonRow, "nBefore" | "nAfter" | "before" | "after">;
+
 /**
- * Put a row together. No change at all (a side below MIN_PER_SIDE) is Too
- * few to tell. An interval of zero width, which only happens when neither
- * side varies, is not shown: equal sides read No clear difference and
- * different ones Too few to tell, so the strongest reading never rests on
- * the weakest data.
+ * Put a row together, for a task or a questionnaire. No change at all (a
+ * side below MIN_PER_SIDE) is Too few to tell. An interval of zero width,
+ * which only happens when neither side varies, is not shown: equal sides
+ * read No clear difference and different ones Too few to tell, so the
+ * strongest reading never rests on the weakest data.
  */
-function taskRow(
-  measure: TaskMeasure,
-  pair: TaskPair,
-  sides: Pick<ComparisonRow, "nBefore" | "nAfter" | "before" | "after">,
+function buildRow(
+  common: Omit<ComparisonRow, "change" | "low" | "high" | "reading">,
   c: Change | null,
 ): ComparisonRow {
-  const common = { measure, pair, ...sides };
   if (!c) {
     return {
       ...common,
@@ -321,7 +332,7 @@ function taskRow(
     change: c.change,
     low: c.low,
     high: c.high,
-    reading: readInterval(c.low, c.high, MEASURES[measure].betterWhen),
+    reading: readInterval(c.low, c.high, MEASURES[common.measure].betterWhen),
   };
 }
 
@@ -371,6 +382,32 @@ const enough = (nBefore: number, nAfter: number) =>
   nBefore >= MIN_PER_SIDE && nAfter >= MIN_PER_SIDE;
 
 /**
+ * Each side's mean and a Welch interval of their difference, not yet read.
+ * A side with values but too few for an interval keeps its plain mean.
+ */
+function meansCompared(
+  b: number[],
+  a: number[],
+): { sides: RowSides; change: Change | null } {
+  const average = (v: number[]) => (v.length > 0 ? mean(v) : null);
+  const d = enough(b.length, a.length) ? welchDifference95(b, a) : null;
+  return {
+    sides: {
+      nBefore: b.length,
+      nAfter: a.length,
+      before: d ? d.a : average(b),
+      after: d ? d.b : average(a),
+    },
+    change: d && {
+      change: d.change,
+      low: d.low,
+      high: d.high,
+      same: d.change === 0,
+    },
+  };
+}
+
+/**
  * Compare one pair of tasks on one measure. Before's sessions are read by
  * the Before task's id and After's by the After task's id.
  *
@@ -405,10 +442,15 @@ export function compareTask(
     const d = enough(b.n, a.n)
       ? proportionDifference95(b.x, b.n, a.x, a.n)
       : null;
-    return taskRow(
-      measure,
-      pair,
-      { nBefore: b.n, nAfter: a.n, before: percent(b), after: percent(a) },
+    return buildRow(
+      {
+        measure,
+        pair,
+        nBefore: b.n,
+        nAfter: a.n,
+        before: percent(b),
+        after: percent(a),
+      },
       d && {
         change: d.change * 100,
         low: d.low * 100,
@@ -426,10 +468,10 @@ export function compareTask(
     const typical = (v: number[]) => (v.length > 0 ? geometricMean(v) : null);
     const r = enough(b.length, a.length) ? logRatio95(b, a) : null;
     const percent = (ratio: number) => (ratio - 1) * 100;
-    return taskRow(
-      measure,
-      pair,
+    return buildRow(
       {
+        measure,
+        pair,
         ...counts,
         before: r ? r.a : typical(b),
         after: r ? r.b : typical(a),
@@ -443,16 +485,388 @@ export function compareTask(
     );
   }
 
-  const average = (v: number[]) => (v.length > 0 ? mean(v) : null);
-  const d = enough(b.length, a.length) ? welchDifference95(b, a) : null;
-  return taskRow(
-    measure,
-    pair,
+  const means = meansCompared(b, a);
+  return buildRow({ measure, pair, ...means.sides }, means.change);
+}
+
+// ---------------------------------------------------------------------------
+// Questionnaires, notices, text and the CSV table.
+
+/** The fields of a `templates` row that comparing needs. */
+export interface ComparableTemplate {
+  id: string;
+  name: string;
+  instruments: string[];
+  template_tasks: ComparableTask[];
+}
+
+/** One version: its template, completed sessions that are not pilots, and how many pilots were left out. */
+export interface ComparisonSide {
+  template: ComparableTemplate;
+  sessions: ComparableSession[];
+  pilotCount: number;
+}
+
+/** A questionnaire asked in one version only, so not compared. */
+export interface OneSided {
+  name: "SUS" | "NASA-TLX" | "UEQ-S";
+  side: Side;
+}
+
+const SIDES: readonly Side[] = ["before", "after"];
+const SIDE_NAMES: Record<Side, string> = { before: "Before", after: "After" };
+
+interface QuestionnaireScale {
+  measure: QuestionnaireMeasure;
+  /** A session's score, or null when its answers are not all there. */
+  score: (s: ComparableSession) => number | null;
+  /** A side's own interval, for the tiles. */
+  interval: (scores: number[]) => ConfidenceInterval | null;
+}
+
+/** In the order of the page: SUS, NASA-TLX, then the UEQ-S scales. */
+const QUESTIONNAIRES: {
+  name: OneSided["name"];
+  asks: (instruments: string[]) => boolean;
+  scales: QuestionnaireScale[];
+}[] = [
+  {
+    name: "SUS",
+    asks: administersSus,
+    scales: [
+      {
+        measure: "sus",
+        score: (s) => calculateSusScore(s.sus_answers),
+        interval: susConfidenceInterval95,
+      },
+    ],
+  },
+  {
+    name: "NASA-TLX",
+    asks: (instruments) => instruments.includes(NASA_TLX.key),
+    scales: [
+      {
+        measure: "tlx",
+        score: (s) => scoreTlx(s.instrument_answers)?.overall ?? null,
+        interval: confidenceInterval95,
+      },
+    ],
+  },
+  {
+    name: "UEQ-S",
+    asks: (instruments) => instruments.includes(UEQ_S.key),
+    scales: [
+      {
+        measure: "ueq_pragmatic",
+        score: (s) => scoreUeqS(s.instrument_answers)?.pragmatic ?? null,
+        interval: confidenceInterval95,
+      },
+      {
+        measure: "ueq_hedonic",
+        score: (s) => scoreUeqS(s.instrument_answers)?.hedonic ?? null,
+        interval: confidenceInterval95,
+      },
+      {
+        measure: "ueq_overall",
+        score: (s) => scoreUeqS(s.instrument_answers)?.overall ?? null,
+        interval: confidenceInterval95,
+      },
+    ],
+  },
+];
+
+function questionnaireRow(
+  scale: QuestionnaireScale,
+  before: readonly ComparableSession[],
+  after: readonly ComparableSession[],
+): ComparisonRow {
+  const scores = (sessions: readonly ComparableSession[]) =>
+    sessions.flatMap((s) => {
+      const score = scale.score(s);
+      return score == null ? [] : [score];
+    });
+  const b = scores(before);
+  const a = scores(after);
+  const means = meansCompared(b, a);
+  return buildRow(
     {
-      ...counts,
-      before: d ? d.a : average(b),
-      after: d ? d.b : average(a),
+      measure: scale.measure,
+      ...means.sides,
+      sides: { before: scale.interval(b), after: scale.interval(a) },
     },
-    d && { change: d.change, low: d.low, high: d.high, same: d.change === 0 },
+    means.change,
   );
+}
+
+/**
+ * Compare the questionnaires both versions asked: SUS (from `instruments`,
+ * as `administersSus` reads it), the NASA-TLX overall score and the three
+ * UEQ-S scales, each scored as everywhere else in the app. A session whose
+ * answers are not all there gives no score. A questionnaire both versions
+ * asked keeps its rows even with no answers on a side (they read Too few to
+ * tell); one asked in a single version has no row and is named instead.
+ */
+export function compareQuestionnaires(
+  before: ComparisonSide,
+  after: ComparisonSide,
+): { rows: ComparisonRow[]; onlyOneSide: OneSided[] } {
+  const rows: ComparisonRow[] = [];
+  const onlyOneSide: OneSided[] = [];
+  for (const q of QUESTIONNAIRES) {
+    const inBefore = q.asks(before.template.instruments);
+    const inAfter = q.asks(after.template.instruments);
+    if (inBefore && inAfter) {
+      for (const scale of q.scales) {
+        rows.push(questionnaireRow(scale, before.sessions, after.sessions));
+      }
+    } else if (inBefore || inAfter) {
+      onlyOneSide.push({ name: q.name, side: inBefore ? "before" : "after" });
+    }
+  }
+  return { rows, onlyOneSide };
+}
+
+export interface ComparisonNotes {
+  /** Completed sessions that are not pilots. */
+  sessions: Record<Side, number>;
+  pilots: Record<Side, number>;
+  /** Distinct `participant_id`s with a session on both sides. */
+  sharedParticipants: number;
+  /** Sides with fewer than FEW_PER_SIDE sessions, a side with none included. */
+  few: Side[];
+}
+
+export function comparisonNotes(
+  before: ComparisonSide,
+  after: ComparisonSide,
+): ComparisonNotes {
+  const people = (s: ComparisonSide) =>
+    new Set(s.sessions.map((x) => x.participant_id));
+  const inBefore = people(before);
+  const sides = { before, after };
+  return {
+    sessions: { before: before.sessions.length, after: after.sessions.length },
+    pilots: { before: before.pilotCount, after: after.pilotCount },
+    sharedParticipants: [...people(after)].filter((p) => inBefore.has(p))
+      .length,
+    few: SIDES.filter((side) => sides[side].sessions.length < FEW_PER_SIDE),
+  };
+}
+
+/**
+ * One line per thing worth knowing, in this order: pilot sessions left out,
+ * people in both versions, questionnaires asked in one version, then sides
+ * with no or few sessions. A side with no sessions says so in place of the
+ * few line.
+ */
+export function noticeLines(
+  notes: ComparisonNotes,
+  onlyOneSide: OneSided[],
+): string[] {
+  const lines: string[] = [];
+  for (const side of SIDES) {
+    const n = notes.pilots[side];
+    if (n > 0) {
+      lines.push(
+        n === 1
+          ? `1 pilot session in ${SIDE_NAMES[side]} is left out, as on the Analytics page.`
+          : `${n} pilot sessions in ${SIDE_NAMES[side]} are left out, as on the Analytics page.`,
+      );
+    }
+  }
+  const shared = notes.sharedParticipants;
+  if (shared > 0) {
+    lines.push(
+      `${shared === 1 ? "1 person" : `${shared} people`} took part in both versions. They had seen the tasks before, and the intervals treat the two groups as different people.`,
+    );
+  }
+  for (const q of onlyOneSide) {
+    lines.push(
+      `${q.name} was asked only in ${SIDE_NAMES[q.side]}, so it is not compared.`,
+    );
+  }
+  for (const side of SIDES) {
+    if (notes.sessions[side] === 0) {
+      lines.push(`No completed sessions in ${SIDE_NAMES[side]} yet.`);
+    }
+  }
+  const few = notes.few.filter((side) => notes.sessions[side] > 0);
+  if (few.length > 0) {
+    lines.push(
+      `Fewer than ${FEW_PER_SIDE} completed sessions in ${few.map((side) => SIDE_NAMES[side]).join(" and ")}, so the intervals are wide.`,
+    );
+  }
+  return lines;
+}
+
+/**
+ * Decimals shown for each measure, on the page and in the CSV alike: for
+ * the sides' values, and for the change and its interval.
+ */
+const DECIMALS: Record<
+  ComparisonRow["measure"],
+  { value: number; change: number }
+> = {
+  completion: { value: 0, change: 0 },
+  time: { value: 1, change: 0 },
+  errors: { value: 1, change: 1 },
+  actions: { value: 1, change: 1 },
+  seq: { value: 1, change: 1 },
+  sus: { value: 1, change: 1 },
+  tlx: { value: 1, change: 1 },
+  ueq_pragmatic: { value: 2, change: 2 },
+  ueq_hedonic: { value: 2, change: 2 },
+  ueq_overall: { value: 2, change: 2 },
+};
+
+/** The unit of a change: after each number (time), or once at the end (completion). */
+const CHANGE_UNIT: Partial<
+  Record<ComparisonRow["measure"], { each: string; end: string }>
+> = {
+  completion: { each: "", end: " pts" },
+  time: { each: "%", end: "" },
+};
+
+const MINUS = "\u2212";
+
+/**
+ * A change or an end of its interval with "+" or "−" (U+2212). One that
+ * rounds to zero has no direction, so it has no sign either, and is written
+ * "0" except on the UEQ-S scales, which keep their two decimals ("0.00").
+ * Halves round away from zero on either side of it.
+ */
+function signed(value: number, decimals: number): string {
+  const digits = Math.abs(value).toFixed(decimals);
+  if (Number(digits) !== 0) return (value < 0 ? MINUS : "+") + digits;
+  return decimals === 2 ? digits : "0";
+}
+
+function shownChange(row: ComparisonRow): boolean {
+  return row.reading !== "too_few" && row.change != null;
+}
+
+/** The change as the page writes it, or "" for a row read Too few to tell. */
+export function changeText(row: ComparisonRow): string {
+  if (!shownChange(row)) return "";
+  const unit = CHANGE_UNIT[row.measure] ?? { each: "", end: "" };
+  return (
+    signed(row.change!, DECIMALS[row.measure].change) + unit.each + unit.end
+  );
+}
+
+/**
+ * The 95% interval of the change as the page writes it, or "" when there is
+ * none to show: Too few to tell, or no spread on either side.
+ */
+export function intervalText(row: ComparisonRow): string {
+  if (!shownChange(row) || row.low == null || row.high == null) return "";
+  const unit = CHANGE_UNIT[row.measure] ?? { each: "", end: "" };
+  const end = (v: number) =>
+    signed(v, DECIMALS[row.measure].change) + unit.each;
+  return `${end(row.low)} to ${end(row.high)}${unit.end}`;
+}
+
+const READING_TEXT: Record<Reading, string> = {
+  better: "Better after",
+  worse: "Worse after",
+  unclear: "No clear difference",
+  too_few: "Too few to tell",
+};
+
+export function readingText(reading: Reading): string {
+  return READING_TEXT[reading];
+}
+
+const TASK_MEASURES: readonly TaskMeasure[] = [
+  "completion",
+  "time",
+  "errors",
+  "actions",
+  "seq",
+];
+
+/**
+ * The unit column. Where the change is in another unit than the sides'
+ * values, it says so, so that a time change of −37 is not read as seconds.
+ */
+const CSV_UNITS: Partial<Record<ComparisonRow["measure"], string>> = {
+  completion: "% (change in points)",
+  time: "s (change in %)",
+};
+
+/** Rounded as the page shows it, as a plain number; never −0. */
+function rounded(value: number | null, decimals: number): number | null {
+  if (value == null) return null;
+  const r = Number(value.toFixed(decimals));
+  return r === 0 ? 0 : r;
+}
+
+function csvRow(section: "questionnaire" | "task", row: ComparisonRow): Cell[] {
+  const decimals = DECIMALS[row.measure];
+  const shown = shownChange(row);
+  const change = (v: number | null) =>
+    shown ? rounded(v, decimals.change) : null;
+  return [
+    section,
+    MEASURES[row.measure].label,
+    row.pair?.before.name ?? null,
+    row.pair?.after.name ?? null,
+    row.pair?.by ?? null,
+    CSV_UNITS[row.measure] ?? MEASURES[row.measure].unit,
+    row.nBefore,
+    rounded(row.before, decimals.value),
+    row.nAfter,
+    rounded(row.after, decimals.value),
+    change(row.change),
+    change(row.low),
+    change(row.high),
+    row.reading,
+    MEASURES[row.measure].method,
+  ];
+}
+
+/**
+ * Every row of the page as one table for a CSV: the questionnaires first,
+ * then each pair of tasks on completion, time, errors, actions and ease.
+ * Numbers are plain and rounded as the page shows them; a row read Too few
+ * to tell has no change and no interval, and `reading` holds the value.
+ */
+export function comparisonTable(
+  before: ComparisonSide,
+  after: ComparisonSide,
+  match: TaskMatch,
+): ExportTable {
+  const rows: Cell[][] = compareQuestionnaires(before, after).rows.map((r) =>
+    csvRow("questionnaire", r),
+  );
+  for (const pair of match.pairs) {
+    for (const measure of TASK_MEASURES) {
+      rows.push(
+        csvRow(
+          "task",
+          compareTask(pair, before.sessions, after.sessions, measure),
+        ),
+      );
+    }
+  }
+  return {
+    headers: [
+      "section",
+      "measure",
+      "task_before",
+      "task_after",
+      "paired_by",
+      "unit",
+      "n_before",
+      "before",
+      "n_after",
+      "after",
+      "change",
+      "ci_low",
+      "ci_high",
+      "reading",
+      "method",
+    ],
+    rows,
+  };
 }
