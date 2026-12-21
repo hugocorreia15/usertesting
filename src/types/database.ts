@@ -252,6 +252,8 @@ export interface TestSession {
   is_pilot: boolean;
   consent_accepted_at: string | null;
   consent_method: "join_form" | "recorded_by_evaluator" | null;
+  consent_text?: string | null;
+  consent_text_kept?: boolean;
   created_at: string;
 }
 
