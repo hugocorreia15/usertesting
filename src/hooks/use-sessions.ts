@@ -12,6 +12,7 @@ import type {
   TaskQuestionAnswer,
 } from "@/types";
 import { orderSessionTasks, type TaskOrderStrategy } from "@/lib/task-order";
+import { ConsentTextChangedError, isConsentTextChangedError } from "@/lib/consent-record";
 
 async function getCurrentUserId() {
   const { data: { user } } = await supabase.auth.getUser();
@@ -380,6 +381,54 @@ export function useUpdateSession() {
     onSuccess: (_data, { id, ...updates }) => {
       qc.setQueryData<TestSessionWithRelations>(["sessions", id], (s) => s && { ...s, ...updates });
       void qc.invalidateQueries({ queryKey: ["sessions"] });
+    },
+  });
+}
+
+type RecordedConsent = Pick<
+  TestSession,
+  "consent_accepted_at" | "consent_method" | "consent_text" | "consent_text_kept"
+>;
+
+/**
+ * Records consent the participant gave on paper or out loud. It sends the
+ * method and the study's text as the evaluator was shown it ("" when there was
+ * none), and never a time: the database keeps its own copy of the text and
+ * stamps the time with its clock (migration 066). A time read back and sent
+ * again would be refused, because the server keeps microseconds.
+ *
+ * The database refuses when the study's text has changed since it was shown,
+ * and treats the same record sent twice (a second press, a second tab) as a
+ * no-op that returns the first one.
+ */
+export function useRecordConsent() {
+  const qc = useQueryClient();
+  return useMutation<RecordedConsent, Error, { sessionId: string; shownText: string }>({
+    mutationFn: async ({ sessionId, shownText }) => {
+      const { data, error } = await supabase
+        .from("test_sessions")
+        .update({ consent_method: "recorded_by_evaluator", consent_text: shownText })
+        .eq("id", sessionId)
+        .select("consent_accepted_at, consent_method, consent_text, consent_text_kept")
+        .single();
+      if (error) {
+        throw isConsentTextChangedError(error) ? new ConsentTextChangedError() : error;
+      }
+      return data as RecordedConsent;
+    },
+    // What the database kept, not what was sent: its text and its time.
+    onSuccess: (row, { sessionId }) => {
+      qc.setQueryData<TestSessionWithRelations>(["sessions", sessionId], (s) => s && { ...s, ...row });
+      void qc.invalidateQueries({ queryKey: ["sessions"] });
+    },
+    // After a refusal what is cached is stale: the study's text has changed,
+    // or another tab recorded consent first, so the session is read again.
+    // Only when the text changed does the caller wait for that read, so a
+    // second try starts from the new text. Any other failure is told at once:
+    // on a dropped connection the read would wait for the line to come back.
+    onError: (e, { sessionId }) => {
+      const read = qc.invalidateQueries({ queryKey: ["sessions", sessionId] });
+      return e instanceof ConsentTextChangedError ? read : undefined;
     },
   });
 }

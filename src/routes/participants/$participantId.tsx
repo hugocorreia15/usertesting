@@ -26,6 +26,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Copy, Mail, ShieldCheck } from "lucide-react";
+import { consentLine } from "@/lib/consent-record";
 
 export const Route = createFileRoute("/participants/$participantId")({
   component: ParticipantDetailPage,
@@ -143,6 +144,7 @@ function ParticipantDetailPage() {
                   <p className="text-sm text-muted-foreground">
                     {new Date(s.created_at).toLocaleDateString()}
                   </p>
+                  <p className="text-xs text-muted-foreground">{consentLine(s)}</p>
                 </div>
                 <StatusBadge status={s.status} />
               </Link>

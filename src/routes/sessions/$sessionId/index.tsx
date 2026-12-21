@@ -53,13 +53,11 @@ import type {
   ErrorLog,
   TaskResultWithRelations,
   InstrumentAnswer,
-  TestSessionWithRelations,
 } from "@/types";
 import {
   useOpenSession,
   useDeleteSession,
   useAnonymizeSession,
-  useUpdateSession,
 } from "@/hooks/use-sessions";
 import { useTemplateCodes, useSessionAnswerCodes } from "@/hooks/use-codes";
 import { useObserverNotes } from "@/hooks/use-observer-notes";
@@ -70,6 +68,7 @@ import { AnswerCodeTags } from "@/components/coding/answer-code-tags";
 import { AutoEventsSummary } from "@/components/charts/auto-events-summary";
 import { ReflectionCard } from "@/components/sessions/reflection-card";
 import { ModerationCard } from "@/components/sessions/moderation-card";
+import { ConsentRecord } from "@/components/sessions/consent-record";
 import { useSessionModerationEvents } from "@/hooks/use-moderation-events";
 import {
   Tooltip as HoverTip,
@@ -86,7 +85,6 @@ import {
   Trash2,
   Loader2,
   ShieldOff,
-  ShieldCheck,
 } from "lucide-react";
 import {
   Dialog,
@@ -257,7 +255,7 @@ function SessionDetailPage() {
             </HoverTipContent>
           </HoverTip>
         )}
-        <ConsentBadge session={session} />
+        <ConsentRecord session={session} />
         {session.started_at && (
           <Badge variant="outline">
             Started: {new Date(session.started_at).toLocaleString()}
@@ -1392,54 +1390,5 @@ function SessionCharts({
         </Card>
       )}
     </div>
-  );
-}
-
-
-/**
- * Consent state for a session. Participants who join by link tick the
- * template's consent text and the timestamp is recorded automatically; for a
- * session the evaluator ran in person, consent was taken on paper or verbally
- * and is recorded here, so "consent on file for every participant" can
- * actually be checked.
- */
-function ConsentBadge({ session }: { session: TestSessionWithRelations }) {
-  const updateSession = useUpdateSession();
-
-  if (session.consent_accepted_at) {
-    return (
-      <Badge variant="outline" className="gap-1">
-        <ShieldCheck className="h-3 w-3 text-green-700 dark:text-green-400" />
-        Consent{" "}
-        {session.consent_method === "join_form" ? "accepted" : "recorded"}{" "}
-        {new Date(session.consent_accepted_at).toLocaleDateString()}
-      </Badge>
-    );
-  }
-
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="h-6 gap-1 px-2 text-xs"
-      tooltip="For a session run in person: records now that the participant gave consent on paper or out loud"
-      disabled={updateSession.isPending}
-      onClick={() =>
-        updateSession.mutate(
-          {
-            id: session.id,
-            consent_accepted_at: new Date().toISOString(),
-            consent_method: "recorded_by_evaluator",
-          },
-          {
-            onSuccess: () => toast.success("Consent recorded"),
-            onError: () => toast.error("Failed to record consent"),
-          },
-        )
-      }
-    >
-      <ShieldCheck className="h-3 w-3" />
-      Record consent obtained
-    </Button>
   );
 }
