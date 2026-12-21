@@ -5,6 +5,7 @@
 
 import { zipSync, strToU8 } from "fflate";
 import { calculateSusScore } from "@/lib/sus";
+import { consentVersions } from "@/lib/consent-record";
 import { answerState, answersWithoutQuestion, reportedQuestions } from "@/lib/answer-state";
 import type { ModerationEvent } from "@/lib/moderation";
 import type {
@@ -93,6 +94,19 @@ export function buildExportTables(
     template.template_error_types.map((et) => [et.id, et.code]),
   );
 
+  // Each distinct consent text once, so a long text is not repeated on every row.
+  const { versions, versionOf } = consentVersions(sessions);
+  const consentTextsT: ExportTable = {
+    headers: ["consent_version", "sessions", "first_accepted_at", "last_accepted_at", "consent_text"],
+    rows: versions.map((v) => [
+      v.version,
+      v.sessionIds.length,
+      v.firstAcceptedAt,
+      v.lastAcceptedAt,
+      v.text,
+    ]),
+  };
+
   const sessionsT: ExportTable = {
     headers: [
       "session_id",
@@ -107,6 +121,8 @@ export function buildExportTables(
       "is_pilot",
       "consent_accepted_at",
       "consent_method",
+      "consent_text_kept",
+      "consent_version",
     ],
     rows: sessions.map((s) => [
       s.id,
@@ -121,6 +137,8 @@ export function buildExportTables(
       s.is_pilot ? "true" : "false",
       s.consent_accepted_at,
       s.consent_method,
+      s.consent_text_kept ? "true" : "false",
+      versionOf.get(s.id) ?? null,
     ]),
   };
 
@@ -501,6 +519,7 @@ export function buildExportTables(
 
   return {
     sessions: sessionsT,
+    consent_texts: consentTextsT,
     task_results: taskResultsT,
     error_logs: errorLogsT,
     hesitation_logs: hesitationLogsT,

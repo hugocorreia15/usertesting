@@ -685,3 +685,112 @@ describe("task_question_answers with during-task fields", () => {
   });
 });
 
+
+describe("consent in the export", () => {
+  const VOLUNTARY = "Taking part is voluntary.";
+  const RECORDED = "Taking part is voluntary. Your screen is recorded.";
+
+  /** A session whose consent the database kept, unless `extra` says otherwise. */
+  function consented(
+    id: string,
+    at: string,
+    text: string | null,
+    extra: Partial<TestSessionWithRelations> = {},
+  ): TestSessionWithRelations {
+    return {
+      ...fakeSession(),
+      id,
+      consent_accepted_at: at,
+      consent_method: "join_form",
+      consent_text: text,
+      consent_text_kept: true,
+      ...extra,
+    };
+  }
+  const build = (sessions: TestSessionWithRelations[]) => buildExportTables(fakeTemplate(), sessions);
+  const column = (t: { headers: string[]; rows: unknown[][] }, name: string) => {
+    const i = t.headers.indexOf(name);
+    expect(i).toBeGreaterThan(-1);
+    return t.rows.map((r) => r[i]);
+  };
+
+  it("ends the sessions headers with the consent columns, in order, and keeps the earlier ones where they were", () => {
+    const tables = build([]);
+    expect(tables.sessions.headers.slice(0, 12)).toEqual([
+      "session_id",
+      "participant_id",
+      "participant_name",
+      "evaluator_name",
+      "status",
+      "started_at",
+      "completed_at",
+      "sus_score",
+      "notes",
+      "is_pilot",
+      "consent_accepted_at",
+      "consent_method",
+    ]);
+    expect(tables.sessions.headers.slice(12)).toEqual(["consent_text_kept", "consent_version"]);
+    expect(Object.keys(tables).slice(0, 2)).toEqual(["sessions", "consent_texts"]);
+    expect(tables.consent_texts.headers).toEqual([
+      "consent_version",
+      "sessions",
+      "first_accepted_at",
+      "last_accepted_at",
+      "consent_text",
+    ]);
+  });
+
+  it("numbers each distinct consent text once, by first acceptance", () => {
+    const tables = build([
+      consented("s1", "2026-05-03T09:00:00.000Z", VOLUNTARY),
+      consented("s2", "2026-05-01T09:00:00.000Z", VOLUNTARY),
+      consented("s3", "2026-05-02T09:00:00.000Z", RECORDED),
+    ]);
+    expect(tables.consent_texts.rows).toEqual([
+      [1, 2, "2026-05-01T09:00:00.000Z", "2026-05-03T09:00:00.000Z", VOLUNTARY],
+      [2, 1, "2026-05-02T09:00:00.000Z", "2026-05-02T09:00:00.000Z", RECORDED],
+    ]);
+    expect(column(tables.sessions, "consent_version")).toEqual([1, 1, 2]);
+    expect(column(tables.sessions, "consent_text_kept")).toEqual(["true", "true", "true"]);
+  });
+
+  it("exports a session from before texts were kept as false with no version", () => {
+    const tables = build([
+      consented("old", "2026-04-01T09:00:00.000Z", null, { consent_text_kept: false }),
+    ]);
+    expect(column(tables.sessions, "consent_text_kept")).toEqual(["false"]);
+    expect(column(tables.sessions, "consent_version")).toEqual([null]);
+    expect(tables.consent_texts.rows).toEqual([]);
+  });
+
+  it("exports an evaluator record on a study without text as true with no version", () => {
+    const tables = build([
+      consented("s1", "2026-05-03T09:00:00.000Z", null, {
+        consent_method: "recorded_by_evaluator",
+      }),
+    ]);
+    expect(column(tables.sessions, "consent_text_kept")).toEqual(["true"]);
+    expect(column(tables.sessions, "consent_version")).toEqual([null]);
+    expect(tables.consent_texts.rows).toEqual([]);
+  });
+
+  it("keeps a text with commas, quotes and newlines intact through CSV", () => {
+    const text = 'Taking part is voluntary, and you may stop.\n\nSay "stop" at any time. ';
+    const tables = build([consented("s1", "2026-05-03T09:00:00.000Z", text)]);
+    expect(column(tables.consent_texts, "consent_text")).toEqual([text]);
+    expect(toCsv(tables.consent_texts)).toContain(
+      ',"Taking part is voluntary, and you may stop.\n\nSay ""stop"" at any time. "\n',
+    );
+  });
+
+  it("does not throw for a session without the new fields", () => {
+    const session = fakeSession();
+    expect(session).not.toHaveProperty("consent_text");
+    expect(session).not.toHaveProperty("consent_text_kept");
+    const tables = build([session]);
+    expect(column(tables.sessions, "consent_text_kept")).toEqual(["false"]);
+    expect(column(tables.sessions, "consent_version")).toEqual([null]);
+    expect(tables.consent_texts.rows).toEqual([]);
+  });
+});
