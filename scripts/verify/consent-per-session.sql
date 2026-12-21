@@ -16,7 +16,7 @@
 --
 -- Checks 1 to 3 and 16 run as `anon`, presenting the invitation code and the
 -- session's join code the way PostgREST does, in request.headers. Checks 6 to
--- 15, 17, 18, 20 and 21 run as `authenticated` with a forged request.jwt.claims. The
+-- 15, 17, 18 and 20 to 22 run as `authenticated` with a forged request.jwt.claims. The
 -- others run as the SQL editor's role, which is where triggers are tested
 -- (they fire for every role). Check 19 needs a superuser to write a row the
 -- way it looked before 066, and says SKIP where the role is not one.
@@ -407,6 +407,7 @@ DECLARE
   v_a uuid; v_tpl uuid; v_p uuid; v_text text; v_with text;
   v_s17 uuid; v_s18 uuid; v_from timestamptz; v_on boolean; r record;
   v_in17 boolean; v_in18 boolean; v_allowed18 boolean;
+  v_early uuid; v_allowed_early boolean; v_in_early boolean;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM _fx WHERE k = 'C') THEN RETURN; END IF;
   SELECT v::uuid INTO v_a FROM _fx WHERE k = 'A';
@@ -424,6 +425,14 @@ BEGIN
   BEGIN
     v_with := v_text || ai_consent_clause();
     UPDATE templates SET consent_text = v_with WHERE id = v_tpl;
+    -- For check 22: a participant accepts the text with the clause while
+    -- participant text is still off.
+    INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id,
+                               join_code, consent_method, consent_text)
+      VALUES (v_tpl, v_p, 'ZZ evaluator', v_a,
+              'zzc22' || substr(md5(random()::text), 1, 10), 'join_form', v_with)
+      RETURNING id INTO v_early;
+    PERFORM pg_sleep(0.05);
     PERFORM set_participant_text_ai(v_tpl, true);
     INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id,
                                join_code, consent_method, consent_text)
@@ -434,6 +443,39 @@ BEGIN
       CASE WHEN session_participant_text_allowed(v_s17) THEN 'PASS' ELSE 'FAIL' END, '');
   EXCEPTION WHEN OTHERS THEN
     INSERT INTO _result VALUES (17, 'a session whose kept text has the clause qualifies',
+      'FAIL', SQLERRM);
+  END;
+
+  -- ── 22. accepting the clause before it was turned on is not enough (Q1) ──
+  -- The kept text has the clause, so only the time can exclude this session:
+  -- the kept text proves what was read, not that it was read after the study
+  -- decided to send participant text anywhere.
+  BEGIN
+    SELECT s.consent_text_kept, s.consent_text, s.consent_accepted_at, s.is_pilot,
+           t.ai_participant_text_enabled, t.ai_participant_text_from
+      INTO r
+      FROM test_sessions s JOIN templates t ON t.id = s.template_id
+     WHERE s.id = v_early;
+    IF NOT FOUND THEN
+      INSERT INTO _result VALUES (22, 'a session that accepted the text with the clause before participant text was turned on stays excluded (Q1)',
+        'FAIL', 'the early session was not written');
+    ELSE
+      v_allowed_early := session_participant_text_allowed(v_early);
+      v_in_early := EXISTS (SELECT 1 FROM sessions_with_participant_text_ai(v_tpl) WHERE session_id = v_early);
+      -- The positive control: the list does work, and session 17 is on it.
+      v_in17 := EXISTS (SELECT 1 FROM sessions_with_participant_text_ai(v_tpl) WHERE session_id = v_s17);
+      INSERT INTO _result VALUES (22, 'a session that accepted the text with the clause before participant text was turned on stays excluded (Q1)',
+        CASE WHEN r.consent_text_kept AND position(ai_consent_clause() in r.consent_text) > 0
+              AND r.ai_participant_text_enabled AND NOT r.is_pilot
+              AND r.consent_accepted_at < r.ai_participant_text_from
+              AND NOT v_allowed_early AND NOT v_in_early AND v_in17
+             THEN 'PASS' ELSE 'FAIL' END,
+        'before from=' || coalesce((r.consent_accepted_at < r.ai_participant_text_from)::text, 'null')
+          || ' allowed=' || coalesce(v_allowed_early::text, 'null')
+          || ' listed=' || v_in_early || ' 17 listed=' || v_in17);
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (22, 'a session that accepted the text with the clause before participant text was turned on stays excluded (Q1)',
       'FAIL', SQLERRM);
   END;
 
