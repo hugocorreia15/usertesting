@@ -154,7 +154,8 @@ describe("consent in the report", () => {
     expect(texts).toContain("Consent texts");
     expect(texts).toContain("Version 1: sessions 1, 2");
     expect(texts.filter((t) => t.includes("Taking part is voluntary"))).toHaveLength(1);
-    expect(texts).toContain("Session numbers are those in this report.");
+    // The closing note may wrap, so it is read as one text.
+    expect(section().map((p) => p.text).join(" ")).toContain("Session numbers are those in this report.");
     // At the end: after the overall analysis, on a page of its own.
     const heading = placed.find((p) => p.text === "Consent texts")!;
     expect(texts).toContain("Overall Analysis");
@@ -214,6 +215,9 @@ describe("consent in the report", () => {
     const texts = section().map((p) => p.text);
     expect(texts).toContain(`Version ${versionOfB}: session 1`);
     expect(texts.some((t) => t.startsWith("Version 1"))).toBe(false);
+    expect(texts.join(" ")).toContain(
+      "Version numbers match consent_texts.csv in the data export, which also counts pilot sessions.",
+    );
     expect(placed.some((p) => p.text.includes("Taking part is voluntary"))).toBe(false);
   });
 

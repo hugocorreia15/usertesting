@@ -809,10 +809,15 @@ function renderConsentTexts(
     y += 4;
   }
 
-  y = ensureSpace(doc, y, lineH);
   doc.setFontSize(8);
   doc.setFont("helvetica", "italic");
-  doc.text("Session numbers are those in this report.", margin, y);
+  const note =
+    "Session numbers are those in this report. Version numbers match consent_texts.csv in the data export, which also counts pilot sessions.";
+  for (const line of doc.splitTextToSize(note, width) as string[]) {
+    y = ensureSpace(doc, y, 3.5);
+    doc.text(line, margin, y);
+    y += 3.5;
+  }
 }
 
 // ── Per-session charts ──────────────────────────────────────
