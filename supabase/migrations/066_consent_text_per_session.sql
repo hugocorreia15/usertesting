@@ -92,15 +92,19 @@ DECLARE
   v_text text;
 BEGIN
   -- 1. A recorded consent is a record. Sending the same values again (a second
-  --    press, a second tab) changes nothing and is not an error.
+  --    press, a second tab) changes nothing and is not an error. The text is
+  --    compared the way step 5 compares it, because a study without a text is
+  --    kept as null while the page sends '' (or the whitespace it showed); the
+  --    stored value stays exactly as it was.
   IF TG_OP = 'UPDATE' AND OLD.consent_method IS NOT NULL THEN
     IF NEW.consent_accepted_at IS DISTINCT FROM OLD.consent_accepted_at
        OR NEW.consent_method IS DISTINCT FROM OLD.consent_method
-       OR NEW.consent_text IS DISTINCT FROM OLD.consent_text
+       OR consent_text_or_null(NEW.consent_text) IS DISTINCT FROM OLD.consent_text
        OR NEW.consent_text_kept IS DISTINCT FROM OLD.consent_text_kept THEN
       RAISE EXCEPTION 'a recorded consent cannot be changed'
         USING ERRCODE = 'insufficient_privilege';
     END IF;
+    NEW.consent_text := OLD.consent_text;
     RETURN NEW;
   END IF;
 

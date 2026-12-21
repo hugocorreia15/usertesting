@@ -16,7 +16,7 @@
 --
 -- Checks 1 to 3 and 16 run as `anon`, presenting the invitation code and the
 -- session's join code the way PostgREST does, in request.headers. Checks 6 to
--- 15, 17 and 18 run as `authenticated` with a forged request.jwt.claims. The
+-- 15, 17, 18, 20 and 21 run as `authenticated` with a forged request.jwt.claims. The
 -- others run as the SQL editor's role, which is where triggers are tested
 -- (they fire for every role). Check 19 needs a superuser to write a row the
 -- way it looked before 066, and says SKIP where the role is not one.
@@ -39,8 +39,8 @@ GRANT ALL ON _fx TO anon, authenticated;
 -- ── setup, as the SQL editor's role ─────────────────────────
 DO $fx$
 DECLARE
-  v_a uuid; v_c uuid; v_org uuid; v_tpl uuid; v_tpl2 uuid; v_p uuid;
-  v_s6 uuid; v_nocon uuid; v_s12 uuid; v_code text;
+  v_a uuid; v_c uuid; v_org uuid; v_tpl uuid; v_tpl2 uuid; v_tpl3 uuid; v_p uuid;
+  v_s6 uuid; v_nocon uuid; v_s12 uuid; v_s21 uuid; v_code text;
   -- The study's text, with a newline and two spaces at its end.
   v_text constant text := E'Taking part is voluntary.\n  ';
 BEGIN
@@ -64,6 +64,10 @@ BEGIN
   INSERT INTO templates (name, user_id, org_id)
     VALUES ('ZZ consent template without text', v_a, v_org)
     RETURNING id INTO v_tpl2;
+  -- A text with nothing but whitespace, which counts as no text.
+  INSERT INTO templates (name, user_id, org_id, consent_text)
+    VALUES ('ZZ consent template with only whitespace', v_a, v_org, E' \n  ')
+    RETURNING id INTO v_tpl3;
 
   v_code := 'zzcons' || substr(md5(random()::text), 1, 8);
   INSERT INTO session_invitations
@@ -81,10 +85,14 @@ BEGIN
     VALUES (v_tpl, v_p, 'ZZ evaluator', v_a) RETURNING id INTO v_nocon;
   INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id)
     VALUES (v_tpl2, v_p, 'ZZ evaluator', v_a) RETURNING id INTO v_s12;
+  INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id)
+    VALUES (v_tpl3, v_p, 'ZZ evaluator', v_a) RETURNING id INTO v_s21;
 
   INSERT INTO _fx VALUES ('A', v_a::text), ('C', v_c::text), ('org', v_org::text),
-    ('tpl', v_tpl::text), ('tpl2', v_tpl2::text), ('p', v_p::text), ('code', v_code),
-    ('s6', v_s6::text), ('nocon', v_nocon::text), ('s12', v_s12::text), ('text', v_text);
+    ('tpl', v_tpl::text), ('tpl2', v_tpl2::text), ('tpl3', v_tpl3::text),
+    ('p', v_p::text), ('code', v_code),
+    ('s6', v_s6::text), ('nocon', v_nocon::text), ('s12', v_s12::text),
+    ('s21', v_s21::text), ('text', v_text);
 END $fx$;
 
 -- ── as an anonymous participant joining by invitation ───────
@@ -504,18 +512,83 @@ BEGIN
   END;
 END $legacy$;
 
+-- ── as the owner, pressing record again on a study without text ─
+SET LOCAL ROLE authenticated;
+
+DO $owner3$
+DECLARE
+  v_a uuid; v_s12 uuid; v_s21 uuid; v_ws text; v_at timestamptz; n int; r record;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM _fx WHERE k = 'C') THEN RETURN; END IF;
+  SELECT v::uuid INTO v_a FROM _fx WHERE k = 'A';
+  SELECT v::uuid INTO v_s12 FROM _fx WHERE k = 's12';
+  SELECT v::uuid INTO v_s21 FROM _fx WHERE k = 's21';
+  PERFORM set_config('request.headers', '{}', true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_a::text)::text, true);
+
+  -- ── 20. a second press sending '' on the study of check 12 ─
+  -- The page sends '' for a study without text; the record keeps null.
+  BEGIN
+    SELECT consent_accepted_at INTO v_at FROM test_sessions WHERE id = v_s12;
+    UPDATE test_sessions
+       SET consent_method = 'recorded_by_evaluator', consent_text = ''
+     WHERE id = v_s12;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    SELECT * INTO r FROM test_sessions WHERE id = v_s12;
+    INSERT INTO _result VALUES (20, 'a second press on a study without text changes nothing',
+      CASE WHEN n = 1 AND v_at IS NOT NULL AND r.consent_text IS NULL
+            AND r.consent_accepted_at = v_at
+           THEN 'PASS' ELSE 'FAIL' END,
+      'rows=' || n || ' text=' || coalesce(r.consent_text, 'null')
+        || ' same time=' || coalesce((r.consent_accepted_at = v_at)::text, 'null'));
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (20, 'a second press on a study without text changes nothing',
+      'FAIL', SQLERRM);
+  END;
+
+  -- ── 21. the same on a study whose text is only whitespace ──
+  BEGIN
+    SELECT t.consent_text INTO v_ws
+      FROM test_sessions s JOIN templates t ON t.id = s.template_id
+     WHERE s.id = v_s21;
+    UPDATE test_sessions
+       SET consent_method = 'recorded_by_evaluator', consent_text = v_ws
+     WHERE id = v_s21;
+    SELECT consent_accepted_at INTO v_at FROM test_sessions WHERE id = v_s21;
+    PERFORM pg_sleep(0.05);
+    UPDATE test_sessions
+       SET consent_method = 'recorded_by_evaluator', consent_text = v_ws
+     WHERE id = v_s21;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    SELECT * INTO r FROM test_sessions WHERE id = v_s21;
+    INSERT INTO _result VALUES (21, 'a second press on a whitespace-only text changes nothing',
+      CASE WHEN n = 1 AND r.consent_text_kept AND r.consent_text IS NULL
+            AND r.consent_accepted_at = v_at
+           THEN 'PASS' ELSE 'FAIL' END,
+      'rows=' || n || ' kept=' || coalesce(r.consent_text_kept::text, 'null')
+        || ' text=' || coalesce(replace(replace(r.consent_text, E'\n', '\n'), ' ', '_'), 'null')
+        || ' same time=' || coalesce((r.consent_accepted_at = v_at)::text, 'null'));
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (21, 'a second press on a whitespace-only text changes nothing',
+      'FAIL', SQLERRM);
+  END;
+END $owner3$;
+
+RESET ROLE;
+
 DO $clean$
-DECLARE v_org uuid; v_tpl uuid; v_tpl2 uuid; v_p uuid;
+DECLARE v_org uuid; v_tpl uuid; v_tpl2 uuid; v_tpl3 uuid; v_p uuid;
 BEGIN
   SELECT v::uuid INTO v_org FROM _fx WHERE k = 'org';
   SELECT v::uuid INTO v_tpl FROM _fx WHERE k = 'tpl';
   SELECT v::uuid INTO v_tpl2 FROM _fx WHERE k = 'tpl2';
+  SELECT v::uuid INTO v_tpl3 FROM _fx WHERE k = 'tpl3';
   SELECT v::uuid INTO v_p FROM _fx WHERE k = 'p';
   -- test_sessions.template_id has no ON DELETE CASCADE, so the sessions go
   -- first, before the templates they point at.
-  DELETE FROM session_invitations WHERE template_id IN (v_tpl, v_tpl2);
-  DELETE FROM test_sessions WHERE template_id IN (v_tpl, v_tpl2);
-  DELETE FROM templates WHERE id IN (v_tpl, v_tpl2);
+  DELETE FROM session_invitations WHERE template_id IN (v_tpl, v_tpl2, v_tpl3);
+  DELETE FROM test_sessions WHERE template_id IN (v_tpl, v_tpl2, v_tpl3);
+  DELETE FROM templates WHERE id IN (v_tpl, v_tpl2, v_tpl3);
   IF v_org IS NOT NULL THEN DELETE FROM organizations WHERE id = v_org; END IF;
   IF v_p IS NOT NULL THEN DELETE FROM participants WHERE id = v_p; END IF;
 END $clean$;
