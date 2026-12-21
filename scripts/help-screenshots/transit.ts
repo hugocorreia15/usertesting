@@ -306,6 +306,9 @@ const complete = finished.map((outcomes, i) => {
     sus_answers: SUS[i].map((score, n) => ({
       id: `${id}-sus${n}`, session_id: id, question_number: n + 1, score, created_at: at(101 + i * 24),
     })),
+    // The first session kept the study's text when its participant accepted
+    // it, which the help picture of a session's consent opens.
+    ...(i === 0 ? { consent_text: transitTemplate.consent_text, consent_text_kept: true } : {}),
   });
 });
 

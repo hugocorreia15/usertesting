@@ -301,8 +301,9 @@ export function TemplateForm({
                 )}
                 <p className="text-xs text-muted-foreground">
                   Shown on the join form before any data is collected, with a
-                  required checkbox. Acceptance is timestamped on the session.
-                  Leave empty for no consent step.
+                  required checkbox. Each session keeps the exact text its
+                  participant accepted, so an edit here applies to new sessions
+                  only. Leave empty for no consent step.
                 </p>
               </div>
               <div className="flex items-center justify-between gap-3 rounded-md border px-4 py-3">

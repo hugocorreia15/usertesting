@@ -355,6 +355,30 @@ export with the sessions table. Consent text is EN/PT-agnostic: it is the
 author's own text, shown verbatim, with only the surrounding labels
 localized.
 
+### P3.20 Consent text kept per session (SHIPPED)
+P3.14 timestamped acceptance but kept no copy of the text, so editing a
+study's consent text, or pushing an organization default over it, left no
+record of what an earlier participant agreed to. Migration 066 adds
+`consent_text` and `consent_text_kept` to `test_sessions`. A trigger copies the
+template's text at the moment consent is recorded, takes the time from the
+server's clock rather than the participant's device, and makes a recorded
+consent write-once; `join_form` can only be written when the session is
+created. The join form sends the text it showed and the database refuses a
+mismatch (`consent_text_changed`), so a participant whose page was open while
+the text was edited reads the new text and confirms again before anything of
+theirs is written. "Record consent obtained" now opens a confirmation showing
+the text that will be kept.
+
+The consent badge on the session page opens the kept text, with a note when
+the study's text has been edited since, and the participant page lists each
+session's consent. The export gains `consent_text_kept`, `consent_version`
+and a `consent_texts` table with each distinct text once; the PDF report gains
+a Consent row per session and the texts at the end. Participant text
+(migration 059) now also requires the kept text to carry the automated
+processing clause, so the rule only gets narrower. Sessions from before 066
+are not backfilled, because nothing proves which text they saw, and say the
+text was not kept. Help section 10 explains it, with picture 28.
+
 ### P3.15 Organization settings dialog — SHIPPED
 The organization had no settings at all: no rename (despite orgs_update
 allowing it since 041), and delete lived only on the list page. Owner-only

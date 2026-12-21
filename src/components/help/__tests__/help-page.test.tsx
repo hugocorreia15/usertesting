@@ -68,6 +68,15 @@ describe("the section on numbers entered during a task", () => {
   });
 });
 
+describe("the section on instructor review and consent", () => {
+  it("the consent paragraph says an edit applies to new sessions only", () => {
+    render(<Page />);
+    const text = document.getElementById("review")!.textContent!.replace(/’/g, "'").replace(/\s+/g, " ");
+    expect(text).toContain("keeps the exact text");
+    expect(text).toContain("applies to new sessions only");
+  });
+});
+
 describe("the list of sections", () => {
   const entries = Array.from({ length: 17 }, (_, i) => ({ id: `s${i}`, label: `Section ${i}` }));
   const rect = (top: number, height: number) =>

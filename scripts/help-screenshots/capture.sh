@@ -262,3 +262,12 @@ if want 26; then
   scroll_to_text "What these sessions point to" 16
   shoot 26-session-summary.png
 fi
+
+if want 28; then
+  visit "/sessions/tr-s1?as=bruno" "Task Results"
+  # The badge's name ends in the date, so the name is matched in part.
+  $AB find role button click --name "Consent accepted" >/dev/null
+  $AB wait --text "Text the participant accepted" >/dev/null
+  settle
+  shoot 28-consent-record.png
+fi

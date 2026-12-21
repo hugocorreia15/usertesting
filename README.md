@@ -49,7 +49,7 @@ The study and the people in the pictures are invented.
 
 - Organizations with owners, members and students; groups for sub-teams; projects scoped so students see only what they are assigned.
 - Instructor review of a protocol before it runs: off, advisory, or required. Editing an approved protocol returns it to draft, and sessions run before approval are marked as pilots and left out of the results.
-- Consent text built from a checklist of the clauses a consent form is normally made of, with a preview of what the participant reads and a warning when the right to withdraw is missing. Acceptance is timestamped on the session.
+- Consent text built from a checklist of the clauses a consent form is normally made of, with a preview of what the participant reads and a warning when the right to withdraw is missing. Each session keeps the exact text its participant accepted, timestamped by the server.
 - Observer notes taken by a second person, moderator corrections recorded as they happen, co-rating of a session by a second evaluator with inter-rater agreement, and three reflection questions answered alone after each session.
 - Class overview: one row per project showing the evidence each team has actually produced, with the teams waiting on you first.
 - Anonymizing a participant across every session they took part in.
@@ -58,7 +58,7 @@ The study and the people in the pictures are invented.
 
 - A model can propose which findings across evaluators, or observations across sessions, describe one underlying problem.
 - Four constraints, enforced in the database rather than the interface: an organization opts in; a proposal is refused until the team has done the work itself; nothing is applied automatically, and accepting one writes the same rows a person would have written, marked `assisted`; and the model's answer is validated as untrusted input, so an invented finding id never reaches a row.
-- Participant text is a separate decision, off by default and made per study. It cannot be enabled until the consent text carries a clause about automated processing, and eligibility is then a timestamp comparison: a session qualifies only if its own recorded consent is at or after the moment the study enabled it, so a study that has already run can never be included afterwards.
+- Participant text is a separate decision, off by default and made per study. It cannot be enabled until the consent text carries a clause about automated processing, and eligibility is then a timestamp comparison: a session qualifies only if its own recorded consent is at or after the moment the study enabled it and, where the session kept its consent text, that text still carries the clause, so a study that has already run can never be included afterwards.
 - Runs as a Supabase Edge Function configured by three environment variables, so it can point at any OpenAI-compatible endpoint including a model on your own infrastructure. With no key set it reports that no model is configured and nothing else changes.
 
 ### Interface

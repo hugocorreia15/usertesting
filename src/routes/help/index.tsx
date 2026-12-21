@@ -598,11 +598,23 @@ function HelpPage() {
             />
             <p>
               <strong>Consent.</strong> A template can carry consent text.
-              Participants who join by link see it first and must accept it;
-              the time is recorded on the session. For a session you ran in
-              person, where consent was given on paper or out loud, use{" "}
-              <em>Record consent obtained</em> on the session page.
+              Participants who join by link see it first and must accept it.
+              The session keeps the exact text they accepted, with the time
+              from the server's clock, so an edit to the study's text applies
+              to new sessions only. For a session you ran in person, where
+              consent was given on paper or out loud, use{" "}
+              <em>Record consent obtained</em> on the session page: it keeps
+              the study's text as it reads at that moment. Open the consent
+              badge on a session to read its text. The data export lists every
+              version in <code>consent_texts</code>, and the PDF report ends
+              with them. Sessions recorded before this was added show only the
+              time, because the text was not kept then.
             </p>
+            <HelpScreenshot
+              src="/help/28-consent-record.png"
+              alt="The consent of one session, with the method, the time and the exact text the participant accepted"
+              caption="A session's consent, as kept when the participant accepted it."
+            />
             <p>
               <strong>Building the text.</strong> Most of a consent text is the
               same in every study: taking part is voluntary, you may stop, we
@@ -827,7 +839,10 @@ function HelpPage() {
               overview. It cannot be turned on until the consent text carries
               the sentence about automated processing, which <em>Build it</em>{" "}
               will add for you, and it then applies only to sessions whose
-              participant accepted <em>after</em> that moment.
+              participant accepted <em>after</em> that moment and whose kept
+              consent text still carries the sentence, so removing it from the
+              study's text later stops sending the answers of anyone who
+              consents after the edit.
             </p>
             <p>
               That last point is the one worth knowing before you recruit.

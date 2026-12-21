@@ -148,6 +148,14 @@ no record of what a given participant actually agreed to.
 **Why.** L9. If the paper claims consent is procedural, the record must be
 faithful to the moment.
 **Shape.** Store the consent text with the session, not just the timestamp.
+**Addressed, 2026-12-21.** Migration 066 keeps the consent text with each
+session: the database copies the study's text at the moment consent is
+recorded, with the time from the server's clock, and a recorded consent cannot
+be changed afterwards. An edit to the study's text applies to new sessions
+only. The session page shows the text a session kept, and the export and the
+PDF report list each version of the text once, numbered, and say which version
+each session accepted. Sessions recorded before the migration kept only the
+timestamp and say so.
 
 ### G. Export of the review history
 **Gap.** Review decisions and notes are not in the export.
