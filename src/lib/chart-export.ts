@@ -4,8 +4,12 @@
 // self-contained; a white background is added because paper figures
 // sit on white.
 
-function findChartSvg(container: HTMLElement): SVGSVGElement | null {
-  return container.querySelector<SVGSVGElement>("svg.recharts-surface");
+// Legend icons are recharts surfaces too and come first, so ask for the wrapper's own.
+export function findChartSvg(container: HTMLElement): SVGSVGElement | null {
+  return (
+    container.querySelector<SVGSVGElement>(".recharts-wrapper > svg.recharts-surface") ??
+    container.querySelector<SVGSVGElement>("svg.recharts-surface")
+  );
 }
 
 /**
