@@ -40,6 +40,53 @@ describe("classifySessionConsent", () => {
   });
 });
 
+// Migration 066: a session that kept the text it accepted needs the clause in
+// that text; one from before texts were kept is judged by its time, as in 059.
+describe("classifySessionConsent with a kept consent text", () => {
+  const CLAUSE = "CLAUSE";
+  const AFTER = "2026-09-15T13:00:00.000Z";
+  const BEFORE = "2026-09-01T00:00:00.000Z";
+  const kept = (at: string, consent_text: string | null) => ({
+    ...s("k", at),
+    consent_text_kept: true,
+    consent_text,
+  });
+
+  it("excludes a kept text without the clause, even after it was turned on", () => {
+    expect(
+      classifySessionConsent(kept(AFTER, "Taking part is voluntary."), FROM, CLAUSE),
+    ).toBe("text_without_clause");
+  });
+
+  it("counts a kept text that carries the clause", () => {
+    expect(
+      classifySessionConsent(kept(AFTER, "Taking part is voluntary. CLAUSE"), FROM, CLAUSE),
+    ).toBe("eligible");
+  });
+
+  it("judges a session from before texts were kept by its time alone", () => {
+    expect(
+      classifySessionConsent({ ...s("o", AFTER), consent_text_kept: false }, FROM, CLAUSE),
+    ).toBe("eligible");
+  });
+
+  it("a kept text with the clause but before the switch stays excluded", () => {
+    expect(
+      classifySessionConsent(kept(BEFORE, "Taking part is voluntary. CLAUSE"), FROM, CLAUSE),
+    ).toBe("before_clause");
+  });
+
+  it("excludes a session kept on a study with no consent text, as the database does", () => {
+    expect(classifySessionConsent(kept(AFTER, null), FROM, CLAUSE)).toBe("text_without_clause");
+  });
+
+  it("matches the clause exactly, case and all, as position() does", () => {
+    expect(
+      classifySessionConsent(kept(AFTER, "Taking part is voluntary. clause"), FROM, CLAUSE),
+    ).toBe("text_without_clause");
+  });
+});
+
 describe("consentOverview", () => {
   const sessions = [
     s("1", "2026-09-15T13:00:00.000Z"),
@@ -82,5 +129,21 @@ describe("consentOverview", () => {
     expect(describeConsent(consentOverview(sessions, FROM))).toBe(
       "2 of 4 sessions eligible, 1 consented before the clause, 1 never consented, 1 pilot excluded.",
     );
+  });
+
+  it("counts a kept text without the clause on its own, not as a pilot", () => {
+    const withKept = [
+      ...sessions,
+      {
+        ...s("6", "2026-09-15T15:00:00.000Z"),
+        consent_text_kept: true,
+        consent_text: "Taking part is voluntary.",
+      },
+    ];
+    const o = consentOverview(withKept, FROM, "CLAUSE");
+    expect(o).toMatchObject({ total: 6, eligible: 2, textWithoutClause: 1, pilots: 1 });
+    expect(o.states["6"]).toBe("text_without_clause");
+    expect(describeConsent(o)).toContain("1 accepted a text without the clause");
+    expect(describeConsent(o)).toContain("2 of 5 sessions eligible");
   });
 });

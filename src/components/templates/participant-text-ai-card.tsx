@@ -9,7 +9,11 @@ import {
   useAppendConsentClause,
   useSetParticipantTextAi,
 } from "@/hooks/use-session-summary-support";
-import { consentOverview, describeConsent } from "@/lib/consent-overview";
+import {
+  consentOverview,
+  describeConsent,
+  type SessionConsent,
+} from "@/lib/consent-overview";
 import type { Template } from "@/types";
 
 /**
@@ -34,7 +38,7 @@ export function ParticipantTextAiCard({
   /** The organization enabled model suggestions at all. */
   orgEnabled: boolean;
   /** Every session of this study, to say whose answers would be sent. */
-  sessions: { id: string; consent_accepted_at: string | null; is_pilot: boolean }[];
+  sessions: SessionConsent[];
 }) {
   const { data: clause } = useAiConsentClause(orgEnabled);
   const setEnabled = useSetParticipantTextAi();
@@ -45,7 +49,11 @@ export function ParticipantTextAiCard({
   const consent = template.consent_text ?? "";
   const hasClause = !!clause && consent.includes(clause);
   const on = !!template.ai_participant_text_enabled;
-  const overview = consentOverview(sessions, template.ai_participant_text_from ?? null);
+  const overview = consentOverview(
+    sessions,
+    template.ai_participant_text_from ?? null,
+    clause ?? null,
+  );
 
   return (
     <Card>
@@ -132,8 +140,9 @@ export function ParticipantTextAiCard({
         )}
 
         {/* The question an ethics reviewer asks is not whether it is on, but
-            whose answers went and whose did not. */}
-        {overview.total > 0 && (
+            whose answers went and whose did not. Without the clause a kept
+            text cannot be checked, so the counts wait until it has loaded. */}
+        {clause != null && overview.total > 0 && (
           <div className="space-y-1 rounded-md border px-4 py-3">
             <p className="text-xs font-medium">Whose answers this covers</p>
             <p className="text-xs text-muted-foreground">{describeConsent(overview)}</p>
@@ -150,6 +159,13 @@ export function ParticipantTextAiCard({
               <p className="text-xs text-muted-foreground">
                 The excluded ones consented to a text that did not mention
                 automated processing. Nothing can bring them in.
+              </p>
+            )}
+            {overview.textWithoutClause > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Some participants accepted a version of the consent text without
+                the clause, because it was edited after this was turned on.
+                Their answers are not sent.
               </p>
             )}
           </div>
