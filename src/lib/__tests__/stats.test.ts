@@ -100,6 +100,15 @@ describe("welchDifference95", () => {
     expect(flat.low).toBe(flat.change);
     expect(flat.high).toBe(flat.change);
   });
+
+  it("gives exactly no change for the same constant value on sides of different size", () => {
+    // a raw NASA-TLX of 45.83 (mean of six subscales); a plain mean of 5 and of 7 copies differ by an ulp
+    const tlx = (5 * 55) / 6;
+    const same = welchDifference95(Array(5).fill(tlx), Array(7).fill(tlx))!;
+    expect(same.change).toBe(0);
+    expect(same.low).toBe(0);
+    expect(same.high).toBe(0);
+  });
 });
 
 describe("proportionDifference95", () => {
@@ -125,6 +134,8 @@ describe("proportionDifference95", () => {
     const c = proportionDifference95(0, 1, 1, 1)!;
     expect(c.high).toBe(1);
     expect(c.low).toBeGreaterThanOrEqual(-1);
+    // the mirror: adjusted 2/3 against 1/3, unclamped low about -1.09
+    expect(proportionDifference95(1, 1, 0, 1)!.low).toBe(-1);
   });
 });
 
@@ -150,5 +161,9 @@ describe("logRatio95", () => {
     expect(flat.ratio).toBeCloseTo(10);
     expect(flat.low).toBe(flat.ratio);
     expect(flat.high).toBe(flat.ratio);
+  });
+
+  it("gives a ratio of exactly 1 for the same constant time on sides of different size", () => {
+    expect(logRatio95([3, 3], [3, 3, 3, 3, 3, 3])!.ratio).toBe(1);
   });
 });

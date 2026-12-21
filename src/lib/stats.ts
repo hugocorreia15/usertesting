@@ -65,11 +65,21 @@ export function susConfidenceInterval95(
   };
 }
 
-// Sample variance (n − 1 denominator). A side with no spread gives
-// exactly 0: the mean of repeated values such as 0.1 or a log is not
-// always exact, which would otherwise leave a tiny nonzero variance.
+// True when every value is the same: a side with no spread. A plain mean
+// of repeated values such as 0.1, 45.83 or a log is not always that value,
+// and the error depends on how many there are, so a constant side takes
+// its value as its mean and has a variance of exactly 0.
+function isConstant(values: number[]): boolean {
+  return values.every((v) => v === values[0]);
+}
+
+function sideMean(values: number[]): number {
+  return isConstant(values) ? values[0] : mean(values);
+}
+
+// Sample variance (n − 1 denominator), exactly 0 for a constant side.
 function sampleVariance(values: number[]): number {
-  if (values.every((v) => v === values[0])) return 0;
+  if (isConstant(values)) return 0;
   const m = mean(values);
   return values.reduce((s, v) => s + (v - m) ** 2, 0) / (values.length - 1);
 }
@@ -101,8 +111,8 @@ export function welchDifference95(
   const nA = a.length;
   const nB = b.length;
   if (nA < 2 || nB < 2) return null;
-  const meanA = mean(a);
-  const meanB = mean(b);
+  const meanA = sideMean(a);
+  const meanB = sideMean(b);
   const change = meanB - meanA;
   const qA = sampleVariance(a) / nA;
   const qB = sampleVariance(b) / nB;
