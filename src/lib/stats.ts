@@ -110,7 +110,8 @@ export function welchDifference95(
   let margin = 0;
   if (se !== 0) {
     const df = (qA + qB) ** 2 / (qA ** 2 / (nA - 1) + qB ** 2 / (nB - 1));
-    margin = tCritical95(Math.floor(df)) * se;
+    // + 1e-9: a whole df that float error lands just under keeps its step
+    margin = tCritical95(Math.floor(df + 1e-9)) * se;
   }
   return {
     nA,

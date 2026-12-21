@@ -76,6 +76,15 @@ describe("welchDifference95", () => {
     expect(unequal.high).toBeCloseTo(43.96, 2);
   });
 
+  it("keeps a whole df that floating point lands just under", () => {
+    // SEQ: means 11/3 and 14/3, both variances 28/3, se sqrt(56/9) = 2.494,
+    // df exactly 4 (computes as 3.999999999999999), t 2.776, margin 6.925
+    const whole = welchDifference95([1, 3, 7], [2, 4, 8])!;
+    expect(whole.change).toBeCloseTo(1);
+    expect(whole.low).toBeCloseTo(-5.925, 3);
+    expect(whole.high).toBeCloseTo(7.925, 3);
+  });
+
   it("is null when a side has fewer than two values", () => {
     expect(welchDifference95([80], [70, 75])).toBeNull();
   });
