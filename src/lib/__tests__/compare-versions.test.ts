@@ -1446,24 +1446,58 @@ describe("changeText and intervalText", () => {
     expect(intervalText(r)).toBe("");
   });
 
-  it("gives a change that rounds to zero no sign", () => {
-    // Float noise must not show a direction.
+  it("writes no change, or float noise, as an unsigned zero", () => {
+    // Float noise (|x| < 1e-9) must not show a direction.
     expect(changeText(row("errors", -1e-12, -1.2, 1e-12))).toBe("0");
     expect(intervalText(row("errors", -1e-12, -1.2, 1e-12))).toBe(
       `${M}1.2 to 0`,
     );
-    expect(changeText(row("errors", -0.04, -0.9, 0.8))).toBe("0");
     expect(changeText(row("time", -1e-12, -30.4, 0.4))).toBe("0%");
-    expect(intervalText(row("time", -1e-12, -30.4, -0.4))).toBe(
+    expect(intervalText(row("time", -1e-12, -30.4, -1e-12))).toBe(
       `${M}30% to 0%`,
     );
-    expect(changeText(row("time", 0.4, -20, 25))).toBe("0%");
-    expect(changeText(row("completion", 1e-13, -0.3, 40.2))).toBe("0 pts");
-    expect(intervalText(row("completion", 1e-13, -0.3, 40.2))).toBe(
+    expect(changeText(row("completion", 1e-13, -1e-12, 40.2))).toBe("0 pts");
+    expect(intervalText(row("completion", 1e-13, -1e-12, 40.2))).toBe(
       "0 to +40 pts",
     );
-    expect(changeText(row("ueq_hedonic", -0.004, -0.5, 0.5))).toBe("0.00");
+    expect(changeText(row("ueq_hedonic", 1e-16, -0.5, 0.5))).toBe("0.00");
     expect(intervalText(row("sus", 1e-12, -1e-12, 9.96))).toBe("0 to +10.0");
+    expect(changeText(row("seq", -9e-10, -1, 1))).toBe("0");
+    // Exactly no change, a negative zero included.
+    expect(changeText(row("completion", 0, -37, 37))).toBe("0 pts");
+    expect(changeText(row("time", 0, -20, 25))).toBe("0%");
+    expect(changeText(row("ueq_overall", 0, -0.5, 0.5))).toBe("0.00");
+    expect(changeText(row("errors", -0, -1, 1))).toBe("0");
+  });
+
+  it("keeps the sign of a real value that rounds to zero", () => {
+    // The reading rests on the unrounded ends, so the text must not put 0
+    // inside an interval that the reading says lies on one side of it.
+    const completion = row("completion", 0.3, 0.3, 40.2, "better");
+    expect(changeText(completion)).toBe("+0 pts");
+    expect(intervalText(completion)).toBe("+0 to +40 pts");
+    const time = row("time", -30.2, -61.1, -0.4, "better");
+    expect(intervalText(time)).toBe(`${M}61% to ${M}0%`);
+    expect(changeText(row("time", 0.4, -20, 25))).toBe("+0%");
+    expect(changeText(row("ueq_hedonic", -0.004, -0.5, 0.5))).toBe(`${M}0.00`);
+    expect(changeText(row("errors", -0.04, -0.9, 0.8))).toBe(`${M}0.0`);
+    // From 1e-9 on, a value is a value.
+    expect(changeText(row("completion", 1e-9, -10, 10))).toBe("+0 pts");
+  });
+
+  it("writes the float noise of the same times in another order as no change", () => {
+    // 30, 46, 62 against 62, 46, 30: equal typical times, but the log means
+    // are summed in another order and differ in the last bit.
+    const r = compareTask(
+      PAIR,
+      before(times(30, 46, 62)),
+      after(times(62, 46, 30)),
+      "time",
+    );
+    expect(r.change).not.toBe(0);
+    expect(Math.abs(r.change!)).toBeLessThan(1e-9);
+    expect(r.reading).toBe("unclear");
+    expect(changeText(r)).toBe("0%");
   });
 
   it("uses the minus sign, never a hyphen or an em dash", () => {
@@ -1729,6 +1763,30 @@ describe("comparisonTable", () => {
     const row = small.rows[3];
     expect(row[1]).toBe("Actions");
     expect(row[13]).toBe("unclear");
+    expect(Object.is(row[10], 0)).toBe(true);
+  });
+
+  it("writes float noise as 0, never −0", () => {
+    // The same times in another order: a time change of about −4e-14 %.
+    const timed = (prefix: string, id: string, t: number[]) =>
+      t.map((time_seconds, i) =>
+        session(`${prefix}${i}`, {
+          task_results: [result(id, { time_seconds })],
+        }),
+      );
+    const noisy = comparisonTable(
+      side(
+        template("v1", [], [BUY_BEFORE]),
+        timed("b", BUY_BEFORE.id, [30, 46, 62]),
+      ),
+      side(
+        template("v2", [], [BUY_AFTER]),
+        timed("a", BUY_AFTER.id, [62, 46, 30]),
+      ),
+      matchTasks([BUY_BEFORE], [BUY_AFTER]),
+    );
+    const row = noisy.rows[1];
+    expect(row[1]).toBe("Typical time");
     expect(Object.is(row[10], 0)).toBe(true);
   });
 

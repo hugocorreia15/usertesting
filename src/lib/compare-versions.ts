@@ -730,15 +730,24 @@ const CHANGE_UNIT: Partial<
 const MINUS = "\u2212";
 
 /**
- * A change or an end of its interval with "+" or "−" (U+2212). One that
- * rounds to zero has no direction, so it has no sign either, and is written
- * "0" except on the UEQ-S scales, which keep their two decimals ("0.00").
- * Halves round away from zero on either side of it.
+ * Below this, a change or an end of its interval is float noise, such as
+ * −1e-12 from summing the same values in another order: no change at all.
+ */
+const NOISE = 1e-9;
+
+const isNoise = (value: number) => Math.abs(value) < NOISE;
+
+/**
+ * A change or an end of its interval with "+" or "−" (U+2212); halves round
+ * away from zero on either side of it. No change, or float noise, has no
+ * direction and so no sign: "0", or "0.00" on the UEQ-S scales, which keep
+ * their two decimals. A real value keeps its sign even when it rounds to
+ * zero ("+0 pts", "−0%"), because the reading rests on the unrounded ends
+ * and the text must not put 0 inside an interval the reading says excludes it.
  */
 function signed(value: number, decimals: number): string {
-  const digits = Math.abs(value).toFixed(decimals);
-  if (Number(digits) !== 0) return (value < 0 ? MINUS : "+") + digits;
-  return decimals === 2 ? digits : "0";
+  if (isNoise(value)) return decimals === 2 ? "0.00" : "0";
+  return (value < 0 ? MINUS : "+") + Math.abs(value).toFixed(decimals);
 }
 
 function shownChange(row: ComparisonRow): boolean {
@@ -794,9 +803,13 @@ const CSV_UNITS: Partial<Record<ComparisonRow["measure"], string>> = {
   time: "s (change in %)",
 };
 
-/** Rounded as the page shows it, as a plain number; never −0. */
+/**
+ * Rounded as the page shows it, as a plain number with no sign of its own:
+ * float noise is 0, and so is a value that rounds to −0.
+ */
 function rounded(value: number | null, decimals: number): number | null {
   if (value == null) return null;
+  if (isNoise(value)) return 0;
   const r = Number(value.toFixed(decimals));
   return r === 0 ? 0 : r;
 }
