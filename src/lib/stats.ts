@@ -64,3 +64,133 @@ export function susConfidenceInterval95(
     high: Math.min(100, ci.high),
   };
 }
+
+// Sample variance (n − 1 denominator). A side with no spread gives
+// exactly 0: the mean of repeated values such as 0.1 or a log is not
+// always exact, which would otherwise leave a tiny nonzero variance.
+function sampleVariance(values: number[]): number {
+  if (values.every((v) => v === values[0])) return 0;
+  const m = mean(values);
+  return values.reduce((s, v) => s + (v - m) ** 2, 0) / (values.length - 1);
+}
+
+/** The difference b − a between two independent groups, with its 95% interval. */
+export interface DifferenceInterval {
+  nA: number;
+  nB: number;
+  /** Means, or proportions from 0 to 1. */
+  a: number;
+  b: number;
+  /** b − a. For proportions the observed difference; the interval is the adjusted one. */
+  change: number;
+  low: number;
+  high: number;
+}
+
+/**
+ * Two-sided 95% Welch interval for the difference of two means (b − a),
+ * which does not assume equal variances. The Welch-Satterthwaite df is
+ * rounded down before looking up t, the conservative side.
+ * When neither side varies the interval has zero width and df is not
+ * computed. Returns null when either side has fewer than two values.
+ */
+export function welchDifference95(
+  a: number[],
+  b: number[],
+): DifferenceInterval | null {
+  const nA = a.length;
+  const nB = b.length;
+  if (nA < 2 || nB < 2) return null;
+  const meanA = mean(a);
+  const meanB = mean(b);
+  const change = meanB - meanA;
+  const qA = sampleVariance(a) / nA;
+  const qB = sampleVariance(b) / nB;
+  const se = Math.sqrt(qA + qB);
+  let margin = 0;
+  if (se !== 0) {
+    const df = (qA + qB) ** 2 / (qA ** 2 / (nA - 1) + qB ** 2 / (nB - 1));
+    margin = tCritical95(Math.floor(df)) * se;
+  }
+  return {
+    nA,
+    nB,
+    a: meanA,
+    b: meanB,
+    change,
+    low: change - margin,
+    high: change + margin,
+  };
+}
+
+/**
+ * Two-sided 95% adjusted Wald (Agresti and Caffo) interval for the
+ * difference of two proportions, xB/nB − xA/nA: one success and one
+ * failure are added to each side, p̃ = (x + 1)/(n + 2), and the interval
+ * is (p̃B − p̃A) ± 1.96 · se, clamped to [−1, 1]. `a`, `b` and `change`
+ * are the observed proportions. Returns null when either side is empty.
+ */
+export function proportionDifference95(
+  xA: number,
+  nA: number,
+  xB: number,
+  nB: number,
+): DifferenceInterval | null {
+  if (nA < 1 || nB < 1) return null;
+  const a = xA / nA;
+  const b = xB / nB;
+  const adjA = (xA + 1) / (nA + 2);
+  const adjB = (xB + 1) / (nB + 2);
+  const se = Math.sqrt(
+    (adjA * (1 - adjA)) / (nA + 2) + (adjB * (1 - adjB)) / (nB + 2),
+  );
+  const centre = adjB - adjA;
+  const margin = 1.96 * se;
+  return {
+    nA,
+    nB,
+    a,
+    b,
+    change: b - a,
+    low: Math.max(-1, centre - margin),
+    high: Math.min(1, centre + margin),
+  };
+}
+
+/** Geometric mean, the exponential of the mean log. Values must be positive. */
+export function geometricMean(values: number[]): number {
+  return Math.exp(mean(values.map(Math.log)));
+}
+
+/** The ratio b/a of two geometric means, with its 95% interval. */
+export interface RatioInterval {
+  nA: number;
+  nB: number;
+  /** Geometric means. */
+  a: number;
+  b: number;
+  ratio: number;
+  low: number;
+  high: number;
+}
+
+/**
+ * Two-sided 95% interval for the ratio of geometric means b/a, for
+ * skewed values such as times: a Welch interval on the logs,
+ * exponentiated. Returns null when either side has fewer than two
+ * values or any value is not positive.
+ */
+export function logRatio95(a: number[], b: number[]): RatioInterval | null {
+  if (a.some((v) => v <= 0) || b.some((v) => v <= 0)) return null;
+  const logs = welchDifference95(a.map(Math.log), b.map(Math.log));
+  if (!logs) return null;
+  return {
+    nA: logs.nA,
+    nB: logs.nB,
+    a: Math.exp(logs.a),
+    b: Math.exp(logs.b),
+    ratio: Math.exp(logs.change),
+    low: Math.exp(logs.low),
+    high: Math.exp(logs.high),
+  };
+}

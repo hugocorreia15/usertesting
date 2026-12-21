@@ -5,6 +5,10 @@ import {
   tCritical95,
   confidenceInterval95,
   susConfidenceInterval95,
+  welchDifference95,
+  proportionDifference95,
+  geometricMean,
+  logRatio95,
 } from "../stats";
 
 describe("basic statistics", () => {
@@ -54,5 +58,88 @@ describe("susConfidenceInterval95", () => {
     const ci = susConfidenceInterval95([2.5, 30]);
     expect(ci!.low).toBe(0);
     expect(ci!.high).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("welchDifference95", () => {
+  it("matches a hand-computed interval for equal group sizes", () => {
+    const equal = welchDifference95([50, 60, 70, 55, 65], [70, 80, 75, 85, 90])!;
+    expect(equal.change).toBe(20);
+    expect(equal.low).toBeCloseTo(8.47, 2); // se 5, df 8, t 2.306
+    expect(equal.high).toBeCloseTo(31.53, 2);
+  });
+
+  it("rounds a fractional df down for unequal groups", () => {
+    const unequal = welchDifference95([40, 55, 62.5, 70], [67.5, 72.5, 80, 85, 87.5, 90])!;
+    expect(unequal.change).toBeCloseTo(23.54, 2);
+    expect(unequal.low).toBeCloseTo(3.12, 2); // df 4.92 rounds down to 4, t 2.776
+    expect(unequal.high).toBeCloseTo(43.96, 2);
+  });
+
+  it("is null when a side has fewer than two values", () => {
+    expect(welchDifference95([80], [70, 75])).toBeNull();
+  });
+
+  it("gives a zero-width interval, not NaN, when neither side varies", () => {
+    expect(welchDifference95([0, 0, 0], [0, 0])).toMatchObject({ change: 0, low: 0, high: 0 }); // no NaN
+    expect(welchDifference95([2, 2], [0, 0, 0])).toMatchObject({ change: -2, low: -2, high: -2 });
+  });
+
+  it("gives exactly zero width for repeated values that floating point cannot hold exactly", () => {
+    const flat = welchDifference95([0.1, 0.1, 0.1], [0.3, 0.3, 0.3])!;
+    expect(flat.change).toBeCloseTo(0.2);
+    expect(flat.low).toBe(flat.change);
+    expect(flat.high).toBe(flat.change);
+  });
+});
+
+describe("proportionDifference95", () => {
+  it("matches the adjusted Wald interval", () => {
+    const p = proportionDifference95(3, 5, 5, 5)!;
+    expect(p.a).toBe(0.6); expect(p.b).toBe(1); expect(p.change).toBeCloseTo(0.4);
+    expect(p.low).toBeCloseTo(-0.163, 3); expect(p.high).toBeCloseTo(0.735, 3);
+    const q = proportionDifference95(2, 8, 7, 8)!;
+    expect(q.low).toBeCloseTo(0.123, 3); expect(q.high).toBeCloseTo(0.877, 3);
+  });
+
+  it("gives an interval around zero when neither side succeeds", () => {
+    const none = proportionDifference95(0, 4, 0, 4)!;
+    expect(none.change).toBe(0); expect(none.low).toBeCloseTo(-0.422, 3); expect(none.high).toBeCloseTo(0.422, 3);
+  });
+
+  it("is null when a side has no results", () => {
+    expect(proportionDifference95(0, 0, 3, 5)).toBeNull();
+  });
+
+  it("clamps the interval to [-1, 1]", () => {
+    // adjusted 1/3 against 2/3: unclamped high is 1/3 + 1.96 · sqrt(4/27), about 1.09
+    const c = proportionDifference95(0, 1, 1, 1)!;
+    expect(c.high).toBe(1);
+    expect(c.low).toBeGreaterThanOrEqual(-1);
+  });
+});
+
+describe("geometricMean", () => {
+  it("is the exponential of the mean log", () => {
+    expect(geometricMean([10, 1000])).toBeCloseTo(100);
+  });
+});
+
+describe("logRatio95", () => {
+  it("matches a hand-computed ratio of geometric means", () => {
+    const r = logRatio95([60, 90, 45, 120, 75], [40, 50, 35, 70, 45])!;
+    expect(r.a).toBeCloseTo(73.79, 2); expect(r.b).toBeCloseTo(46.63, 2);
+    expect(r.ratio).toBeCloseTo(0.632, 3); expect(r.low).toBeCloseTo(0.389, 3); expect(r.high).toBeCloseTo(1.026, 3);
+  });
+
+  it("is null when a value is not positive", () => {
+    expect(logRatio95([60, 0, 45], [40, 50])).toBeNull();
+  });
+
+  it("gives exactly zero width when every time on each side is the same", () => {
+    const flat = logRatio95([6, 6, 6], [60, 60, 60])!;
+    expect(flat.ratio).toBeCloseTo(10);
+    expect(flat.low).toBe(flat.ratio);
+    expect(flat.high).toBe(flat.ratio);
   });
 });
