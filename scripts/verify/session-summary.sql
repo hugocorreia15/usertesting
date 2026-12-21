@@ -43,10 +43,12 @@ BEGIN
 
   INSERT INTO participants (name) VALUES ('ZZ scratch participant') RETURNING id INTO v_p;
 
-  -- Consented a month ago, under wording that said nothing about a model.
+  -- "Before" means inserted before the study turned participant text on, under
+  -- wording that said nothing about a model. The time is not sent: since 066
+  -- the database stamps consent with its own clock and ignores the client's.
   INSERT INTO test_sessions (template_id, participant_id, evaluator_name,
-                             consent_accepted_at, consent_method)
-    VALUES (v_tpl, v_p, 'ZZ evaluator', now() - interval '30 days', 'join_form')
+                             consent_method)
+    VALUES (v_tpl, v_p, 'ZZ evaluator', 'join_form')
     RETURNING id INTO v_before;
 
   -- Never consented at all.
@@ -139,7 +141,7 @@ BEGIN
 
   INSERT INTO _result VALUES (7, 'a session that consented BEFORE the wording stays excluded',
     CASE WHEN NOT session_participant_text_allowed(v_before) THEN 'PASS' ELSE 'FAIL' END,
-    'consented 30 days ago');
+    'consented before it was turned on');
 
   PERFORM set_participant_text_ai(v_tpl, false);
   PERFORM set_participant_text_ai(v_tpl, true);
