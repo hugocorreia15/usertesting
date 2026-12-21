@@ -1,15 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { exportReportPdf } from "../export-report-pdf";
+import { buildExportTables } from "../export-data";
 import { placed, resetPdf, sessionWith, taskNames, templateStub } from "./helpers/pdf-harness";
+
+// The body of every table the report draws, in order, so rows can be read.
+const tables = vi.hoisted(() => [] as unknown[][][]);
 
 vi.mock("jspdf", async () => ({ jsPDF: (await import("./helpers/pdf-harness")).FakeDoc }));
 vi.mock("jspdf-autotable", () => ({
-  default: (doc: { lastAutoTable: { finalY: number } }, opts: { startY?: number }) => {
+  default: (doc: { lastAutoTable: { finalY: number } }, opts: { startY?: number; body?: unknown[][] }) => {
+    tables.push(opts.body ?? []);
     doc.lastAutoTable = { finalY: (opts.startY ?? 0) + 20 };
   },
 }));
 
-beforeEach(resetPdf);
+beforeEach(() => {
+  resetPdf();
+  tables.length = 0;
+});
 
 const tasks = (n: number, end: number) => Array.from({ length: n }, (_, i) => ({ name: `Task ${i + 1}`, end }));
 const names = (n: number) => Array.from({ length: n }, (_, i) => `Task ${i + 1}`);
@@ -100,5 +108,121 @@ describe("a report with during-task fields", () => {
   it("writes ½ in the report text", () => {
     exportReportPdf(templateStub, [sessionWith([{ name: "Task 1", during: 2 }])]);
     expect(placed.some((p) => p.text === "Meter 1: 1½")).toBe(true);
+  });
+});
+
+describe("consent in the report", () => {
+  const VOLUNTARY =
+    "You are helping us test the ticket app. Taking part is voluntary and you may stop at any time.";
+  const RECORDED =
+    "You are helping us test the ticket app. Your screen and voice are recorded and kept for one year.";
+
+  /** A session with no tasks whose consent the database kept, unless `extra` says otherwise. */
+  function consented(
+    id: string,
+    at: string | null,
+    text: string | null,
+    extra: Record<string, unknown> = {},
+  ): never {
+    return {
+      ...(sessionWith([]) as object),
+      id,
+      consent_accepted_at: at,
+      consent_method: at ? "join_form" : null,
+      consent_text: text,
+      consent_text_kept: at != null,
+      ...extra,
+    } as never;
+  }
+
+  const atLocal = (iso: string) => new Date(iso).toLocaleString();
+  /** The value of a session table's "Consent" row, one per session in report order. */
+  const consentRows = () =>
+    tables.flatMap((body) => body.filter((row) => row[0] === "Consent").map((row) => row[1]));
+  /** Everything placed from the "Consent texts" heading on. */
+  const section = () => {
+    const i = placed.findIndex((p) => p.text === "Consent texts");
+    return i < 0 ? [] : placed.slice(i);
+  };
+
+  it("lists each consent text once at the end, with the report's session numbers", () => {
+    exportReportPdf(templateStub, [
+      consented("s1", "2026-05-02T09:00:00.000Z", VOLUNTARY),
+      consented("s2", "2026-05-01T09:00:00.000Z", VOLUNTARY),
+    ]);
+    const texts = placed.map((p) => p.text);
+    expect(texts).toContain("Consent texts");
+    expect(texts).toContain("Version 1: sessions 1, 2");
+    expect(texts.filter((t) => t.includes("Taking part is voluntary"))).toHaveLength(1);
+    expect(texts).toContain("Session numbers are those in this report.");
+    // At the end: after the overall analysis, on a page of its own.
+    const heading = placed.find((p) => p.text === "Consent texts")!;
+    expect(texts).toContain("Overall Analysis");
+    expect(texts.indexOf("Consent texts")).toBeGreaterThan(texts.indexOf("Overall Analysis"));
+    expect(heading.y).toBe(15);
+    expect(placed.filter((p) => p.page === heading.page)[0]).toBe(heading);
+  });
+
+  it("wraps a long consent text across pages", () => {
+    const long = Array.from({ length: 3000 }, (_, i) => `ticket${i}`).join(" ");
+    exportReportPdf(templateStub, [consented("s1", "2026-05-01T09:00:00.000Z", long)]);
+    const lines = section().filter((p) => p.text.startsWith("ticket"));
+    expect(lines.map((p) => p.text).join(" ")).toBe(long);
+    expect(lines[lines.length - 1].page).toBeGreaterThan(lines[0].page);
+    // The page height less the 15 mm that ensureSpace keeps.
+    expect(Math.max(...section().map((p) => p.y))).toBeLessThanOrEqual(297 - 15);
+  });
+
+  it("adds no consent section when no session kept a text", () => {
+    exportReportPdf(templateStub, [
+      consented("new", "2026-05-02T09:00:00.000Z", null, { consent_method: "recorded_by_evaluator" }),
+      consented("old", "2026-04-01T09:00:00.000Z", null, { consent_text_kept: false }),
+      consented("none", null, null),
+    ]);
+    expect(placed.some((p) => p.text === "Consent texts")).toBe(false);
+    expect(placed.some((p) => p.text.startsWith("Version "))).toBe(false);
+  });
+
+  it("adds a Consent row to each session, saying when a text was not kept", () => {
+    exportReportPdf(templateStub, [
+      consented("kept", "2026-05-02T09:00:00.000Z", VOLUNTARY),
+      consented("old", "2026-04-01T09:00:00.000Z", null, { consent_text_kept: false }),
+      consented("none", null, null),
+    ]);
+    expect(consentRows()).toEqual([
+      `Consent accepted ${atLocal("2026-05-02T09:00:00.000Z")}, text version 1`,
+      `Consent accepted ${atLocal("2026-04-01T09:00:00.000Z")} (text not kept)`,
+      "No consent on file",
+    ]);
+  });
+
+  it("numbers texts as the data export does, counting pilots, but lists only the report's sessions", () => {
+    // Newest first, as the sessions are fetched. The pilot accepted the first text.
+    const all = [
+      consented("b", "2026-05-02T09:00:00.000Z", RECORDED),
+      consented("a", "2026-05-01T09:00:00.000Z", VOLUNTARY, { is_pilot: true }),
+    ];
+    const exported = buildExportTables(templateStub, all).sessions;
+    const versionOfB =
+      exported.rows.find((r) => r[0] === "b")![exported.headers.indexOf("consent_version")];
+    expect(versionOfB).toBe(2);
+
+    exportReportPdf(templateStub, all);
+    expect(consentRows()).toEqual([
+      `Consent accepted ${atLocal("2026-05-02T09:00:00.000Z")}, text version ${versionOfB}`,
+    ]);
+    const texts = section().map((p) => p.text);
+    expect(texts).toContain(`Version ${versionOfB}: session 1`);
+    expect(texts.some((t) => t.startsWith("Version 1"))).toBe(false);
+    expect(placed.some((p) => p.text.includes("Taking part is voluntary"))).toBe(false);
+  });
+
+  it("adds no consent section when only a pilot kept a text", () => {
+    exportReportPdf(templateStub, [
+      consented("b", null, null),
+      consented("a", "2026-05-01T09:00:00.000Z", VOLUNTARY, { is_pilot: true }),
+    ]);
+    expect(placed.some((p) => p.text === "Consent texts")).toBe(false);
+    expect(consentRows()).toEqual(["No consent on file"]);
   });
 });

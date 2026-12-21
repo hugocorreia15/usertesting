@@ -11,6 +11,7 @@ import { hasMeasuredTime } from "@/lib/metrics";
 import { susConfidenceInterval95 } from "@/lib/stats";
 import { numberAnswerText, reportedQuestions } from "@/lib/answer-state";
 import { participantName } from "@/lib/participant-name";
+import { consentLine, consentVersions, type ConsentVersion } from "@/lib/consent-record";
 
 // ── Chart colors ──────────────────────────────────────
 const C = {
@@ -243,6 +244,10 @@ export function exportReportPdf(
   // they are from the template's analytics, so the report and the dashboard
   // never disagree.
   const sessions = allSessions.filter((s) => !s.is_pilot);
+  // Consent texts are numbered over every session, pilots included, exactly as
+  // the data export numbers them, so "text version 2" here is version 2 in
+  // consent_texts.csv.
+  const { versions: consentTexts, versionOf } = consentVersions(allSessions);
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 14;
@@ -311,6 +316,10 @@ export function exportReportPdf(
 
     const startedAt = session.started_at ? new Date(session.started_at).toLocaleString() : "—";
     const completedAt = session.completed_at ? new Date(session.completed_at).toLocaleString() : "—";
+    const consentVersion = versionOf.get(session.id);
+    const consent =
+      consentLine(session, (iso) => new Date(iso).toLocaleString()) +
+      (consentVersion ? `, text version ${consentVersion}` : "");
 
     autoTable(doc, {
       startY: y,
@@ -325,6 +334,7 @@ export function exportReportPdf(
         ["Task order", session.task_order_strategy ?? "fixed"],
         ["Started", startedAt],
         ["Completed", completedAt],
+        ["Consent", consent],
       ],
       theme: "grid",
       margin: { left: margin, right: margin },
@@ -735,8 +745,74 @@ export function exportReportPdf(
     renderOverallCharts(doc, template, completedSessions, margin, pageWidth);
   }
 
+  renderConsentTexts(doc, sessions, consentTexts, margin, pageWidth);
+
   const safeName = template.name.replace(/[^a-zA-Z0-9]/g, "_").toLowerCase();
   doc.save(`${safeName}_report.pdf`);
+}
+
+// ── Consent texts ──────────────────────────────────────
+
+// Each text the report's sessions accepted, once, under the number the data
+// export gives it. A text only pilots accepted is left out, so the numbers
+// listed may start above 1 or skip one; they are never renumbered.
+function renderConsentTexts(
+  doc: jsPDF,
+  sessions: TestSessionWithRelations[],
+  versions: ConsentVersion[],
+  margin: number,
+  pageWidth: number,
+) {
+  const reportNumber = new Map(sessions.map((s, i) => [s.id, i + 1]));
+  const listed = versions
+    .map((v) => ({
+      version: v.version,
+      text: v.text,
+      numbers: v.sessionIds
+        .map((id) => reportNumber.get(id))
+        .filter((n): n is number => n != null)
+        .sort((a, b) => a - b),
+    }))
+    .filter((v) => v.numbers.length > 0);
+  if (listed.length === 0) return;
+
+  const width = pageWidth - margin * 2;
+  const lineH = 4;
+
+  doc.addPage();
+  let y = 15;
+  doc.setFontSize(13);
+  doc.setFont("helvetica", "bold");
+  doc.text("Consent texts", margin, y);
+  y += 8;
+
+  for (const v of listed) {
+    // A heading is not left alone at the foot of a page.
+    y = ensureSpace(doc, y, 6 + lineH * 2);
+    doc.setFontSize(11);
+    doc.setFont("helvetica", "bold");
+    const label = `Version ${v.version}: ${v.numbers.length === 1 ? "session" : "sessions"} ${v.numbers.join(", ")}`;
+    for (const line of doc.splitTextToSize(label, width) as string[]) {
+      y = ensureSpace(doc, y, 5);
+      doc.text(line, margin, y);
+      y += 5;
+    }
+    y += 1;
+
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    for (const line of doc.splitTextToSize(v.text, width) as string[]) {
+      y = ensureSpace(doc, y, lineH);
+      doc.text(line, margin, y);
+      y += lineH;
+    }
+    y += 4;
+  }
+
+  y = ensureSpace(doc, y, lineH);
+  doc.setFontSize(8);
+  doc.setFont("helvetica", "italic");
+  doc.text("Session numbers are those in this report.", margin, y);
 }
 
 // ── Per-session charts ──────────────────────────────────────
