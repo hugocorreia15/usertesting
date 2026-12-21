@@ -2,6 +2,12 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { setParticipantCodes, supabase } from "@/lib/supabase";
 import type { SessionInvitation } from "@/types";
 import { orderSessionTasks, type TaskOrderStrategy } from "@/lib/task-order";
+import {
+  ConsentTextChangedError,
+  consentTextChanged,
+  hasConsentText,
+  isConsentTextChangedError,
+} from "@/lib/consent-record";
 
 async function getCurrentUserId() {
   const { data: { user } } = await supabase.auth.getUser();
@@ -96,15 +102,34 @@ interface JoinSessionInput {
     notes?: string;
   };
   custom_field_values?: { field_id: string; value: string }[];
-  /** True when the participant ticked the template's consent text. */
-  consent_accepted?: boolean;
+  /**
+   * The template's consent_text exactly as the page received it, when the
+   * participant read it and ticked the box; null when no consent card was
+   * shown. Never a time: the database stamps that (migration 066).
+   */
+  consent_text_shown?: string | null;
 }
 
 export function useJoinSession() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: JoinSessionInput) => {
-      const { invitation, participant, custom_field_values, consent_accepted } = input;
+      const { invitation, participant, custom_field_values } = input;
+      const shown = input.consent_text_shown ?? null;
+
+      // 0. The study's consent text may have been edited while the page was
+      //    open. Check it before anything of the participant's is written, so
+      //    a refusal leaves nothing behind; the database still refuses a
+      //    mismatch that slips in between (migration 066).
+      const { data: tpl, error: tErr } = await supabase
+        .from("templates")
+        .select("consent_text")
+        .eq("id", invitation.template_id)
+        .maybeSingle();
+      if (tErr) throw tErr;
+      if (consentTextChanged(shown, tpl?.consent_text ?? null)) {
+        throw new ConsentTextChangedError();
+      }
 
       const collectsName = invitation.collected_fields.includes("name");
       const isAnonymous = !collectsName;
@@ -160,16 +185,17 @@ export function useJoinSession() {
           status: "planned",
           join_code: joinCode,
           task_order_strategy: strategy,
-          ...(consent_accepted
-            ? {
-                consent_accepted_at: new Date().toISOString(),
-                consent_method: "join_form",
-              }
+          // The text as it was shown, raw, so the database can compare it
+          // with the study's; the database keeps its own copy and the time.
+          ...(hasConsentText(shown)
+            ? { consent_method: "join_form", consent_text: shown }
             : {}),
         })
         .select()
         .single();
-      if (sErr) throw sErr;
+      if (sErr) {
+        throw isConsentTextChangedError(sErr) ? new ConsentTextChangedError() : sErr;
+      }
 
       // 3. Create task_results skeleton in the strategy's order.
       // Latin-square rotation is indexed by how many participants have

@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -26,6 +27,7 @@ import { LangToggle } from "@/components/participant/lang-toggle";
 import { ParticipantFieldInput } from "@/components/participants/participant-field-input";
 import { toast } from "sonner";
 import { setParticipantCodes } from "@/lib/supabase";
+import { ConsentTextChangedError, hasConsentText } from "@/lib/consent-record";
 
 export const Route = createFileRoute("/join/$code")({
   // Runs before any query on this route. Participant-facing RLS is
@@ -71,9 +73,14 @@ function JoinPage() {
   } = useInvitationByCode(shouldFetchInvitation ? code : undefined);
 
   const joinSession = useJoinSession();
+  const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
-  const [consentGiven, setConsentGiven] = useState(false);
+  // The consent text that was on screen when the box was ticked. A tick
+  // counts only for that text: if the text is read again and has changed
+  // (after a refusal, or on a refetch), the box is no longer ticked.
+  const [tickedText, setTickedText] = useState<string | null>(null);
+  const [consentChanged, setConsentChanged] = useState(false);
   const [fieldsShown, setFieldsShown] = useState(false);
 
   const {
@@ -195,7 +202,8 @@ function JoinPage() {
         custom_field_values: Object.entries(customValues).map(
           ([field_id, value]) => ({ field_id, value }),
         ),
-        consent_accepted: needsConsent && consentGiven,
+        consent_text_shown:
+          needsConsent && consentGiven ? template.consent_text : null,
       });
       navigate({
         to: "/join/$code",
@@ -203,6 +211,15 @@ function JoinPage() {
         replace: true,
       });
     } catch (err: any) {
+      if (err instanceof ConsentTextChangedError) {
+        // Nothing was kept. Show the study's text as it is now and ask for
+        // the tick again.
+        setTickedText(null);
+        setConsentChanged(true);
+        qc.invalidateQueries({ queryKey: ["invitations", "code", code] });
+        toast.error(dict.join.consentChanged);
+        return;
+      }
       console.error("Join session failed:", err);
       toast.error(err?.message || dict.join.joinFailed);
     } finally {
@@ -211,7 +228,11 @@ function JoinPage() {
   };
 
   const consentText = template.consent_text?.trim() ?? "";
-  const needsConsent = consentText.length > 0;
+  const needsConsent = hasConsentText(template.consent_text);
+  const consentGiven =
+    tickedText !== null && tickedText === (template.consent_text ?? "");
+  const showConsentChanged =
+    consentChanged || (tickedText !== null && !consentGiven);
   const hasAnyField = fields.length > 0;
   const customFields = [...(template.template_participant_fields ?? [])].sort(
     (a, b) => a.sort_order - b.sort_order,
@@ -261,10 +282,18 @@ function JoinPage() {
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
                 {consentText}
               </p>
+              {showConsentChanged && (
+                <p role="alert" className="text-sm font-medium text-destructive">
+                  {dict.join.consentChanged}
+                </p>
+              )}
               <label className="flex items-start gap-2 text-sm">
                 <Checkbox
                   checked={consentGiven}
-                  onCheckedChange={(c) => setConsentGiven(c === true)}
+                  onCheckedChange={(c) => {
+                    setTickedText(c === true ? (template.consent_text ?? "") : null);
+                    if (c === true) setConsentChanged(false);
+                  }}
                   aria-describedby="consent-text"
                 />
                 <span id="consent-text">{dict.join.consentAgree}</span>

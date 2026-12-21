@@ -62,6 +62,8 @@ const en = {
     consentTitle: "Before you begin",
     consentAgree: "I have read the information above and agree to take part.",
     consentRequired: "Please confirm your consent to continue.",
+    consentChanged:
+      "The information above was updated while this page was open. Please read it again and confirm.",
   },
   live: {
     loadingSession: "Loading session...",
@@ -206,6 +208,8 @@ const pt: Dict = {
     consentTitle: "Antes de começar",
     consentAgree: "Li a informação acima e aceito participar.",
     consentRequired: "Confirme o seu consentimento para continuar.",
+    consentChanged:
+      "A informação acima foi atualizada enquanto esta página estava aberta. Leia-a novamente e confirme.",
   },
   live: {
     loadingSession: "A carregar a sessão...",
