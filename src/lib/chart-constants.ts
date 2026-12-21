@@ -17,6 +17,9 @@ export const COLORS = {
   secondary: "var(--color-series-2)",
   quaternary: "var(--color-series-3)",
   tertiary: "var(--color-series-4)",
+  /** Two versions of a design: a faint shade for Before, a strong one for After. */
+  before: "var(--color-version-before)",
+  after: "var(--color-version-after)",
 };
 
 export const PIE_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--color-series-${n})`);

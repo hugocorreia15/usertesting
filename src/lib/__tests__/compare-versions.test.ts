@@ -14,6 +14,7 @@ import {
   readingText,
   readInterval,
   taskNameKey,
+  valueText,
   type ComparableResult,
   type ComparableSession,
   type ComparableTask,
@@ -1514,6 +1515,45 @@ describe("readingText", () => {
     expect(readingText("worse")).toBe("Worse after");
     expect(readingText("unclear")).toBe("No clear difference");
     expect(readingText("too_few")).toBe("Too few to tell");
+  });
+});
+
+describe("valueText", () => {
+  it("rounds a side's value as the CSV does, never showing float noise", () => {
+    // 3 of 5, as a division gives it.
+    expect(valueText("completion", 59.999999999999986)).toBe("60%");
+    expect(valueText("completion", 100)).toBe("100%");
+  });
+
+  it("writes time in seconds with one decimal, as elsewhere in the app", () => {
+    expect(valueText("time", 45.23456)).toBe("45.2s");
+    expect(valueText("time", 8)).toBe("8.0s");
+  });
+
+  it("writes the other measures as plain scores, each with its decimals", () => {
+    expect(valueText("errors", 1.4)).toBe("1.4");
+    expect(valueText("actions", 12)).toBe("12.0");
+    expect(valueText("seq", 5.6666667)).toBe("5.7");
+    expect(valueText("sus", 72.5)).toBe("72.5");
+    expect(valueText("tlx", 31.04)).toBe("31.0");
+    expect(valueText("ueq_pragmatic", 1.875)).toBe("1.88");
+  });
+
+  it("writes a negative value with the minus sign and a positive one with none", () => {
+    expect(valueText("ueq_hedonic", -0.5)).toBe(`${M}0.50`);
+    expect(valueText("ueq_overall", 0.5)).toBe("0.50");
+    expect(valueText("ueq_hedonic", -0.5)).not.toMatch(/[-\u2014+]/);
+  });
+
+  it("writes a value that rounds to zero as an unsigned zero", () => {
+    expect(valueText("ueq_overall", -0.001)).toBe("0.00");
+    expect(valueText("ueq_overall", -1e-12)).toBe("0.00");
+    expect(valueText("errors", 0)).toBe("0.0");
+  });
+
+  it("writes nothing for a side with no value", () => {
+    expect(valueText("completion", null)).toBe("");
+    expect(valueText("time", null)).toBe("");
   });
 });
 

@@ -775,6 +775,35 @@ export function intervalText(row: ComparisonRow): string {
   return `${end(row.low)} to ${end(row.high)}${unit.end}`;
 }
 
+/**
+ * The unit after a side's value. Seconds as elsewhere in the app ("45.2s");
+ * the other measures are plain scores, whose range is in `MEASURES`.
+ */
+const VALUE_UNIT: Partial<Record<ComparisonRow["measure"], string>> = {
+  completion: "%",
+  time: "s",
+};
+
+/**
+ * A side's value as the page writes it, or "" for a side with no value.
+ * Rounded as the CSV rounds it, with "−" (U+2212) before a negative value
+ * (UEQ-S runs from −3 to +3) and no sign before a positive one: a value is
+ * not a change. One that rounds to zero is an unsigned zero.
+ */
+export function valueText(
+  measure: ComparisonRow["measure"],
+  value: number | null,
+): string {
+  const decimals = DECIMALS[measure].value;
+  const r = rounded(value, decimals);
+  if (r == null) return "";
+  return (
+    (r < 0 ? MINUS : "") +
+    Math.abs(r).toFixed(decimals) +
+    (VALUE_UNIT[measure] ?? "")
+  );
+}
+
 const READING_TEXT: Record<Reading, string> = {
   better: "Better after",
   worse: "Worse after",

@@ -80,6 +80,10 @@
   --color-series-4: #7c3aed;
   --color-series-5: #a16207;
   --color-series-6: #be185d;
+  /* Two versions of a design: one hue, a faint shade for Before and a strong
+     one for After, so the order reads without a legend. */
+  --color-version-before: #8b8ff0;
+  --color-version-after: #4f46e5;
 
   --color-lamp: #f5b841;
 
@@ -172,6 +176,8 @@
   --color-series-4: #a566f0;
   --color-series-5: #d1a11a;
   --color-series-6: #ec5f9b;
+  --color-version-before: #4e53a8;
+  --color-version-after: #7c83f5;
 
   --shadow-sm: 0 0 #0000;
 }
