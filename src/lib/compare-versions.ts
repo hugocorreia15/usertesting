@@ -1,6 +1,17 @@
 // Comparing two versions of a design, each tested as its own template.
 // Everything here is pure: the page only renders what these functions return.
 
+import type { InstrumentAnswerRow } from "@/lib/instruments";
+import { hasMeasuredTime } from "@/lib/metrics";
+import {
+  geometricMean,
+  logRatio95,
+  mean,
+  proportionDifference95,
+  welchDifference95,
+  type ConfidenceInterval,
+} from "@/lib/stats";
+
 export type Side = "before" | "after";
 
 /** The fields of a `template_tasks` row that matching needs. */
@@ -115,4 +126,333 @@ export function matchTasks(
     onlyBefore: beforeTasks.filter((t) => !usedBefore.has(t.id)),
     onlyAfter: afterTasks.filter((t) => !usedAfter.has(t.id)),
   };
+}
+
+// ---------------------------------------------------------------------------
+// One row per task and measure.
+
+/** Fewer values than this on a side and there is no interval: Too few to tell. */
+export const MIN_PER_SIDE = 2;
+/** A side with fewer sessions than this gets a notice. */
+export const FEW_PER_SIDE = 5;
+
+/** The fields of a `task_results` row that comparing needs. */
+export interface ComparableResult {
+  task_id: string;
+  completion_status: "success" | "partial" | "failure" | "skipped" | null;
+  time_seconds: number | string | null;
+  action_count: number | null;
+  error_count: number;
+  seq_rating: number | null;
+}
+
+/** A completed session that is not a pilot, with what comparing reads. */
+export interface ComparableSession {
+  id: string;
+  participant_id: string;
+  task_results: ComparableResult[];
+  sus_answers: { question_number: number; score: number }[];
+  instrument_answers: InstrumentAnswerRow[];
+}
+
+export type TaskMeasure = "completion" | "time" | "errors" | "actions" | "seq";
+export type QuestionnaireMeasure =
+  | "sus"
+  | "tlx"
+  | "ueq_pragmatic"
+  | "ueq_hedonic"
+  | "ueq_overall";
+
+/**
+ * - too_few: fewer than MIN_PER_SIDE values on a side, or an interval of zero
+ *   width between sides that differ, which is too little to rest a reading on.
+ * - unclear: the interval includes no change (an end at exactly 0 counts), or
+ *   neither side varies and both are the same.
+ * - better, worse: the interval lies on one side of no change, read by the
+ *   direction of the measure.
+ */
+export type Reading = "too_few" | "unclear" | "better" | "worse";
+
+export interface ComparisonRow {
+  measure: TaskMeasure | QuestionnaireMeasure;
+  /** Task rows only. */
+  pair?: TaskPair;
+  nBefore: number;
+  nAfter: number;
+  /** Completion in %, time as the geometric mean in s, otherwise a mean. */
+  before: number | null;
+  after: number | null;
+  /** After − before: points for completion, percent for time. */
+  change: number | null;
+  low: number | null;
+  high: number | null;
+  reading: Reading;
+  /** Questionnaire rows only: each side's own 95% interval, for the tiles. */
+  sides?: Record<"before" | "after", ConfidenceInterval | null>;
+}
+
+const WELCH = "Welch t interval";
+const UEQ_RANGE = "−3 to +3";
+
+export const MEASURES: Record<
+  ComparisonRow["measure"],
+  {
+    label: string;
+    betterWhen: "higher" | "lower";
+    method: string;
+    unit: string;
+  }
+> = {
+  completion: {
+    label: "Completion",
+    betterWhen: "higher",
+    method: "Adjusted Wald interval",
+    unit: "%",
+  },
+  time: {
+    label: "Typical time",
+    betterWhen: "lower",
+    method: "Welch t interval on log times",
+    unit: "s",
+  },
+  errors: {
+    label: "Errors",
+    betterWhen: "lower",
+    method: WELCH,
+    unit: "per participant",
+  },
+  actions: {
+    label: "Actions",
+    betterWhen: "lower",
+    method: WELCH,
+    unit: "per participant",
+  },
+  seq: {
+    label: "Ease (SEQ)",
+    betterWhen: "higher",
+    method: WELCH,
+    unit: "1 to 7",
+  },
+  sus: { label: "SUS", betterWhen: "higher", method: WELCH, unit: "0 to 100" },
+  tlx: {
+    label: "NASA-TLX",
+    betterWhen: "lower",
+    method: WELCH,
+    unit: "0 to 100",
+  },
+  ueq_pragmatic: {
+    label: "UEQ-S pragmatic quality",
+    betterWhen: "higher",
+    method: WELCH,
+    unit: UEQ_RANGE,
+  },
+  ueq_hedonic: {
+    label: "UEQ-S hedonic quality",
+    betterWhen: "higher",
+    method: WELCH,
+    unit: UEQ_RANGE,
+  },
+  ueq_overall: {
+    label: "UEQ-S overall",
+    betterWhen: "higher",
+    method: WELCH,
+    unit: UEQ_RANGE,
+  },
+};
+
+/**
+ * Read an interval of after − before. One that includes no change, an end
+ * at exactly 0 included, cannot tell the versions apart. Otherwise the side
+ * of 0 it lies on and the direction of the measure decide.
+ */
+export function readInterval(
+  low: number,
+  high: number,
+  betterWhen: "higher" | "lower",
+): Exclude<Reading, "too_few"> {
+  if (low <= 0 && high >= 0) return "unclear";
+  const rose = low > 0;
+  return rose === (betterWhen === "higher") ? "better" : "worse";
+}
+
+/** A change and its interval in the units of the row, not yet read. */
+interface Change {
+  change: number;
+  low: number;
+  high: number;
+  /** The sides are exactly equal: a difference of 0, or a ratio of 1. */
+  same: boolean;
+}
+
+/**
+ * Put a row together. No change at all (a side below MIN_PER_SIDE) is Too
+ * few to tell. An interval of zero width, which only happens when neither
+ * side varies, is not shown: equal sides read No clear difference and
+ * different ones Too few to tell, so the strongest reading never rests on
+ * the weakest data.
+ */
+function taskRow(
+  measure: TaskMeasure,
+  pair: TaskPair,
+  sides: Pick<ComparisonRow, "nBefore" | "nAfter" | "before" | "after">,
+  c: Change | null,
+): ComparisonRow {
+  const common = { measure, pair, ...sides };
+  if (!c) {
+    return {
+      ...common,
+      change: null,
+      low: null,
+      high: null,
+      reading: "too_few",
+    };
+  }
+  if (c.low === c.high) {
+    return {
+      ...common,
+      change: c.change,
+      low: null,
+      high: null,
+      reading: c.same ? "unclear" : "too_few",
+    };
+  }
+  return {
+    ...common,
+    change: c.change,
+    low: c.low,
+    high: c.high,
+    reading: readInterval(c.low, c.high, MEASURES[measure].betterWhen),
+  };
+}
+
+function resultsOf(
+  sessions: readonly ComparableSession[],
+  taskId: string,
+): ComparableResult[] {
+  return sessions.flatMap((s) =>
+    s.task_results.filter((r) => r.task_id === taskId),
+  );
+}
+
+/**
+ * The values of a measure, one for each result that counts for it, by the
+ * same rules as the Analytics page:
+ * - time: only what `hasMeasuredTime` accepts, so no zero and no skipped task;
+ * - errors: results of a task that ran, so not skipped and not without a
+ *   status (a task never run has an error count of 0 that means nothing);
+ * - actions and ease: every result that holds one.
+ */
+function valuesOf(
+  results: ComparableResult[],
+  measure: Exclude<TaskMeasure, "completion">,
+): number[] {
+  switch (measure) {
+    case "time":
+      return results.filter(hasMeasuredTime).map((r) => Number(r.time_seconds));
+    case "errors":
+      return results
+        .filter(
+          (r) =>
+            r.completion_status != null && r.completion_status !== "skipped",
+        )
+        .map((r) => r.error_count);
+    case "actions":
+      return results.flatMap((r) =>
+        r.action_count != null ? [r.action_count] : [],
+      );
+    case "seq":
+      return results.flatMap((r) =>
+        r.seq_rating != null ? [r.seq_rating] : [],
+      );
+  }
+}
+
+const enough = (nBefore: number, nAfter: number) =>
+  nBefore >= MIN_PER_SIDE && nAfter >= MIN_PER_SIDE;
+
+/**
+ * Compare one pair of tasks on one measure. Before's sessions are read by
+ * the Before task's id and After's by the After task's id.
+ *
+ * - Completion: successes over results with any status, skipped included and
+ *   partial not a success, as on the Analytics page; percentages, a change
+ *   in points and an adjusted Wald interval.
+ * - Time: the geometric mean ("typical time") of each side, a change in
+ *   percent and a Welch interval on the log times.
+ * - Errors, actions and ease: means, a difference and a Welch interval.
+ */
+export function compareTask(
+  pair: TaskPair,
+  before: readonly ComparableSession[],
+  after: readonly ComparableSession[],
+  measure: TaskMeasure,
+): ComparisonRow {
+  const resultsBefore = resultsOf(before, pair.before.id);
+  const resultsAfter = resultsOf(after, pair.after.id);
+
+  if (measure === "completion") {
+    const count = (results: ComparableResult[]) => {
+      const run = results.filter((r) => r.completion_status != null);
+      return {
+        n: run.length,
+        x: run.filter((r) => r.completion_status === "success").length,
+      };
+    };
+    const b = count(resultsBefore);
+    const a = count(resultsAfter);
+    const percent = (c: { n: number; x: number }) =>
+      c.n > 0 ? (c.x / c.n) * 100 : null;
+    const d = enough(b.n, a.n)
+      ? proportionDifference95(b.x, b.n, a.x, a.n)
+      : null;
+    return taskRow(
+      measure,
+      pair,
+      { nBefore: b.n, nAfter: a.n, before: percent(b), after: percent(a) },
+      d && {
+        change: d.change * 100,
+        low: d.low * 100,
+        high: d.high * 100,
+        same: d.change === 0,
+      },
+    );
+  }
+
+  const b = valuesOf(resultsBefore, measure);
+  const a = valuesOf(resultsAfter, measure);
+  const counts = { nBefore: b.length, nAfter: a.length };
+
+  if (measure === "time") {
+    const typical = (v: number[]) => (v.length > 0 ? geometricMean(v) : null);
+    const r = enough(b.length, a.length) ? logRatio95(b, a) : null;
+    const percent = (ratio: number) => (ratio - 1) * 100;
+    return taskRow(
+      measure,
+      pair,
+      {
+        ...counts,
+        before: r ? r.a : typical(b),
+        after: r ? r.b : typical(a),
+      },
+      r && {
+        change: percent(r.ratio),
+        low: percent(r.low),
+        high: percent(r.high),
+        same: r.ratio === 1,
+      },
+    );
+  }
+
+  const average = (v: number[]) => (v.length > 0 ? mean(v) : null);
+  const d = enough(b.length, a.length) ? welchDifference95(b, a) : null;
+  return taskRow(
+    measure,
+    pair,
+    {
+      ...counts,
+      before: d ? d.a : average(b),
+      after: d ? d.b : average(a),
+    },
+    d && { change: d.change, low: d.low, high: d.high, same: d.change === 0 },
+  );
 }
