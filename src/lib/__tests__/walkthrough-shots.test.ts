@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -19,12 +19,47 @@ const path = (file: string) =>
 /** The last frame of a beat before it starts to fade. */
 const fade = (shot: (typeof shots)[number][1]) => beatFrames(shot.chapter) - 14;
 
+/** The top-level entries of the array that starts at `open`, as source text. */
+function entries(source: string, open: number): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = open + 1;
+  for (let i = open; i < source.length; i++) {
+    const c = source[i];
+    if ("([{".includes(c)) depth++;
+    if (")]}".includes(c)) depth--;
+    if (depth === 0 || (depth === 1 && c === ",")) {
+      out.push(source.slice(from, i).trim());
+      from = i + 1;
+    }
+    if (depth === 0) break;
+  }
+  return out.filter(Boolean);
+}
+
 /** Rounding: 0.14 + 0.86 must count as 1. */
 const E = 1e-9;
 
 describe("walkthrough shots", () => {
   it("plays each picture in a beat its chapter has", () => {
     for (const [id, shot] of shots) expect(shot.beat, id).toBeLessThan(beatCount(shot.chapter));
+  });
+
+  // The timing of a shot is read from its entry; the scene decides where it is seen.
+  it("shows each picture in the chapter and beat its entry names", () => {
+    const folder = resolve(root, "video/src/scenes/tutorial");
+    const shown = readdirSync(folder).flatMap((name) => {
+      const source = readFileSync(resolve(folder, name), "utf8");
+      const chapter = source.match(/chapter="(\w+)"/)?.[1];
+      if (!chapter) return [];
+      const visuals = entries(source, source.indexOf("[", source.indexOf("visuals={")));
+      return visuals.flatMap((visual, beat) =>
+        [...visual.matchAll(/SHOTS\.(\w+)/g)].map(([, id]) => ({ id, chapter, beat })),
+      );
+    });
+    const named = shots.map(([id, { chapter, beat }]) => ({ id, chapter, beat }));
+    const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+    expect(shown.sort(byId)).toEqual(named.sort(byId));
   });
 
   it("never crops past the edge of a picture", () => {

@@ -27,7 +27,9 @@ export type Annotation = {
   label?: string;
   delay?: number;
   color?: string;
-  labelSide?: "top" | "bottom";
+  labelSide?: "top" | "bottom" | "right";
+  /** Which edge of the ring a label above or below it lines up with. Without it, the place in the shell decides. */
+  labelAlign?: "left" | "center" | "right";
   fadeOutAt?: number;
 };
 
@@ -58,7 +60,7 @@ const shots = {
     delay: 8,
     url: "avalux.pt/templates/edit",
     annotations: [
-      { x: 0.22, y: 0.205, w: 0.482, h: 0.052, label: "Task title", delay: 40, fadeOutAt: 140 },
+      { x: 0.22, y: 0.205, w: 0.482, h: 0.052, label: "Task title", delay: 40, fadeOutAt: 140, labelSide: "top" },
       { x: 0.701, y: 0.205, w: 0.213, h: 0.052, label: "Optimal time and expected actions", delay: 150 },
     ],
   },
@@ -93,7 +95,7 @@ const shots = {
     delay: 8,
     url: "avalux.pt/sessions/new",
     annotations: [
-      { x: 0.188, y: 0.209, w: 0.128, h: 0.084, label: "Pick the template", delay: 40, fadeOutAt: 130 },
+      { x: 0.188, y: 0.209, w: 0.128, h: 0.084, label: "Pick the template", delay: 40, fadeOutAt: 130, labelSide: "right" },
       { x: 0.193, y: 0.34, w: 0.774, h: 0.252, label: "Choose which tasks run", delay: 140 },
     ],
   },
@@ -107,7 +109,8 @@ const shots = {
     delay: 8,
     url: "avalux.pt/sessions/live",
     annotations: [
-      { x: 0.275, y: 0.465, w: 0.299, h: 0.197, label: "Kept for each session and task", delay: 50 },
+      // Short and to the right: the word "Errors" stays readable under it.
+      { x: 0.275, y: 0.465, w: 0.299, h: 0.197, label: "Survives a reload", delay: 50, labelAlign: "right" },
     ],
   },
   resultsSession: {
@@ -166,8 +169,9 @@ const shots = {
     chapter: "classAndModel",
     beat: 1,
     file: "help/26-session-summary.png",
-    from: { x: 0.15, y: 0.03, w: 0.85 },
-    to: { x: 0.17, y: 0.05, w: 0.815 },
+    // Below the lamp, whose tip would be a dot in the corner.
+    from: { x: 0.15, y: 0.056, w: 0.85 },
+    to: { x: 0.17, y: 0.06, w: 0.815 },
     duration: 300,
     delay: 8,
     url: "avalux.pt/templates/detail",

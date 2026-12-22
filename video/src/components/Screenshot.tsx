@@ -136,6 +136,7 @@ export const Screenshot: React.FC<{
             delay={a.delay ?? 0}
             color={a.color ?? ring}
             labelSide={a.labelSide}
+            labelAlign={a.labelAlign}
             fadeOutAt={a.fadeOutAt}
           />
         ))}
