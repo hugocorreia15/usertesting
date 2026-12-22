@@ -4,27 +4,29 @@ import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Lock, MessageSquareQuote, Send } from "lucide-react";
+import { ChevronDown, Lock, MessageSquareQuote, Send } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import {
-  useSaveReflection,
-  useSessionReflections,
-  useSubmitReflection,
-} from "@/hooks/use-reflections";
+import { useSaveReflection, useSubmitReflection } from "@/hooks/use-reflections";
 import {
   MIN_ANSWER_LENGTH,
   REFLECTION_PROMPTS,
+  describeReflections,
   reflectionComplete,
   reflectionEvidence,
   type ReflectionAnswers,
+  type ReflectionStanding,
 } from "@/lib/reflection";
 import type { ModerationEvent } from "@/lib/moderation";
 import type {
   ObserverNote,
-  RaterScore,
   SessionReflection,
   TaskResultWithRelations,
 } from "@/types";
@@ -35,105 +37,125 @@ const EMPTY: ReflectionAnswers = { surprised: "", protocol_change: "", may_have_
  * Reflection after a completed session. Shown to anyone who can open the
  * session, but only opened as a form for people who took part in it: the
  * moderator, an observer who took notes, or a co-rater.
+ *
+ * It keeps one place on the page and changes only how it is presented. While a
+ * reflection is owed, or being written, it is open with no way to fold it.
+ * Otherwise it is one line that opens: open from the start for a reader with no
+ * reflection of their own who can read submitted ones (an organization owner),
+ * and still open after you submit, until you leave.
+ *
+ * The header is one child slot and `CollapsibleContent` the next, in every
+ * state, so the form never changes place in the tree: a refetch of the
+ * reflections never remounts it and never loses what is being typed.
  */
 export function ReflectionCard({
   sessionId,
   sessionOwnerId,
+  standing,
   taskResults,
   observerNotes,
-  raterScores,
   moderationEvents = [],
 }: {
   sessionId: string;
   sessionOwnerId: string | null;
+  standing: ReflectionStanding;
   taskResults: TaskResultWithRelations[];
   observerNotes: ObserverNote[];
-  raterScores: RaterScore[];
   moderationEvents?: ModerationEvent[];
 }) {
   const { user } = useAuth();
-  const { data: reflections } = useSessionReflections(sessionId);
+  const { mine, others } = standing;
 
-  const mine = reflections?.find((r) => r.user_id === user?.id) ?? null;
-  const others = (reflections ?? []).filter(
-    (r) => r.user_id !== user?.id && r.submitted_at,
+  const [open, setOpen] = useState(
+    standing.owed || (!standing.mine && standing.others.length > 0),
   );
-
-  const tookPart =
-    !!user &&
-    (sessionOwnerId === user.id ||
-      observerNotes.some((n) => n.author_id === user.id) ||
-      raterScores.some((s) => s.rater_id === user.id));
-
   const [writing, setWriting] = useState(false);
-  const showForm = !mine?.submitted_at && (tookPart || writing || !!mine);
+  const forced = standing.owed || writing;
+  const showForm = forced && !mine?.submitted_at;
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-          <MessageSquareQuote className="h-4 w-4 text-primary" />
-          Reflection
-          <HelpButton section="reflection" />
-          {mine?.submitted_at && <Badge variant="secondary">Yours is in</Badge>}
-          {mine && !mine.submitted_at && <Badge variant="outline">Draft</Badge>}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-5 text-sm">
-        {showForm && user && (
-          <ReflectionForm
-            sessionId={sessionId}
-            userId={user.id}
-            existing={mine}
-            taskResults={taskResults}
-            observerNotes={observerNotes}
-            moderationEvents={moderationEvents}
-          />
+      <Collapsible open={forced || open} onOpenChange={setOpen}>
+        {forced ? (
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+              <MessageSquareQuote className="h-4 w-4 text-muted-foreground" />
+              Reflection
+              <HelpButton section="reflection" />
+              {mine && !mine.submitted_at && <Badge variant="outline">Draft</Badge>}
+            </CardTitle>
+          </CardHeader>
+        ) : (
+          <CardHeader className="flex items-center gap-1">
+            <CollapsibleTrigger className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              <MessageSquareQuote className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span className="shrink-0 leading-none font-semibold">Reflection</span>{" "}
+              <span className="min-w-0 flex-1 text-sm text-muted-foreground">
+                {describeReflections(standing)}
+              </span>
+              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+            </CollapsibleTrigger>
+            <HelpButton section="reflection" />
+          </CardHeader>
         )}
-
-        {!showForm && !mine && user && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-muted-foreground">
-              Took part in this session without logging anything? You can still
-              reflect on it.
-            </p>
-            <Button
-              size="sm"
-              variant="outline"
-              className="cursor-pointer"
-              onClick={() => setWriting(true)}
-            >
-              Write a reflection
-            </Button>
-          </div>
-        )}
-
-        {mine?.submitted_at && (
-          <ReflectionView reflection={mine} label="You" />
-        )}
-
-        {others.length > 0 && (
-          <div className="space-y-3 border-t pt-4">
-            <p className="font-medium">
-              {others.length === 1 ? "Another reflection" : `${others.length} other reflections`}
-            </p>
-            {others.map((r, i) => (
-              <ReflectionView
-                key={r.id}
-                reflection={r}
-                label={r.user_id === sessionOwnerId ? "The moderator" : `Reflection ${i + 1}`}
+        <CollapsibleContent>
+          <CardContent className="space-y-5 pt-4 text-sm">
+            {showForm && user && (
+              <ReflectionForm
+                sessionId={sessionId}
+                userId={user.id}
+                existing={mine}
+                taskResults={taskResults}
+                observerNotes={observerNotes}
+                moderationEvents={moderationEvents}
               />
-            ))}
-          </div>
-        )}
+            )}
 
-        {!mine?.submitted_at && others.length === 0 && !showForm && (
-          <p className="text-xs text-muted-foreground">
-            Teammates' reflections appear here once you have submitted your own,
-            so that nobody writes theirs after reading someone else's.
-          </p>
-        )}
-      </CardContent>
+            {!showForm && !mine && user && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-muted-foreground">
+                  Took part in this session without logging anything? You can still
+                  reflect on it.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="cursor-pointer"
+                  onClick={() => setWriting(true)}
+                >
+                  Write a reflection
+                </Button>
+              </div>
+            )}
+
+            {mine?.submitted_at && (
+              <ReflectionView reflection={mine} label="You" />
+            )}
+
+            {others.length > 0 && (
+              <div className="space-y-3 border-t pt-4">
+                <p className="font-medium">
+                  {others.length === 1 ? "Another reflection" : `${others.length} other reflections`}
+                </p>
+                {others.map((r, i) => (
+                  <ReflectionView
+                    key={r.id}
+                    reflection={r}
+                    label={r.user_id === sessionOwnerId ? "The moderator" : `Reflection ${i + 1}`}
+                  />
+                ))}
+              </div>
+            )}
+
+            {!mine?.submitted_at && others.length === 0 && !showForm && (
+              <p className="text-xs text-muted-foreground">
+                Teammates' reflections appear here once you have submitted your own,
+                so that nobody writes theirs after reading someone else's.
+              </p>
+            )}
+          </CardContent>
+        </CollapsibleContent>
+      </Collapsible>
     </Card>
   );
 }

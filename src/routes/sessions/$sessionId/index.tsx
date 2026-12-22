@@ -31,8 +31,10 @@ import {
   ObserverNotesCard,
 } from "@/components/sessions/detail/how-it-was-run";
 import { useSessionModerationEvents } from "@/hooks/use-moderation-events";
+import { useSessionReflections } from "@/hooks/use-reflections";
 import { administersSus } from "@/lib/instruments";
 import { participantName } from "@/lib/participant-name";
+import { reflectionStanding } from "@/lib/reflection";
 import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/sessions/$sessionId/")({
@@ -58,12 +60,37 @@ function SessionDetailPage() {
     taskAnswerIds,
     interviewAnswerIds,
   );
-  const { data: observerNotes } = useObserverNotes(session?.id);
-  const { data: raterScores } = useRaterScores(session?.id);
-  const { data: moderationEvents } = useSessionModerationEvents(session?.id);
+  const reflectionsQuery = useSessionReflections(session?.id);
+  const notesQuery = useObserverNotes(session?.id);
+  const scoresQuery = useRaterScores(session?.id);
+  const moderationQuery = useSessionModerationEvents(session?.id);
+  const observerNotes = notesQuery.data;
+  const raterScores = scoresQuery.data;
+  const moderationEvents = moderationQuery.data;
+
+  // Whether a reflection is owed depends on the reflections, the notes and the
+  // scores; the corrections decide what the results are read with. Drawing
+  // before they answer would push the results down a moment later. A query
+  // that failed has answered, so the page still opens.
+  const ready =
+    !isLoading &&
+    [reflectionsQuery, notesQuery, scoresQuery, moderationQuery].every(
+      (q) => q.status !== "pending",
+    );
 
   if (isLoading) return <p className="p-6 text-muted-foreground">Loading...</p>;
+  // Before `ready`: without a session the four queries never start, and would
+  // stay pending for good.
   if (!session) return <p className="p-6 text-muted-foreground">Session not found.</p>;
+  if (!ready) return <p className="p-6 text-muted-foreground">Loading...</p>;
+
+  const standing = reflectionStanding({
+    userId: user?.id,
+    sessionOwnerId: session.user_id,
+    observerNotes: observerNotes ?? [],
+    raterScores: raterScores ?? [],
+    reflections: reflectionsQuery.data ?? [],
+  });
 
   const taskResults = session.task_results?.sort(
     (a, b) => a.sort_order - b.sort_order,
@@ -108,9 +135,9 @@ function SessionDetailPage() {
           <ReflectionCard
             sessionId={session.id}
             sessionOwnerId={session.user_id}
+            standing={standing}
             taskResults={taskResults}
             observerNotes={observerNotes ?? []}
-            raterScores={raterScores ?? []}
             moderationEvents={moderationEvents ?? []}
           />
           <div className="mt-6">

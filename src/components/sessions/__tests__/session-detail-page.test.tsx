@@ -16,7 +16,7 @@ import type { ModerationEvent } from "@/lib/moderation";
  * `world`, so a test changes only the part of the session it is about. The study
  * is invented: a thermostat app, run by Bruno Costa with Rita Fernandes.
  */
-const { world, q, mutation } = vi.hoisted(() => {
+const { world, q, waited, mutation } = vi.hoisted(() => {
   const world = {
     session: null as unknown as TestSessionWithRelations,
     user: { id: "u-bruno" } as { id: string } | null,
@@ -28,14 +28,28 @@ const { world, q, mutation } = vi.hoisted(() => {
     codes: [] as unknown[] | undefined,
     answerCodes: [] as unknown[] | undefined,
     search: {} as Record<string, unknown>,
+    /** Queries the page waits for that cannot be read. */
+    failing: [] as Waited[],
   };
+  type Waited = "notes" | "scores" | "reflections" | "moderation";
   /** A query as the page reads it: pending until it has data. */
   const q = <T,>(data: T | undefined) => ({
     data,
     status: data === undefined ? "pending" : "success",
   });
+  /**
+   * One of the four queries the page waits for. Like the real hooks
+   * (`enabled: !!sessionId`), it stays pending without a session id; a failing
+   * one is answered with an error and no data.
+   */
+  const waited = (name: Waited, sessionId: string | undefined) =>
+    !sessionId
+      ? q(undefined)
+      : world.failing.includes(name)
+        ? { data: undefined, status: "error" }
+        : q(world[name]);
   const mutation = () => ({ mutate: () => {}, mutateAsync: async () => {}, isPending: false });
-  return { world, q, mutation };
+  return { world, q, waited, mutation };
 });
 
 vi.mock("@tanstack/react-router", () => ({
@@ -97,16 +111,16 @@ vi.mock("@/hooks/use-codes", () => ({
   useUntagAnswer: mutation,
 }));
 vi.mock("@/hooks/use-observer-notes", () => ({
-  useObserverNotes: () => q(world.notes),
+  useObserverNotes: (id?: string) => waited("notes", id),
 }));
 vi.mock("@/hooks/use-rater-scores", () => ({
-  useRaterScores: () => q(world.scores),
+  useRaterScores: (id?: string) => waited("scores", id),
 }));
 vi.mock("@/hooks/use-moderation-events", () => ({
-  useSessionModerationEvents: () => q(world.moderation),
+  useSessionModerationEvents: (id?: string) => waited("moderation", id),
 }));
 vi.mock("@/hooks/use-reflections", () => ({
-  useSessionReflections: () => q(world.reflections),
+  useSessionReflections: (id?: string) => waited("reflections", id),
   useSaveReflection: mutation,
   useSubmitReflection: mutation,
 }));
@@ -273,12 +287,28 @@ const carlaScore = (task: number, over: Partial<RaterScore>): RaterScore => ({
   ...over,
 });
 
-const renderPage = () =>
-  render(
-    <TooltipProvider>
-      <Page />
-    </TooltipProvider>,
-  );
+const page = () => (
+  <TooltipProvider>
+    <Page />
+  </TooltipProvider>
+);
+const renderPage = () => render(page());
+
+/** A reflection on this session, submitted unless `over` says otherwise. */
+const reflectionBy = (user_id: string, over: Partial<SessionReflection> = {}): SessionReflection => ({
+  id: `r-${user_id}`,
+  session_id: "s1",
+  user_id,
+  surprised: answerOf(user_id),
+  protocol_change: "Name the days in the schedule task, so nobody has to ask.",
+  may_have_led: "I pointed at the screen once, on the away mode task.",
+  submitted_at: "2026-03-12T11:00:00.000Z",
+  created_at: "2026-03-12T10:30:00.000Z",
+  updated_at: "2026-03-12T10:40:00.000Z",
+  ...over,
+});
+/** The first answer of someone's reflection, so a test can tell whose is shown. */
+const answerOf = (user_id: string) => `${user_id} did not expect the schedule to hide its days.`;
 
 /** True when `a` comes before `b` in the page. */
 const before = (a: Node, b: Node) =>
@@ -312,6 +342,7 @@ beforeEach(() => {
     codes: [],
     answerCodes: [],
     search: {},
+    failing: [],
   });
 });
 
@@ -610,5 +641,104 @@ describe("the session page", () => {
     Object.assign(world.session, { status: "in_progress", completed_at: null });
     renderPage();
     expect(screen.queryByRole("region", { name: "Session at a glance" })).toBeNull();
+  });
+
+  const firstQuestion = "What happened that you did not expect?";
+  const reflectionTrigger = () => screen.getByRole("button", { name: /^Reflection/ });
+
+  it("puts your reflection first, open, until you submit it", () => {
+    renderPage();
+    expect(before(screen.getByLabelText(firstQuestion), screen.getByRole("tablist"))).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Reflection/, expanded: false })).toBeNull();
+  });
+
+  it("keeps it open for a co-rater who has not submitted", () => {
+    world.user = { id: "u-carla" };
+    renderPage();
+    expect(screen.getByLabelText(firstQuestion)).toBeTruthy();
+  });
+
+  it("folds a submitted reflection into one line above the results", () => {
+    world.reflections = [reflectionBy("u-bruno"), reflectionBy("u-carla")];
+    renderPage();
+    const line = screen.getByText("Yours is in. 1 other to read.");
+    expect(reflectionTrigger().getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText(answerOf("u-bruno"))).toBeNull();
+    expect(screen.queryByText(answerOf("u-carla"))).toBeNull();
+
+    fireEvent.click(reflectionTrigger());
+    expect(screen.getByText(answerOf("u-bruno"))).toBeTruthy();
+    expect(screen.getByText(answerOf("u-carla"))).toBeTruthy();
+    expect(before(line, screen.getByRole("tablist"))).toBe(true);
+  });
+
+  it("lets a teammate who took no part write one, and keeps what they type when the draft is saved", () => {
+    world.user = { id: "u-dana" };
+    const { rerender } = render(page());
+    expect(screen.getByText("None you can read yet.")).toBeTruthy();
+    fireEvent.click(reflectionTrigger());
+    fireEvent.click(screen.getByRole("button", { name: "Write a reflection" }));
+
+    const typed = "On the schedule task she never found Save.";
+    const first = screen.getByLabelText(firstQuestion) as HTMLTextAreaElement;
+    fireEvent.change(first, { target: { value: typed } });
+
+    // The first save lands and the reflections are read again, now with her draft.
+    world.reflections = [
+      reflectionBy("u-dana", { surprised: typed, protocol_change: "", may_have_led: "", submitted_at: null }),
+    ];
+    rerender(page());
+    expect(screen.getByLabelText(firstQuestion)).toBe(first);
+    expect(first.value).toBe(typed);
+  });
+
+  it("stays open after you submit, until you leave", () => {
+    const { rerender } = render(page());
+    expect(screen.getByLabelText(firstQuestion)).toBeTruthy();
+
+    world.reflections = [reflectionBy("u-bruno")];
+    rerender(page());
+    expect(screen.getByText(answerOf("u-bruno"))).toBeTruthy();
+    expect(screen.getByText("Yours is in.")).toBeTruthy();
+    expect(reflectionTrigger().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("opens the submitted reflections for an organization owner", () => {
+    world.user = { id: "u-ana" };
+    world.reflections = [reflectionBy("u-bruno"), reflectionBy("u-carla")];
+    renderPage();
+    expect(screen.getByText("2 submitted.")).toBeTruthy();
+    expect(reflectionTrigger().getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText(answerOf("u-bruno"))).toBeTruthy();
+    expect(screen.getByText(answerOf("u-carla"))).toBeTruthy();
+    expect(screen.queryByLabelText(firstQuestion)).toBeNull();
+  });
+
+  it("waits for reflections, notes, scores and corrections before drawing the page", () => {
+    for (const name of ["reflections", "notes", "scores", "moderation"] as const) {
+      const kept = world[name];
+      Object.assign(world, { [name]: undefined });
+      const { rerender, unmount } = render(page());
+      expect(screen.getByText("Loading...")).toBeTruthy();
+      expect(screen.queryByRole("tablist")).toBeNull();
+
+      Object.assign(world, { [name]: kept });
+      rerender(page());
+      expect(screen.getByRole("tablist")).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it("still opens when the notes cannot be read", () => {
+    world.failing = ["notes"];
+    renderPage();
+    expect(screen.getByRole("tablist")).toBeTruthy();
+    expect(screen.getByLabelText(firstQuestion)).toBeTruthy();
+  });
+
+  it("says a session that cannot be read is not found, though the queries it waits for never start", () => {
+    world.session = null as unknown as TestSessionWithRelations;
+    renderPage();
+    expect(screen.getByText("Session not found.")).toBeTruthy();
   });
 });
