@@ -110,6 +110,45 @@ describe("redactPersonal", () => {
     expect(redactPersonal(input, []).text).toBe(expected);
   });
 
+  it.each(["a@x.test;b@y.test", "a@x.test,b@y.test"])("takes both addresses of %s", (input) => {
+    expect(redactPersonal(input, [])).toEqual({
+      text: `[email removed]${input[8]}[email removed]`,
+      removed: 2,
+    });
+  });
+
+  it("matches straight and curly apostrophes to each other", () => {
+    expect(redactPersonal("O’Brien gave up", ["Liam O'Brien"]).text).toBe("[name removed] gave up");
+    expect(redactPersonal("O'Brien, O‘Brien", ["Liam O’Brien"]).text).toBe("[name removed], [name removed]");
+  });
+
+  it.each([
+    "x.supabase.co/storage/a.mp4?token=t",
+    "my_app.example.test/x",
+    "sub-domain.example.test/a/b#c",
+  ])("treats %s as a link without its scheme", (link) => {
+    expect(redactPersonal(`See ${link}.`, [])).toEqual({ text: "See [link removed].", removed: 1 });
+    expect(redactPersonal(`See...${link}`, []).text).toBe("See...[link removed]");
+  });
+
+  it("does not take words around a slash for a link", () => {
+    const text = "Use and/or, v1.2/v1.3, Settings/Account, e.g./i.e. and example.test alone";
+    expect(redactPersonal(text, [])).toEqual({ text, removed: 0 });
+  });
+
+  it.each([
+    ["Soren", "Søren"],
+    ["Lukasz", "Łukasz"],
+    ["Dorde", "Đorđe"],
+    ["Strauss", "Strauß"],
+    ["Laerke", "Lærke"],
+    ["Coeur", "Cœur"],
+    ["Orsted", "ØRSTED"],
+  ])("matches %s and %s to each other", (plain, written) => {
+    expect(redactPersonal(`ß ${written} ø, æ`, [plain]).text).toBe("ß [name removed] ø, æ");
+    expect(redactPersonal(`Æ ${plain} left`, [written]).text).toBe("Æ [name removed] left");
+  });
+
   it("stays fast on long input", () => {
     const n = 100_000;
     const inputs = [
@@ -129,6 +168,11 @@ describe("redactPersonal", () => {
       `a@b.c${".)".repeat(n / 2)}`,
       "2026-12-22 ".repeat(n / 10),
       "é\u0301".repeat(n / 2),
+      "a.".repeat(n / 2),
+      "a-".repeat(n / 2),
+      `${"ab.".repeat(n / 3)}/`,
+      "a@b,".repeat(n / 4),
+      "ß æ ".repeat(n / 4),
     ];
     const started = performance.now();
     for (const input of inputs) redactPersonal(input, people);

@@ -5,14 +5,20 @@
  */
 import { HIDDEN_PARTICIPANT } from "./participant-name";
 
-// A "www." after a word, a dot or an "@" is part of something else, such as an email.
-const LINK = /(?:https?:\/\/|(?<![\p{L}\p{N}_@]|[\p{L}\p{N}]\.)www\.)\S+/giu;
-// A match may only start where a run of address characters starts. Without
-// that, a long run with no "@" is rescanned from every position.
-const EMAIL = /(?<![^\s@])[^\s@]+@[^\s@]+\.[^\s@]+/gu;
-// Nine or more digits, with at most three separators between two of them.
+// With a scheme, with "www.", or a dotted host ending in letters and followed by
+// a path. Without a scheme, a word, a dot or an "@" just before means that this
+// is part of something else, such as an email.
+const LINK =
+  /(?:https?:\/\/|(?<![\p{L}\p{N}_@]|[\p{L}\p{N}]\.)www\.|(?<![\p{L}\p{M}\p{N}_@-]|[\p{L}\p{M}\p{N}_-]\.)(?:[\p{L}\p{M}\p{N}_-]+\.)+\p{L}{2,}\/(?=\S))\S+/giu;
+// An address ends at a "," or ";", so that the next one is found too. A match
+// may only start where a run of address characters starts: without that, a long
+// run with no "@" is rescanned from every position.
+const EMAIL = /(?<![^\s@,;])[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+/gu;
+// Nine or more digits, with at most three separators between two of them. A list
+// of numbers such as "1000 2000 3000" is taken too: better than a number missed.
 const PHONE = /[+(]{0,3}\d(?:(?:[^\S\r\n]|[+().-]){0,3}\d){8,}/gu;
-// Year first or day first, with a time if one follows. These are not phone numbers.
+// Year first or day first, with a time if one follows. These are not phone
+// numbers. A month-first date is not recognised.
 const DATE =
   /(?<!\d)(?:(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|1[0-2])\1(?:19|20)\d\d)(?:[ T](?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?(?!\d)/gu;
 
@@ -47,6 +53,12 @@ function peel(match: string): [string, string, string] {
   return [match.slice(0, start), match.slice(start, end), match.slice(end)];
 }
 
+// Letters that NFD does not take apart, and the apostrophes that stand for "'".
+const PLAIN: Record<string, string> = {
+  "ø": "o", "ł": "l", "đ": "d", "ß": "ss", "ẞ": "ss", "æ": "ae", "œ": "oe",
+  "’": "'", "‘": "'", "ʼ": "'",
+};
+
 /**
  * `text` without accents, and for each position in it (and its end) the
  * position it came from, so that a match can be cut out of the original.
@@ -56,7 +68,8 @@ function fold(text: string): { folded: string; origin: number[] } {
   const origin: number[] = [];
   let at = 0;
   for (const char of text) {
-    const plain = char.normalize("NFD").replace(/\p{M}/gu, "");
+    const bare = char.normalize("NFD").replace(/\p{M}/gu, "");
+    const plain = PLAIN[bare.toLowerCase()] ?? bare;
     for (let i = 0; i < plain.length; i += 1) origin.push(at);
     folded += plain;
     at += char.length;
@@ -65,6 +78,8 @@ function fold(text: string): { folded: string; origin: number[] } {
   return { folded, origin };
 }
 
+// Compared with accents, while names are searched without: a participant called
+// "Anonimo" also removes "anónimo".
 const GENERIC = new Set(
   [
     "participant", "participante", "anonymous", "anónimo", "hidden", "user",
