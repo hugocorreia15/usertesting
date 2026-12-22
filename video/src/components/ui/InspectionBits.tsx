@@ -2,6 +2,7 @@ import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
 import { EASE_OUT, theme } from "../../theme";
 import { Card, Chip } from "../Card";
+import { DEMO } from "../../demo";
 
 const ease = Easing.bezier(...EASE_OUT);
 
@@ -22,12 +23,6 @@ export const MergeDiagram: React.FC<{ delay?: number; width?: number }> = ({
   width = 980,
 }) => {
   const frame = useCurrentFrame();
-  const findings = [
-    { who: "Ana", text: "No confirmation after saving" },
-    { who: "Bruno", text: "I could not tell if the schedule saved" },
-    { who: "Carla", text: "Save gives no feedback" },
-    { who: "Diogo", text: "Pressed save three times" },
-  ];
   const merged = fadeIn(frame, delay + 70, 22);
 
   return (
@@ -40,7 +35,7 @@ export const MergeDiagram: React.FC<{ delay?: number; width?: number }> = ({
       </div>
 
       <div style={{ display: "grid", gap: 10 }}>
-        {findings.map((f, i) => (
+        {DEMO.findings.map((f, i) => (
           <div
             key={f.who}
             style={{
@@ -85,7 +80,7 @@ export const MergeDiagram: React.FC<{ delay?: number; width?: number }> = ({
       >
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <span style={{ fontSize: 25, fontWeight: 700, color: theme.color.primaryInk }}>
-            Saving a schedule gives no feedback
+            {DEMO.mergedProblem}
           </span>
           <Chip delay={delay + 80} size={16} background={theme.color.white}>
             H1
@@ -165,10 +160,10 @@ export const SynthesisCard: React.FC<{ delay?: number; width?: number }> = ({
 }) => {
   const frame = useCurrentFrame();
   const rows = [
-    { title: "Saving gives no feedback", outcome: "Hit in testing", tone: theme.color.success },
-    { title: "Away mode is two menus deep", outcome: "Hit in testing", tone: theme.color.success },
-    { title: "Onboarding cannot be skipped", outcome: "Not observed", tone: theme.color.inkMuted },
-    { title: "Schedule will not repeat weekly", outcome: "Only testing found it", tone: theme.color.violet },
+    { title: DEMO.synthesis.hit[0], outcome: "Hit in testing", tone: theme.color.success },
+    { title: DEMO.synthesis.hit[1], outcome: "Hit in testing", tone: theme.color.success },
+    { title: DEMO.synthesis.notObserved, outcome: "Not observed", tone: theme.color.inkMuted },
+    { title: DEMO.synthesis.onlyTesting, outcome: "Only testing found it", tone: theme.color.violet },
   ];
 
   return (
@@ -184,13 +179,14 @@ export const SynthesisCard: React.FC<{ delay?: number; width?: number }> = ({
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
+            gap: 20,
             padding: "18px 0",
             borderTop: i === 0 ? "none" : `1px solid ${theme.color.border}`,
             opacity: fadeIn(frame, delay + 18 + i * 13),
           }}
         >
           <span style={{ fontSize: 23 }}>{r.title}</span>
-          <span style={{ fontSize: 20, fontWeight: 700, color: r.tone }}>{r.outcome}</span>
+          <span style={{ fontSize: 20, fontWeight: 700, color: r.tone, whiteSpace: "nowrap" }}>{r.outcome}</span>
         </div>
       ))}
       <div

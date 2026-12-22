@@ -130,7 +130,7 @@ export const OrgDiagram: React.FC<{
             />
             <Node
               title={g.name}
-              sub="2 students"
+              sub={`${g.students} students`}
               chips={g.projects}
               delay={delay + 34 + i * 12}
               width={420}

@@ -2,6 +2,7 @@ import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
 import { EASE_OUT, theme } from "../../theme";
 import { Card, Chip } from "../Card";
+import { DEMO } from "../../demo";
 
 const ease = Easing.bezier(...EASE_OUT);
 
@@ -162,7 +163,7 @@ export const ConsentBuilder: React.FC<{ delay?: number; width?: number }> = ({
             What a participant reads
           </div>
           <div style={{ fontSize: 20, lineHeight: 1.5, color: theme.color.ink }}>
-            We are testing a kiosk in the campus library. Taking part is
+            {DEMO.consentPurpose} Taking part is
             voluntary. You may stop at any time, without giving a reason. We are
             testing the system, not you. Results are reported without your name.
           </div>
@@ -232,9 +233,9 @@ export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
   const frame = useCurrentFrame();
   const cols = ["Inspection", "Protocol", "Review", "Sessions", "Consent", "Reflected"];
   const rows = [
-    { team: "Team Aurora", cells: ["Merged, 31%", "Clear", "Approved", "6", "6/6", "6/6"], flag: null },
-    { team: "Team Boreal", cells: ["3 of 4 in", "1 warning", "Waiting", "2", "2/2", "1/2"], flag: "Waiting for your review" },
-    { team: "Team Cirrus", cells: ["None", "2 warnings", "Off", "4", "1/4", "0/4"], flag: "1 session without consent" },
+    { team: DEMO.classTeams[0], cells: ["Merged, 31%", "Clear", "Approved", "6", "6/6", "6/6"], flag: null },
+    { team: DEMO.classTeams[1], cells: ["3 of 4 in", "1 warning", "Waiting", "2", "2/2", "1/2"], flag: "Waiting for your review" },
+    { team: DEMO.classTeams[2], cells: ["None", "2 warnings", "Off", "4", "1/4", "0/4"], flag: "1 session without consent" },
   ];
 
   return (
@@ -321,8 +322,8 @@ export const SuggestionCard: React.FC<{ delay?: number; width?: number }> = ({
 }) => {
   const frame = useCurrentFrame();
   const groups = [
-    { title: "The away temperature reads as the current temperature", meta: "3 sessions, H2, severity 3" },
-    { title: "Nobody expects the schedule to need saving on each day", meta: "2 sessions, H6, severity 2" },
+    { title: DEMO.suggestions[0], meta: "3 sessions, H2, severity 3" },
+    { title: DEMO.suggestions[1], meta: "2 sessions, H6, severity 2" },
   ];
 
   return (

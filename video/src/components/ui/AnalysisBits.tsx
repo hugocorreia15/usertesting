@@ -3,6 +3,7 @@ import { Easing, interpolate, useCurrentFrame } from "remotion";
 import { EASE_OUT, theme } from "../../theme";
 import { Card } from "../Card";
 import { BarChart } from "./BarChart";
+import { DEMO } from "../../demo";
 
 const ease = Easing.bezier(...EASE_OUT);
 
@@ -217,12 +218,6 @@ export const RoleCards: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
 export const ObserverCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
   const frame = useCurrentFrame();
 
-  const notes = [
-    { at: "00:41", text: "Looked for the monthly pass under single tickets" },
-    { at: "01:18", text: "Read the price aloud, then hesitated" },
-    { at: "02:03", text: "Expected the ticket to be on the first screen" },
-  ];
-
   return (
     <Card delay={delay} name="Observer notes" style={{ padding: 44, width: 880 }}>
       <div
@@ -258,7 +253,7 @@ export const ObserverCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
         </span>
       </div>
 
-      {notes.map((n, i) => (
+      {DEMO.observerNotes.map((n, i) => (
         <div
           key={n.at}
           style={{

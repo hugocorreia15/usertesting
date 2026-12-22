@@ -19,9 +19,9 @@ export const copy = {
       title: "Reusable test protocols",
       sub: "Tasks, optimal-path baselines, and your own error taxonomy.",
       tasks: [
-        { n: 1, title: "Buy a single ticket to the airport", optimal: "60s", actions: 6 },
-        { n: 2, title: "Add a monthly pass", optimal: "75s", actions: 8 },
-        { n: 3, title: "Show the ticket to an inspector", optimal: "15s", actions: 2 },
+        { n: 1, title: "Warm-up: find your nearest stop", optimal: "30s", actions: 2, practice: true },
+        { n: 2, title: "Buy a single ticket to the airport", optimal: "60s", actions: 6, practice: false },
+        { n: 3, title: "Add a monthly pass", optimal: "75s", actions: 8, practice: false },
       ],
       groups: ["Tickets", "On the way"],
       errors: [
@@ -85,7 +85,7 @@ export const copy = {
           },
           {
             heading: "A typed error taxonomy",
-            body: "Define the errors this study cares about. During the session they become one-tap buttons, E1 through E9.",
+            body: "Define the errors this study cares about. During the session each becomes a button with its short code.",
           },
           {
             heading: "Questions, media, and interviews",

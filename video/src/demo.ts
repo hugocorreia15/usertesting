@@ -1,7 +1,8 @@
 /**
- * The names the drawn parts of the videos use. All of them come from the
- * invented studies in `../../scripts/help-screenshots/`, and
- * `src/lib/__tests__/walkthrough-demo.test.ts` in the app holds them to it.
+ * The names, titles and sentences of a study that the drawn parts of the videos
+ * show. They come from the invented studies in `../../scripts/help-screenshots/`,
+ * or are invented here, and `src/lib/__tests__/walkthrough-demo.test.ts` in the
+ * app holds them to it.
  */
 
 type DemoTask = {
@@ -14,10 +15,17 @@ type DemoTask = {
 
 export const DEMO: {
   errorTypes: readonly { code: string; label: string }[];
-  liveTask: { title: string; optimalSeconds: number; actions: number };
+  liveTask: { n: number; of: number; title: string; body: string; optimalSeconds: number; actions: number };
   timelineTask: { n: number; title: string };
   templateCard: { title: string; tasks: DemoTask[] };
-  org: { name: string; groups: { name: string; projects: string[] }[] };
+  org: { name: string; groups: { name: string; students: number; projects: string[] }[] };
+  classTeams: readonly [string, string, string];
+  consentPurpose: string;
+  observerNotes: readonly { at: string; text: string }[];
+  findings: readonly { who: string; text: string }[];
+  mergedProblem: string;
+  synthesis: { hit: readonly [string, string]; notObserved: string; onlyTesting: string };
+  suggestions: readonly [string, string];
 } = {
   errorTypes: [
     { code: "WB", label: "Wrong button" },
@@ -25,8 +33,15 @@ export const DEMO: {
     { code: "MIS", label: "Misread a label" },
     { code: "PAY", label: "Payment step repeated" },
   ],
-  liveTask: { title: "Read the next departures", optimalSeconds: 40, actions: 4 },
-  timelineTask: { n: 2, title: "Add a monthly pass" },
+  liveTask: {
+    n: 4,
+    of: 6,
+    title: "Read the next departures",
+    body: "Say how many minutes each line takes to leave from City Hall.",
+    optimalSeconds: 40,
+    actions: 4,
+  },
+  timelineTask: { n: 3, title: "Add a monthly pass" },
   templateCard: {
     title: "Transit ticket app",
     tasks: [
@@ -39,8 +54,31 @@ export const DEMO: {
   org: {
     name: "HCI 2026 · Class A",
     groups: [
-      { name: "Team Aurora", projects: ["Campus library kiosk"] },
-      { name: "Team Delta", projects: ["SmartHome thermostat app"] },
+      { name: "Team Aurora", students: 2, projects: ["Campus library kiosk"] },
+      { name: "Team Delta", students: 2, projects: ["SmartHome thermostat app"] },
     ],
   },
+  classTeams: ["Team Aurora", "Team Boreal", "Team Cirrus"],
+  consentPurpose: "This study records how you use a thermostat app.",
+  observerNotes: [
+    { at: "00:41", text: "Participant asked whether 21 was Celsius; Bruno said yes before she found the setting." },
+    { at: "01:18", text: "Stalled on the schedule screen for a minute; Bruno pointed at the Save icon." },
+    { at: "02:03", text: "Said away mode was easy, but only half turned it on." },
+  ],
+  findings: [
+    { who: "Bruno", text: "Saving a schedule gives no confirmation" },
+    { who: "Carla", text: "Can't tell whether the schedule was saved" },
+    { who: "Diogo", text: "No success message on save" },
+    { who: "Eva", text: "Save has no visible result" },
+  ],
+  mergedProblem: "No feedback after saving a schedule",
+  synthesis: {
+    hit: ["No feedback after saving a schedule", "A deleted schedule cannot be restored"],
+    notObserved: "Temperature unit is not shown",
+    onlyTesting: "Nobody noticed the schedule could be copied to other days",
+  },
+  suggestions: [
+    "The away temperature reads as the current temperature",
+    "Nobody expects the schedule to need saving on each day",
+  ],
 };

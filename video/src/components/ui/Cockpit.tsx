@@ -97,10 +97,10 @@ const Panel: React.FC<{
  * action counter moves, errors and hesitations land and can be undone.
  */
 export const Cockpit: React.FC<CockpitProps> = ({
-  taskIndex = 3,
-  taskCount = 5,
+  taskIndex = DEMO.liveTask.n,
+  taskCount = DEMO.liveTask.of,
   taskTitle = DEMO.liveTask.title,
-  taskBody = "Say how many minutes each line takes to leave from City Hall.",
+  taskBody = DEMO.liveTask.body,
   optimalSeconds = DEMO.liveTask.optimalSeconds,
   optimalActions = DEMO.liveTask.actions,
   errorTypes = DEMO.errorTypes,

@@ -2,14 +2,34 @@ import { describe, expect, it } from "vitest";
 
 import type { TemplateWithRelations } from "@/types";
 
+import { USERS } from "../../../scripts/help-screenshots/base";
 import { DB } from "../../../scripts/help-screenshots/fixtures";
 import { transitTemplate } from "../../../scripts/help-screenshots/transit";
 import { copy } from "../../../video/src/copy/en";
 import { DEMO } from "../../../video/src/demo";
 
 const templates = DB.templates as TemplateWithRelations[];
-const groups = DB.org_groups as { id: string; name: string }[];
-const organizations = DB.organizations as { name: string }[];
+const groups = DB.org_groups as {
+  id: string;
+  name: string;
+  org_group_members: { user_id: string }[];
+}[];
+const organizations = DB.organizations as {
+  name: string;
+  organization_members: { user_id: string; role: string }[];
+}[];
+const observerNotes = DB.observer_notes as { session_id: string; note: string }[];
+const findings = DB.inspection_findings as { evaluator_id: string; description: string; problem_id: string | null }[];
+const evaluators = DB.inspection_evaluators as { id: string; user_id: string }[];
+const problems = DB.inspection_problems as { id: string; title: string; test_outcome: string }[];
+const testProblems = DB.test_problems as { title: string }[];
+const suggestions = DB.ai_suggestions as { payload: { clusters: { title: string }[] } }[];
+
+/** Invented for the videos: the transit study has no practice task. */
+const WARM_UP = { title: "Warm-up: find your nearest stop", optimal: "30s", actions: 2, practice: true };
+
+/** The app numbers a practice task like any other, and runs it first. */
+const cardNumber = (title: string) => DEMO.templateCard.tasks.findIndex((t) => t.title === title) + 1;
 
 const transitTask = (title: string) => transitTemplate.template_tasks.find((t) => t.name === title);
 
@@ -21,10 +41,14 @@ describe("the drawn parts of the walkthrough video", () => {
   it("runs and plots tasks the transit study has", () => {
     const live = transitTask(DEMO.liveTask.title);
     expect(live).toMatchObject({
+      description: DEMO.liveTask.body,
       optimal_time_seconds: DEMO.liveTask.optimalSeconds,
       optimal_actions: DEMO.liveTask.actions,
     });
-    expect(transitTemplate.template_tasks[DEMO.timelineTask.n - 1].name).toBe(DEMO.timelineTask.title);
+    expect(DEMO.liveTask.n).toBe(cardNumber(DEMO.liveTask.title));
+    expect(DEMO.liveTask.of).toBe(transitTemplate.template_tasks.length + 1);
+    expect(transitTask(DEMO.timelineTask.title)).toBeDefined();
+    expect(DEMO.timelineTask.n).toBe(cardNumber(DEMO.timelineTask.title));
   });
 
   it("draws a template from the fixtures, with its own tasks", () => {
@@ -32,6 +56,8 @@ describe("the drawn parts of the walkthrough video", () => {
     expect(template).toBeDefined();
     const real = DEMO.templateCard.tasks.filter((t) => !t.practice);
     expect(real.length).toBeGreaterThan(0);
+    expect(DEMO.templateCard.tasks.filter((t) => t.practice)).toEqual([WARM_UP]);
+    expect(DEMO.templateCard.tasks[0]).toEqual(WARM_UP);
     for (const task of real) {
       const found = template.template_tasks.find((t) => t.name === task.title);
       expect(found).toBeDefined();
@@ -47,13 +73,57 @@ describe("the drawn parts of the walkthrough video", () => {
     for (const drawn of DEMO.org.groups) {
       const group = groups.find((g) => g.name === drawn.name);
       expect(group).toBeDefined();
+      const students = organizations[0].organization_members.filter((m) => m.role === "student").map((m) => m.user_id);
+      expect(drawn.students).toBe(group!.org_group_members.filter((m) => students.includes(m.user_id)).length);
       expect(drawn.projects).toEqual(templates.filter((t) => t.org_group_id === group!.id).map((t) => t.name));
     }
   });
 
+  it("lists only teams of the class in the class table", () => {
+    const names = groups.map((g) => g.name);
+    for (const team of DEMO.classTeams) expect(names).toContain(team);
+  });
+
+  it("says what a fixture study says in its consent text", () => {
+    expect(templates.some((t) => t.consent_text?.startsWith(DEMO.consentPurpose))).toBe(true);
+  });
+
+  it("shows observer notes a fixture session has", () => {
+    expect(DEMO.observerNotes.map((n) => n.text)).toEqual(
+      observerNotes.filter((n) => n.session_id === "s1").map((n) => n.note),
+    );
+  });
+
+  it("merges findings the evaluators of the fixtures wrote", () => {
+    const merged = problems.find((p) => p.title === DEMO.mergedProblem)!;
+    const people = Object.values(USERS);
+    const written = findings
+      .filter((f) => f.problem_id === merged.id)
+      .map((f) => {
+        const user = evaluators.find((e) => e.id === f.evaluator_id)!.user_id;
+        return { who: people.find((u) => u.id === user)!.first_name, text: f.description };
+      });
+    expect(DEMO.findings).toEqual(written);
+  });
+
+  it("sets predictions against testing as the fixtures recorded them", () => {
+    const outcome = (title: string) => problems.find((p) => p.title === title)?.test_outcome;
+    expect(DEMO.synthesis.hit.map(outcome)).toEqual(["confirmed", "confirmed"]);
+    expect(outcome(DEMO.synthesis.notObserved)).toBe("not_observed");
+    expect(testProblems.map((p) => p.title)).toContain(DEMO.synthesis.onlyTesting);
+  });
+
+  it("proposes groups the fixtures' model proposed", () => {
+    const titles = suggestions.flatMap((x) => x.payload.clusters.map((c) => c.title));
+    for (const title of DEMO.suggestions) expect(titles).toContain(title);
+  });
+
   it("names only invented tasks and errors in the marketing copy", () => {
     const { tasks, groups: taskGroups, errors } = copy.marketing.protocols;
-    for (const task of tasks) {
+    const [warmUp, ...measured] = tasks;
+    expect(warmUp).toEqual({ n: 1, ...WARM_UP });
+    for (const task of measured) {
+      expect(task.n).toBe(cardNumber(task.title));
       const found = transitTask(task.title);
       expect(found).toBeDefined();
       expect(task.optimal).toBe(`${found!.optimal_time_seconds}s`);
