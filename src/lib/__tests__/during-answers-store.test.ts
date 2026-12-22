@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearLocalTask,
-  newSenderId,
   loadLocalTask,
   saveLocalTask,
   takeInStored,
@@ -218,13 +217,6 @@ describe("during-answers-store", () => {
     );
     expect(Object.keys(loadLocalTask("tr1")!.answers)).toEqual(["good"]);
     expect(() => unsentRows("tr1", loadLocalTask("tr1")!, 1)).not.toThrow();
-  });
-
-  it("makes a valid v4 UUID without crypto.randomUUID", () => {
-    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
-    const id = newSenderId();
-    vi.unstubAllGlobals();
-    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 
   it("puts the sender and the order in each row", () => {

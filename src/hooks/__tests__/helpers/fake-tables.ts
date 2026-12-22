@@ -3,6 +3,9 @@
 // missing from one row of a batch arrives as null, not as the column's default,
 // and an id that is already in the table is refused.
 
+// Kept from the start: a test may take randomUUID away, as plain http does.
+const newId = crypto.randomUUID.bind(crypto);
+
 export type Row = Record<string, unknown>;
 type Reply = { data: unknown; error: { code?: string; message: string } | null };
 
@@ -36,7 +39,7 @@ export function fakeTables(): FakeTables {
     const made: Row[] = [];
     for (const row of batch) {
       const full: Row = { archived_at: null, superseded_by: null };
-      if (!columns.has("id")) full.id = crypto.randomUUID();
+      if (!columns.has("id")) full.id = newId();
       for (const c of columns) full[c] = row[c] ?? null;
       if (full.id === null) return { data: null, error: { code: "23502", message: "null value in column id" } };
       if ([...rowsOf(table), ...made].some((r) => r.id === full.id)) {

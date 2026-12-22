@@ -9,6 +9,7 @@
  * takes in what the other tab stored before it writes (takeInStored).
  */
 
+import { newUuid } from "@/lib/uuid";
 import { numberValue } from "./number-answer";
 
 export interface LocalAnswer {
@@ -56,18 +57,8 @@ const keyFor = (taskResultId: string) => `avalux-steps-${taskResultId}`;
 /** Used only for the keys whose storage call threw (private mode, quota). */
 const memory = new Map<string, LocalTask>();
 
-/** A v4 UUID. `crypto.randomUUID` is missing on plain http, e.g. a dev server on the LAN. */
-export function newSenderId(): string {
-  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-}
-
 export function newLocalTask(resetAt: string | null): LocalTask {
-  return { resetAt, senderId: newSenderId(), lastOrder: 0, answers: {} };
+  return { resetAt, senderId: newUuid(), lastOrder: 0, answers: {} };
 }
 
 const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -137,7 +128,7 @@ function readTask(value: unknown): ReadTask | null {
   return {
     task: {
       resetAt: v.resetAt as string | null,
-      senderId: hasSender ? (v.senderId as string) : newSenderId(),
+      senderId: hasSender ? (v.senderId as string) : newUuid(),
       lastOrder,
       answers,
     },

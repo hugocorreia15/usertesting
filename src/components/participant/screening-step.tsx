@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -37,6 +38,18 @@ export function ScreeningStep({
   // An answer the question no longer offers shows as unpicked, so it is one.
   const complete = questions.every((q) => q.options?.includes(answers[q.id]));
 
+  // A browser drops the focus of a button that is disabled. When a check ends
+  // with the questions still here, it failed: give the keyboard back, unless
+  // it has since been taken somewhere else.
+  const button = useRef<HTMLButtonElement>(null);
+  const wasChecking = useRef(false);
+  useEffect(() => {
+    if (wasChecking.current && !checking && document.activeElement === document.body) {
+      button.current?.focus();
+    }
+    wasChecking.current = checking;
+  }, [checking]);
+
   return (
     <Card>
       <CardHeader>
@@ -70,6 +83,7 @@ export function ScreeningStep({
             </p>
           )}
           <Button
+            ref={button}
             type="button"
             onClick={onContinue}
             disabled={checking || !complete}

@@ -217,7 +217,10 @@ export function joinStep({
   templateFields: Pick<TemplateParticipantField, "id" | "field_type" | "options">[];
   admitted: boolean;
   refusal: RefusalOutcome | null;
-  /** Their Join was already admitted, so the count includes them. */
+  /**
+   * A Join of theirs was sent, so their place may be taken and the count may
+   * include them, whether or not an answer came back.
+   */
   holdsPlace: boolean;
 }): JoinStep {
   if (refusal) return { kind: "refused", outcome: refusal };

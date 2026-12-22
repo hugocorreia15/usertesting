@@ -16,6 +16,7 @@ import {
   takesPlaceFirst,
   type ScreeningOutcome,
 } from "@/lib/screening";
+import { newUuid } from "@/lib/uuid";
 
 async function getCurrentUserId() {
   const { data: { user } } = await supabase.auth.getUser();
@@ -128,6 +129,9 @@ export async function screenInvitation(input: {
 /** The check after the screening questions. It takes no place. */
 export function useScreenInvitation() {
   return useMutation({
+    // Offline, React Query would hold the request and the page would wait
+    // without a word. Sent anyway, it fails and the page says so.
+    networkMode: "always",
     mutationFn: (input: { code: string; answers: Record<string, string>; attempt: string }) =>
       screenInvitation({ ...input, takePlace: false }),
   });
@@ -158,6 +162,11 @@ interface JoinSessionInput {
    * changes. `answers` are the screening answers, field id to answer.
    */
   place?: { attempt: string; answers?: Record<string, string> };
+  /**
+   * Called just before the first row about the participant is written. A
+   * failure after this may have left something behind.
+   */
+  onWriting?: () => void;
 }
 
 export function useJoinSession() {
@@ -209,14 +218,15 @@ export function useJoinSession() {
       const isAnonymous = !collectsName;
       const participantName = collectsName
         ? participant.name
-        : `Participant-${crypto.randomUUID().slice(0, 6)}`;
+        : `Participant-${newUuid().slice(0, 6)}`;
 
       // 1. Create participant under the evaluator's user_id.
       // The id is generated here rather than read back: `.select()` after the
       // insert would need an anon SELECT policy on participants, and the one
       // that used to exist (migration 023) exposed every participant's name,
       // e-mail and notes to anonymous clients.
-      const newParticipantId = crypto.randomUUID();
+      const newParticipantId = newUuid();
+      input.onWriting?.();
       const { error: pErr } = await supabase.from("participants").insert({
         ...participant,
         id: newParticipantId,
@@ -245,7 +255,7 @@ export function useJoinSession() {
 
       // 2. Create test session with unique join code
       const strategy = invitation.task_order_strategy ?? "fixed";
-      const joinCode = crypto.randomUUID().slice(0, 8);
+      const joinCode = newUuid().slice(0, 8);
       // The session's own code becomes the possession proof for every write
       // that follows (session, task skeleton, interview skeleton).
       setParticipantCodes({ invite: invitation.code, join: joinCode });

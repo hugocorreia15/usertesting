@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentType } from "react";
 import { fakeTables, type FakeTables } from "@/hooks/__tests__/helpers/fake-tables";
 import { LangProvider } from "@/lib/i18n";
@@ -117,15 +117,18 @@ beforeEach(() => {
   });
   (holder.fake.client as { rpc: unknown }).rpc = rpc;
   link();
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   localStorage.clear();
   navigate.mockReset();
   toastError.mockReset();
   vi.restoreAllMocks();
 });
+
+/** For a test that makes something fail, which the page logs. */
+const expectErrors = () => vi.spyOn(console, "error").mockImplementation(() => {});
 
 function open() {
   const qc = new QueryClient({
@@ -265,6 +268,7 @@ describe("a screened link", () => {
   });
 
   it("stays on the questions when the check fails, in the page's words", async () => {
+    expectErrors();
     localStorage.setItem("avalux-lang", "pt");
     replies = [noAnswer, answer("admitted")];
     open();
@@ -284,6 +288,7 @@ describe("a screened link", () => {
   });
 
   it("makes a new attempt id when an answer changes, and only then", async () => {
+    expectErrors();
     replies = [noAnswer, noAnswer, answer("group_full")];
     open();
     await answerAndContinue();
@@ -304,6 +309,7 @@ describe("a screened link", () => {
     ["the check gives no answer", "check"],
     ["a write fails", "write"],
   ])("keeps the form and the attempt when %s at Join, and never says full", async (_n, how) => {
+    expectErrors();
     link({ max_responses: 3, response_count: 2 });
     replies = [answer("admitted"), how === "check" ? noAnswer : answer("admitted"), answer("admitted")];
     if (how === "write") holder.fake.failWrites.add("participants");
@@ -335,6 +341,7 @@ describe("a screened link", () => {
   });
 
   it("does not put 'invalid link' over the form when reading the link again fails", async () => {
+    expectErrors();
     replies = [answer("admitted"), noAnswer];
     const qc = open();
     await answerAndContinue();
@@ -406,7 +413,224 @@ describe("a link with only a total", () => {
   });
 });
 
+describe("what the outcome card says was kept", () => {
+  const KEPT = "Nothing you entered has been kept.";
+  const card = () => screen.getByRole("alert").textContent;
+
+  /** Admitted at Continue, the details typed, and a Join that fails. */
+  async function failThenRefuse(consent: string | null, fail: () => void) {
+    link({ max_responses: 3 }, consent);
+    replies = [answer("admitted"), answer("admitted"), answer("closed")];
+    expectErrors();
+    open();
+    await answerAndContinue();
+    await fillName();
+    if (consent) fireEvent.click(screen.getByRole("checkbox"));
+    fail();
+    press();
+    await waitFor(() => expect(toastError).toHaveBeenCalledOnce());
+    if (consent) {
+      await waitFor(() => expect(button("Join Session").disabled).toBe(true));
+      fireEvent.click(screen.getByRole("checkbox"));
+    }
+    await waitFor(() => expect(button("Join Session").disabled).toBe(false));
+    press();
+    await heading("Invalid or expired link");
+  }
+
+  it("says nothing was kept after a consent change found before any write", async () => {
+    await failThenRefuse("Voluntary.", () => {
+      holder.fake.tables.templates = [{ id: "template-1", consent_text: "Voluntary. Recorded." }];
+      const { templates } = holder.fake.tables.session_invitations[0];
+      changeLink({ templates: { ...(templates as object), consent_text: "Voluntary. Recorded." } });
+    });
+    expect(card()).toContain(KEPT);
+  });
+
+  it("does not say it after the database refused the consent, past the participant row", async () => {
+    await failThenRefuse("Voluntary.", () => {
+      const client = holder.fake.client as { from: (table: string) => unknown };
+      const from = client.from;
+      const error = { message: "refused", details: "consent_text_changed" };
+      client.from = (table) =>
+        table === "test_sessions"
+          ? { insert: () => ({ select: () => ({ single: async () => ({ data: null, error }) }) }) }
+          : from(table);
+    });
+    expect(stored("participants")).toHaveLength(1);
+    expect(card()).not.toContain(KEPT);
+  });
+
+  it.each(["participants", "participant_field_values", "test_sessions"])(
+    "does not say it after a Join failed writing %s",
+    async (table) => {
+      await failThenRefuse(null, () => holder.fake.failWrites.add(table));
+      expect(card()).not.toContain(KEPT);
+    },
+  );
+
+  it.each([
+    ["an answer picked", { screening_field_ids: ["tf1"] }],
+    ["a name typed", { screening_field_ids: [] }],
+  ])("says it when the link is found full with %s and no Join sent", async (_n, over) => {
+    link({ ...over, max_responses: 3 });
+    const qc = open();
+    if (over.screening_field_ids.length) {
+      await heading("A few questions first");
+      await pick(QUESTION, "Every day");
+    } else {
+      await fillName();
+    }
+    changeLink({ response_count: 3 });
+    await qc.refetchQueries({ queryKey: ["invitations", "code"] });
+    await heading("This study is full");
+    expect(card()).toContain(KEPT);
+  });
+
+  it("keeps the thank you card when the link closes afterwards", async () => {
+    replies = [answer("not_eligible")];
+    const qc = open();
+    await answerAndContinue();
+    await heading("Thank you for your interest");
+
+    holder.fake.failReads.add("session_invitations");
+    await qc.refetchQueries({ queryKey: ["invitations", "code"] });
+    await waitFor(() =>
+      expect(qc.getQueryState(["invitations", "code", "abc12345"])?.status).toBe("error"),
+    );
+    expect(screen.getByRole("heading", { name: "Thank you for your interest" })).toBeTruthy();
+  });
+});
+
+describe("a failed check", () => {
+  const CHECK_FAILED = "We couldn't check your answers. Check your connection and try again.";
+
+  /** Where a browser leaves the focus of a button it has just disabled. */
+  async function continueAndLoseFocus() {
+    await heading("A few questions first");
+    await pick(QUESTION, "Every day");
+    const box = screen.getByRole("combobox", { name: QUESTION });
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    box.blur();
+    // The reply takes a moment, as a request does, so the page is seen waiting.
+    let reply = () => {};
+    rpc.mockImplementationOnce(
+      () => new Promise<Reply>((resolve) => (reply = () => resolve(noAnswer))),
+    );
+    fireEvent.click(button("Continue"));
+    await screen.findByRole("button", { name: "Checking..." });
+    return () => reply();
+  }
+
+  it("gives the keyboard back to Continue", async () => {
+    expectErrors();
+    open();
+    const reply = await continueAndLoseFocus();
+    reply();
+    await waitFor(() => expect(toastError).toHaveBeenCalledOnce());
+    await waitFor(() => expect(document.activeElement).toBe(button("Continue")));
+  });
+
+  it("leaves the keyboard where it was taken meanwhile", async () => {
+    expectErrors();
+    open();
+    const reply = await continueAndLoseFocus();
+    const toggle = screen.getByRole("button", { name: "pt" });
+    toggle.focus();
+    reply();
+    await waitFor(() => expect(toastError).toHaveBeenCalledOnce());
+    await waitFor(() => expect(button("Continue").disabled).toBe(false));
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it("is said while offline, and leaves the answers usable", async () => {
+    expectErrors();
+    replies = [noAnswer];
+    open();
+    await heading("A few questions first");
+    await pick(QUESTION, "Every day");
+    onlineManager.setOnline(false);
+    fireEvent.click(button("Continue"));
+
+    await waitFor(() => expect(toastError.mock.calls).toEqual([[CHECK_FAILED]]));
+    await waitFor(() => expect(button("Continue").disabled).toBe(false));
+    expect(screen.getByRole("combobox", { name: QUESTION }).matches(":disabled")).toBe(false);
+  });
+
+  it("speaks of no answers on a link with only a total", async () => {
+    link({ screening_field_ids: [], max_responses: 3 });
+    expectErrors();
+    replies = [noAnswer];
+    open();
+    await fillName();
+    press();
+    await waitFor(() =>
+      expect(toastError.mock.calls).toEqual([["Failed to join session. Please try again."]]),
+    );
+  });
+
+  it("at Join, then the link fills and the retry is refused", async () => {
+    link({ max_responses: 3, response_count: 2 });
+    expectErrors();
+    replies = [answer("admitted"), noAnswer, answer("link_full")];
+    const qc = open();
+    await answerAndContinue();
+    await fillName();
+    press();
+    await waitFor(() => expect(toastError).toHaveBeenCalledOnce());
+
+    changeLink({ response_count: 3 });
+    await qc.refetchQueries({ queryKey: ["invitations", "code"] });
+    await waitFor(() => expect(button("Join Session").disabled).toBe(false));
+    press();
+    await heading("This study is full");
+    expect(screen.getByRole("alert").textContent).toContain("Nothing you entered has been kept.");
+    expect(writes()).toEqual([]);
+  });
+});
+
+describe("over plain http, where crypto.randomUUID is missing", () => {
+  const real = Object.getOwnPropertyDescriptor(crypto, "randomUUID");
+  beforeEach(() => {
+    Object.defineProperty(crypto, "randomUUID", { value: undefined, configurable: true });
+  });
+  afterEach(() => {
+    if (real) Object.defineProperty(crypto, "randomUUID", real);
+    else delete (crypto as { randomUUID?: unknown }).randomUUID;
+  });
+
+  it("an ordinary link renders and joins", async () => {
+    link({ screening_field_ids: [] });
+    open();
+    await fillName();
+    press();
+    await joined();
+  });
+
+  it("a screened link joins, with a UUID for the attempt", async () => {
+    replies = [answer("admitted"), answer("admitted")];
+    open();
+    await answerAndContinue();
+    await fillName();
+    press();
+    await joined();
+    expect(asked()[1].attempt).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+  });
+});
+
 describe("an ordinary link", () => {
+  it("that is personal shows no step and is consumed", async () => {
+    link({ screening_field_ids: [], max_responses: 1 });
+    open();
+    await fillName();
+    expect(screen.queryByText("A few questions first")).toBeNull();
+    press();
+    await joined();
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(["consume_invitation"]);
+  });
+
   it("never sees the step and asks nothing about screening", async () => {
     link({ screening_field_ids: [] });
     open();

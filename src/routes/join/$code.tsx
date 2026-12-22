@@ -46,6 +46,7 @@ import {
   takesPlaceFirst,
   type RefusalOutcome,
 } from "@/lib/screening";
+import { newUuid } from "@/lib/uuid";
 
 export const Route = createFileRoute("/join/$code")({
   // Runs before any query on this route. Participant-facing RLS is
@@ -105,11 +106,14 @@ function JoinPage() {
   // try at a place: it stays the same for every retry, and is made again only
   // when a screening answer changes.
   const screenInvitation = useScreenInvitation();
-  const [attempt, setAttempt] = useState(() => crypto.randomUUID());
+  const [attempt, setAttempt] = useState(newUuid);
   const [screeningAnswers, setScreeningAnswers] = useState<Record<string, string>>({});
   const [admitted, setAdmitted] = useState(false);
   const [refusal, setRefusal] = useState<RefusalOutcome | null>(null);
   const [refusedAfterAnswers, setRefusedAfterAnswers] = useState(false);
+  // A Join got as far as writing about them, so it can no longer be said that
+  // nothing they entered was kept.
+  const [mayHaveKept, setMayHaveKept] = useState(false);
   // True once a Join may have taken their place: it was sent, whether or not
   // an answer came back. A refusal is shown whatever this says.
   const [holdsPlace, setHoldsPlace] = useState(false);
@@ -144,6 +148,7 @@ function JoinPage() {
     handleSubmit,
     setValue,
     watch,
+    getValues,
     formState: { errors },
   } = useForm<JoinFormValues>({
     resolver: zodResolver(joinSchema),
@@ -210,8 +215,9 @@ function JoinPage() {
 
   // ── No invitation found ──
   // Once their place may be taken, a later read that fails must not replace
-  // the form they are about to send again.
-  if ((invitationError && !holdsPlace) || !invitation || !step) {
+  // the form they are about to send again. Nor does it replace a refusal they
+  // have been told.
+  if (!invitation || !step || (invitationError && !holdsPlace && !refusal)) {
     return (
       <div className="mx-auto max-w-2xl pt-12">
         <Card>
@@ -238,6 +244,11 @@ function JoinPage() {
   const screeningFieldIds = invitation.screening_field_ids ?? [];
 
   if (step.kind === "refused" || step.kind === "full" || step.kind === "unavailable") {
+    const entered =
+      tickedText !== null ||
+      [screeningAnswers, customValues, getValues()].some((group) =>
+        Object.values(group).some(Boolean),
+      );
     return (
       <div ref={page} className="mx-auto max-w-2xl space-y-2 pt-12">
         <div className="flex justify-end">
@@ -247,7 +258,7 @@ function JoinPage() {
           outcome={
             step.kind === "refused" ? step.outcome : step.kind === "full" ? "full" : "closed"
           }
-          afterAnswers={refusedAfterAnswers || admitted}
+          afterAnswers={!mayHaveKept && (refusedAfterAnswers || entered)}
         />
       </div>
     );
@@ -255,7 +266,7 @@ function JoinPage() {
 
   const changeAnswers = (next: Record<string, string>) => {
     setScreeningAnswers(next);
-    setAttempt(crypto.randomUUID());
+    setAttempt(newUuid());
   };
 
   const onContinue = async () => {
@@ -297,6 +308,7 @@ function JoinPage() {
           response_count: countBeforePlace.current ?? invitation.response_count,
         },
         place: placeFirst ? { attempt, answers: screeningAnswers } : undefined,
+        onWriting: () => setMayHaveKept(true),
         participant: {
           name: data.name || "placeholder",
           email: data.email || undefined,
@@ -325,8 +337,7 @@ function JoinPage() {
         return;
       }
       if (err instanceof ConsentTextChangedError) {
-        // Nothing was kept. Show the study's text as it is now and ask for
-        // the tick again.
+        // Show the study's text as it is now and ask for the tick again.
         setTickedText(null);
         setConsentChanged(true);
         qc.invalidateQueries({ queryKey: ["invitations", "code", code] });
@@ -335,7 +346,10 @@ function JoinPage() {
       }
       console.error("Join session failed:", err);
       if (err instanceof ScreeningCheckFailedError) {
-        toast.error(dict.screening.checkFailed);
+        // With no questions there were no answers to speak of.
+        toast.error(
+          screeningFieldIds.length > 0 ? dict.screening.checkFailed : dict.join.joinFailed,
+        );
         return;
       }
       toast.error(err?.message || dict.join.joinFailed);
