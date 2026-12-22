@@ -3,16 +3,14 @@
  * do, and how a post and a time are checked.
  *
  * These mirror the SQL in migration 068; the database decides. This file lets
- * the UI explain a refusal before it happens. One difference: reviewViewer is
- * not told who is assigned to the project, so an organization member (not a
- * student) on its assignments or group list reads as "reader" here, while
- * on_session_team() would let them post.
+ * the UI explain a refusal before it happens.
  */
 
 import type { OrgRole } from "@/lib/review-gate";
 import type { SessionReviewDecision, SessionReviewMessage } from "@/types/database";
 
 export const MAX_REVIEW_LENGTH = 4000;
+const MAX_TIMER_SECONDS = 24 * 60 * 60;
 
 export const REVIEW_DECISIONS: readonly {
   value: SessionReviewDecision;
@@ -42,19 +40,13 @@ export const DECISION_LABEL = Object.fromEntries(
 export type ReviewViewer = "instructor" | "team" | "reader";
 
 /**
- * Only for someone who can already read the session. A student who can is
- * assigned to its project (042, 047), so the role stands in for those lists.
+ * Only for someone who can already read the session. The instructor comes
+ * first; `onTeam` is the answer of on_session_team(), so the database decides
+ * who is on the team.
  */
-export function reviewViewer(input: {
-  userId: string;
-  orgRole: OrgRole;
-  sessionOwnerId: string | null;
-  templateOwnerId: string | null;
-}): ReviewViewer {
-  const { userId, orgRole, sessionOwnerId, templateOwnerId } = input;
-  if (orgRole === "owner") return "instructor";
-  if (orgRole === "student" || sessionOwnerId === userId || templateOwnerId === userId) return "team";
-  return "reader";
+export function reviewViewer(input: { orgRole: OrgRole; onTeam: boolean }): ReviewViewer {
+  if (input.orgRole === "owner") return "instructor";
+  return input.onTeam ? "team" : "reader";
 }
 
 /** Everyone but the instructor reads only after submitting their own reflection. */
@@ -91,6 +83,11 @@ export function waitingOnInstructor(
   return last?.author_role === "team";
 }
 
+/** The text of a post as it is checked and sent. */
+export function reviewText(body: string): string {
+  return body.trim();
+}
+
 /** Why a post would be refused, or null. */
 export function validateReviewPost(input: {
   body: string;
@@ -98,7 +95,7 @@ export function validateReviewPost(input: {
   taskId: string | null;
   timerSeconds: number | null;
 }): string | null {
-  const body = input.body.trim();
+  const body = reviewText(input.body);
   if (body.length > MAX_REVIEW_LENGTH) return "Keep it under 4,000 characters.";
   if (!body) {
     if (input.decision === null) return "Write something first.";
@@ -106,6 +103,7 @@ export function validateReviewPost(input: {
     if (input.decision === "discuss") return "Say what you want to discuss first.";
   }
   if (input.timerSeconds !== null && !input.taskId) return "Choose a task for this time.";
+  if (input.timerSeconds !== null && input.timerSeconds > MAX_TIMER_SECONDS) return "Write a time under 24 hours.";
   return null;
 }
 

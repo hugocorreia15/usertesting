@@ -8,6 +8,7 @@ import {
   currentDecision,
   formatMoment,
   parseMoment,
+  reviewText,
   reviewViewer,
   validateReviewPost,
   waitingOnInstructor,
@@ -15,8 +16,7 @@ import {
 import type { OrgRole } from "@/lib/review-gate";
 import type { SessionReviewDecision, SessionReviewMessage } from "@/types/database";
 
-const v = (orgRole: OrgRole, s: string | null, t: string | null) =>
-  reviewViewer({ userId: "u", orgRole, sessionOwnerId: s, templateOwnerId: t });
+const v = (orgRole: OrgRole, onTeam: boolean) => reviewViewer({ orgRole, onTeam });
 
 const msg = (seq: number, decision: SessionReviewDecision | null): SessionReviewMessage => ({
   id: `m${seq}`,
@@ -58,15 +58,18 @@ describe("REVIEW_DECISIONS", () => {
 
 describe("reviewViewer", () => {
   it("puts the instructor first, then the team, then readers", () => {
-    expect(v("owner", "u", null)).toBe("instructor");
-    expect(v("student", "x", "y")).toBe("team");
-    expect(v("member", "u", "y")).toBe("team");
-    expect(v("member", "x", "u")).toBe("team");
-    expect(v("member", "x", "y")).toBe("reader");
+    expect(v("owner", true)).toBe("instructor");
+    expect(v("owner", false)).toBe("instructor");
+    expect(v("student", true)).toBe("team");
+    expect(v("member", false)).toBe("reader");
   });
 
-  it("keeps the moderator and creator on the team after the template left the organization", () => {
-    expect(v("none", "u", "u")).toBe("team");
+  it("takes a member on the template's group as team", () => {
+    expect(v("member", true)).toBe("team");
+  });
+
+  it("keeps the team after the template left the organization", () => {
+    expect(v("none", true)).toBe("team");
   });
 });
 
@@ -119,6 +122,17 @@ describe("validateReviewPost", () => {
   it("limits the length", () => {
     expect(post({ body: "a".repeat(4000) })).toBeNull();
     expect(post({ body: "a".repeat(4001) })).toBe("Keep it under 4,000 characters.");
+  });
+
+  it("measures the text that will be sent", () => {
+    expect(reviewText(" \n\t\u00a0 Good start. \r\n ")).toBe("Good start.");
+    expect(post({ body: `\n${"a".repeat(4000)}\n\t` })).toBeNull();
+    expect(post({ body: "\n\t\u00a0" })).toBe("Write something first.");
+  });
+
+  it("refuses a time over 24 hours", () => {
+    expect(post({ body: "ok", taskId: "k", timerSeconds: 86400 })).toBeNull();
+    expect(post({ body: "ok", taskId: "k", timerSeconds: 86401 })).toBe("Write a time under 24 hours.");
   });
 
   it("needs a task for a time", () => {
