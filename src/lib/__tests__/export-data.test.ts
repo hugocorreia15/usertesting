@@ -42,9 +42,40 @@ describe("toPortugueseExcelCsv", () => {
   });
 
   it("leaves the digits inside text as they are", () => {
+    expect(toPortugueseExcelCsv({ headers: ["task", "code"], rows: [["v1.5", "1.5"]] })).toBe(
+      "task;code\nv1.5;1.5\n",
+    );
+  });
+
+  it.each(["=1+1", "+351", "-3 pages", "@SUM(A1)", "\t=1", "\n=1", "\r\n@x"])(
+    "writes %j so that Excel reads it as text, not as a formula",
+    (text) => {
+      const [, line] = toPortugueseExcelCsv({ headers: ["a"], rows: [[text]] }).split(/\n(.*)/s);
+      expect(line.replace(/^"/, "").startsWith(`'${text}`)).toBe(true);
+    },
+  );
+
+  it("guards the text before it quotes it", () => {
+    expect(toPortugueseExcelCsv({ headers: ["a"], rows: [['=HYPERLINK("x";"y")']] })).toBe(
+      'a\n"\'=HYPERLINK(""x"";""y"")"\n',
+    );
+  });
+
+  it("leaves negative numbers, and signs further into a text, as they are", () => {
     expect(
-      toPortugueseExcelCsv({ headers: ["task", "unit", "code"], rows: [["v1.5", "-3 to +3", "1.5"]] }),
-    ).toBe("task;unit;code\nv1.5;-3 to +3;1.5\n");
+      toPortugueseExcelCsv({ headers: ["a", "b", "c"], rows: [[-3, -0.5, "Pay - then go = done"]] }),
+    ).toBe("a;b;c\n-3;-0,5;Pay - then go = done\n");
+  });
+
+  it("words the UEQ-S range so that it needs no apostrophe", () => {
+    expect(toPortugueseExcelCsv({ headers: ["unit"], rows: [["-3 to +3"]] })).toBe(
+      "unit\nfrom -3 to +3\n",
+    );
+    expect(toCsv({ headers: ["unit"], rows: [["-3 to +3"]] })).toBe("unit\n-3 to +3\n");
+  });
+
+  it("changes nothing in the comma file", () => {
+    expect(toCsv({ headers: ["a"], rows: [["=1+1"], ["@x"]] })).toBe("a\n=1+1\n@x\n");
   });
 
   it("quotes for the semicolon, quotes and line breaks, not for commas", () => {

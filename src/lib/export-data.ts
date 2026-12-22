@@ -53,11 +53,17 @@ export function toCsv(table: ExportTable): string {
  * The same table as Excel with Portuguese settings reads it: semicolons between
  * cells and a comma in decimals. Only numbers change their mark, so a task
  * named "v1.5" stays as written.
+ *
+ * This file is made to be opened in Excel, which runs a text that starts like a
+ * formula, so such a text gets an apostrophe in front. The UEQ-S range, a text
+ * of our own that would, is worded so that it does not.
  */
 export function toPortugueseExcelCsv(table: ExportTable): string {
   const cell = (value: Cell) => {
     if (typeof value === "number") return String(value).replace(".", ",");
-    const s = value ?? "";
+    let s = value ?? "";
+    if (s === "-3 to +3") s = "from -3 to +3";
+    else if (/^[\t\r\n]*[=+\-@]/.test(s)) s = `'${s}`;
     return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [table.headers, ...table.rows].map((row) => row.map(cell).join(";")).join("\n") + "\n";
