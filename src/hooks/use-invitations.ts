@@ -15,9 +15,10 @@ async function getCurrentUserId() {
   return user.id;
 }
 
-export function useMyInvitations() {
+export function useMyInvitations({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["invitations"],
+    enabled,
     queryFn: async () => {
       const userId = await getCurrentUserId();
       const { data, error } = await supabase

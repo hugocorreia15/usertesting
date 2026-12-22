@@ -19,9 +19,10 @@ async function getCurrentUser() {
   return user;
 }
 
-export function useMyOrgs() {
+export function useMyOrgs({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["organizations"],
+    enabled,
     queryFn: async () => {
       // RLS scopes rows: orgs I belong to, members of those orgs,
       // invites only where I am an owner.

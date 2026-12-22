@@ -48,6 +48,12 @@ const STORED = [
     life: "Until you change or clear it",
   },
   {
+    name: "avalux-first-steps-hidden-*",
+    purpose: "Whether you hid the first steps on the dashboard.",
+    kind: "Strictly necessary",
+    life: "Until you show them again or clear it",
+  },
+  {
     name: "Sentry",
     purpose:
       "Reports errors so they can be fixed. Configured to send no personal data and no session recordings.",
