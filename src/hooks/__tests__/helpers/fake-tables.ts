@@ -12,6 +12,8 @@ export interface FakeTables {
   counts: Map<string, number>;
   /** Tables whose reads fail. */
   failReads: Set<string>;
+  /** Tables whose inserts, upserts, updates and deletes fail and change nothing. */
+  failWrites: Set<string>;
   /** Every call that reached a table, such as "insert task_questions". */
   log: string[];
   client: unknown;
@@ -22,6 +24,7 @@ export function fakeTables(): FakeTables {
     tables: {},
     counts: new Map(),
     failReads: new Set(),
+    failWrites: new Set(),
     log: [],
     client: null,
   };
@@ -52,7 +55,10 @@ export function fakeTables(): FakeTables {
     const matching = () => rowsOf(table).filter((r) => filters.every((f) => f(r)));
     const act = (name: string, what: () => Reply) => {
       state.log.push(`${name} ${table}`);
-      run = what;
+      run =
+        name !== "select" && state.failWrites.has(table)
+          ? () => ({ data: null, error: { message: `could not write ${table}` } })
+          : what;
       return chain;
     };
     const chain = {
@@ -99,7 +105,10 @@ export function fakeTables(): FakeTables {
       eq: (column: string, value: unknown) => (filters.push((r) => r[column] === value), chain),
       is: (column: string, value: unknown) => (filters.push((r) => (r[column] ?? null) === value), chain),
       in: (column: string, values: unknown[]) => (filters.push((r) => values.includes(r[column])), chain),
+      // Rows stay in the order they were added, whatever the column.
+      order: (..._by: unknown[]) => chain,
       single: () => ((one = true), chain),
+      maybeSingle: () => ((one = true), chain),
       then: (resolve: (r: Reply) => unknown, reject?: (e: unknown) => unknown) => {
         const reply = run();
         const data = one && Array.isArray(reply.data) ? (reply.data[0] ?? null) : reply.data;

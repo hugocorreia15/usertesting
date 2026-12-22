@@ -8,6 +8,13 @@ import {
   hasConsentText,
   isConsentTextChangedError,
 } from "@/lib/consent-record";
+import {
+  mergeScreeningValues,
+  parseScreeningOutcome,
+  ScreeningRefusedError,
+  takesPlaceFirst,
+  type ScreeningOutcome,
+} from "@/lib/screening";
 
 async function getCurrentUserId() {
   const { data: { user } } = await supabase.auth.getUser();
@@ -91,6 +98,48 @@ export function useInvitationByCode(code: string | undefined) {
   });
 }
 
+// The page shows this message as it is, so the technical reason is its cause.
+const couldNotCheck = (cause: unknown) =>
+  Object.assign(
+    new Error(
+      "We couldn't check whether you can take part. Check your connection and try again.",
+    ),
+    { cause },
+  );
+
+/**
+ * Asks whether somebody with these answers (field id to answer) may join, and
+ * with takePlace also takes the place, once per attempt id (migration 071).
+ * A refusal is returned; only having no answer at all throws.
+ */
+export async function screenInvitation(input: {
+  code: string;
+  answers: Record<string, string>;
+  attempt: string;
+  takePlace: boolean;
+}): Promise<ScreeningOutcome> {
+  try {
+    const { data, error } = await supabase.rpc("screen_invitation", {
+      invitation_code: input.code,
+      answers: input.answers,
+      attempt: input.attempt,
+      take_place: input.takePlace,
+    });
+    if (error) throw error;
+    return parseScreeningOutcome(data);
+  } catch (cause) {
+    throw couldNotCheck(cause);
+  }
+}
+
+/** The check after the screening questions. It takes no place. */
+export function useScreenInvitation() {
+  return useMutation({
+    mutationFn: (input: { code: string; answers: Record<string, string>; attempt: string }) =>
+      screenInvitation({ ...input, takePlace: false }),
+  });
+}
+
 interface JoinSessionInput {
   invitation: SessionInvitation;
   participant: {
@@ -109,6 +158,13 @@ interface JoinSessionInput {
    * shown. Never a time: the database stamps that (migration 066).
    */
   consent_text_shown?: string | null;
+  /**
+   * Needed on a link that takes its place first (takesPlaceFirst). The page
+   * makes the attempt id: the same one for every retry with the same answers,
+   * so that a retry takes no second place, and a new one when an answer
+   * changes. `answers` are the screening answers, field id to answer.
+   */
+  place?: { attempt: string; answers?: Record<string, string> };
 }
 
 export function useJoinSession() {
@@ -117,6 +173,28 @@ export function useJoinSession() {
     mutationFn: async (input: JoinSessionInput) => {
       const { invitation, participant, custom_field_values } = input;
       const shown = input.consent_text_shown ?? null;
+      let fieldValues = custom_field_values ?? [];
+
+      // A screened or capped link: take the place before anything else. The
+      // database refuses here or not at all, and leaves it to us to write
+      // nothing after a refusal.
+      const placeFirst = takesPlaceFirst(invitation);
+      if (placeFirst) {
+        const { attempt, answers = {} } = input.place ?? {};
+        if (!attempt) throw couldNotCheck(new Error("No attempt id to take a place with"));
+        const outcome = await screenInvitation({
+          code: invitation.code,
+          answers,
+          attempt,
+          takePlace: true,
+        });
+        if (outcome !== "admitted") throw new ScreeningRefusedError(outcome);
+        fieldValues = mergeScreeningValues(
+          fieldValues,
+          answers,
+          invitation.screening_field_ids ?? [],
+        );
+      }
 
       // 0. The study's consent text may have been edited while the page was
       //    open. Check it before anything of the participant's is written, so
@@ -154,7 +232,7 @@ export function useJoinSession() {
       if (pErr) throw pErr;
 
       // 1b. Persist custom template-defined participant field values
-      const filledCustom = (custom_field_values ?? []).filter(
+      const filledCustom = fieldValues.filter(
         (v) => v.value.trim() !== "",
       );
       if (filledCustom.length > 0) {
@@ -248,11 +326,14 @@ export function useJoinSession() {
 
       // 5. Consume the invitation atomically (increments the counter and
       // deactivates at max_responses server-side; safe under concurrent
-      // joins and independent of the caller's auth state)
-      const { error: uErr } = await supabase.rpc("consume_invitation", {
-        invitation_code: invitation.code,
-      });
-      if (uErr) throw uErr;
+      // joins and independent of the caller's auth state). A link that takes
+      // its place first was counted by screen_invitation, and stays active.
+      if (!placeFirst) {
+        const { error: uErr } = await supabase.rpc("consume_invitation", {
+          invitation_code: invitation.code,
+        });
+        if (uErr) throw uErr;
+      }
 
       return session;
     },
