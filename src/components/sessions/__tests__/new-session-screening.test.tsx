@@ -20,7 +20,19 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/layout/page-wrapper", () => ({
   PageWrapper: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
-vi.mock("@/components/sessions/task-selector", () => ({ TaskSelector: () => null }));
+vi.mock("@/components/sessions/task-selector", () => ({
+  TaskSelector: ({
+    selectedIds,
+    onSelectedIdsChange,
+  }: {
+    selectedIds: string[];
+    onSelectedIdsChange: (ids: string[]) => void;
+  }) => (
+    <button onClick={() => onSelectedIdsChange(selectedIds.slice(1))}>
+      {selectedIds.length} tasks selected
+    </button>
+  ),
+}));
 // jsdom can open neither a Radix Select nor, by a click, a Radix tab.
 vi.mock("@/components/ui/select", () => ({
   Select: ({ children, onValueChange }: { children: ReactNode; onValueChange: (v: string) => void }) => (
@@ -33,13 +45,6 @@ vi.mock("@/components/ui/select", () => ({
   SelectValue: () => null,
   SelectContent: () => null,
   SelectItem: () => null,
-}));
-vi.mock("@/components/ui/tabs", () => ({
-  Tabs: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  TabsList: () => null,
-  TabsTrigger: () => null,
-  TabsContent: ({ value, children }: { value: string; children: ReactNode }) =>
-    value === "shared" ? <div>{children}</div> : null,
 }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1", email: "eva@example.test" } }) }));
 vi.mock("@/hooks/use-orgs", () => ({ useMyOrgs: () => ({ data: [] }) }));
@@ -62,7 +67,7 @@ const template = (id: string) => ({
   name: id,
   user_id: "u1",
   org_id: null,
-  template_tasks: [{ id: "k1" }],
+  template_tasks: [{ id: "k1" }, { id: "k2" }],
   template_participant_fields: [
     {
       id: `${id}-tf1`,
@@ -75,6 +80,13 @@ const template = (id: string) => ({
   ],
 });
 
+const openTab = (name: string) =>
+  fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+function show() {
+  const view = render(<NewSession />);
+  openTab("Shared Link");
+  return view;
+}
 const generate = () =>
   screen.getByRole("button", { name: /Generate Shared Link/ }) as HTMLButtonElement;
 const total = () => screen.getByRole("spinbutton", { name: "Stop after" }) as HTMLInputElement;
@@ -92,7 +104,7 @@ afterEach(cleanup);
 
 describe("New session, Shared Link", () => {
   it("makes a link with no questions and no total as before", async () => {
-    render(<NewSession />);
+    show();
     expect(total().placeholder).toBe("No limit");
     expect(screen.getByText("The link stops accepting people once this many have joined.")).toBeTruthy();
     await press();
@@ -102,7 +114,7 @@ describe("New session, Shared Link", () => {
   });
 
   it("is not ready while a question accepts nothing, and says why beside the button", () => {
-    render(<NewSession />);
+    show();
     click("Ask before joining");
     expect(generate().disabled).toBe(true);
     const why = document.getElementById(generate().getAttribute("aria-describedby")!);
@@ -113,7 +125,7 @@ describe("New session, Shared Link", () => {
   });
 
   it("is not ready while the total is not a number of people", () => {
-    render(<NewSession />);
+    show();
     typeTotal("0");
     expect(generate().disabled).toBe(true);
     expect(total().getAttribute("aria-invalid")).toBe("true");
@@ -124,7 +136,7 @@ describe("New session, Shared Link", () => {
   });
 
   it("says a reason once when a limit and the total share it", () => {
-    render(<NewSession />);
+    show();
     click("Ask before joining");
     click("Accept Every day");
     fireEvent.input(screen.getByRole("spinbutton", { name: "Limit for Every day" }), {
@@ -136,7 +148,7 @@ describe("New session, Shared Link", () => {
   });
 
   it("sends the questions and the total, and says how many the link takes", async () => {
-    render(<NewSession />);
+    show();
     click("Ask before joining");
     click("Accept Every day");
     typeTotal("12");
@@ -152,7 +164,7 @@ describe("New session, Shared Link", () => {
   });
 
   it("starts again when the template changes", () => {
-    render(<NewSession />);
+    show();
     click("Ask before joining");
     typeTotal("0");
     fireEvent.click(screen.getAllByRole("button", { name: "Pick the other template" })[0]);
@@ -163,9 +175,66 @@ describe("New session, Shared Link", () => {
     expect(generate().disabled).toBe(false);
   });
 
+  it("refuses a total of one, next to the box and beside the button", () => {
+    show();
+    typeTotal("1");
+    expect(generate().disabled).toBe(true);
+    expect(total().getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getAllByText("For one person, use a personal link.")).toHaveLength(2);
+    typeTotal("2");
+    expect(generate().disabled).toBe(false);
+  });
+
+  it.each([
+    ["made", () => Promise.resolve({ code: "abc12345" })],
+    ["refused", () => Promise.reject(new Error("offline"))],
+  ])("lets nothing be changed until the link is %s", async (_name, reply) => {
+    let finish = () => {};
+    h.invite.mockImplementation(
+      () => new Promise((resolve, reject) => (finish = () => void reply().then(resolve, reject))),
+    );
+    show();
+    click("Ask before joining");
+    click("Accept Every day");
+    const controls = () => [
+      screen.getAllByRole("button", { name: "Pick the other template" })[0],
+      screen.getByRole("button", { name: /tasks selected/ }),
+      screen.getAllByRole("checkbox", { name: "Name" })[0],
+      screen.getByRole("checkbox", { name: "Accept Every day" }),
+      total(),
+    ];
+    await press();
+    for (const control of controls()) expect(control.closest("[inert]")).not.toBeNull();
+    await act(async () => finish());
+    expect(document.querySelector("[inert]")).toBeNull();
+  });
+
+  it("keeps what was typed while another tab is open", () => {
+    show();
+    click("Ask before joining");
+    click("Accept Every day");
+    const box = () =>
+      screen.getByRole("spinbutton", { name: "Limit for Every day" }) as HTMLInputElement;
+    fireEvent.input(box(), { target: { value: "1.5" } });
+    typeTotal("3000000000");
+    openTab("Direct");
+    openTab("Shared Link");
+    expect(box().value).toBe("1.5");
+    expect(total().value).toBe("3000000000");
+  });
+
+  it("keeps the tasks chosen when only the template's fields are read again", () => {
+    const { rerender } = show();
+    fireEvent.click(screen.getByRole("button", { name: "2 tasks selected" }));
+    // As after a refused link: react-query keeps what did not change.
+    h.templates = [{ ...h.templates[0], template_participant_fields: [] }, h.templates[1]];
+    rerender(<NewSession />);
+    expect(screen.getByRole("button", { name: "1 tasks selected" })).toBeTruthy();
+  });
+
   it("shows why the rules were not saved, and no link", async () => {
     h.invite.mockRejectedValue(new ScreeningSaveError("No link was created."));
-    render(<NewSession />);
+    show();
     await press();
     expect(h.error).toHaveBeenCalledWith("No link was created.");
     expect(screen.queryByText(/Shareable Link/)).toBeNull();

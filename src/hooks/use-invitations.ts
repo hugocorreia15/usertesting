@@ -54,6 +54,7 @@ interface CreateInvitationInput {
   task_order_strategy?: TaskOrderStrategy;
   max_responses?: number;
   expires_at?: string;
+  /** Given, even empty, for a shared link and only for one. */
   screening?: ScreeningDraft;
 }
 
@@ -62,7 +63,7 @@ interface CreateInvitationInput {
  * template's order. Read fresh, and before anything is written: a link that
  * asks something it has no accepted answer for turns everybody away.
  */
-async function readScreening(templateId: string, draft: ScreeningDraft) {
+async function readScreening(templateId: string, draft: ScreeningDraft, outdated: () => void) {
   const { data, error } = await supabase
     .from("template_participant_fields")
     .select("*")
@@ -71,6 +72,8 @@ async function readScreening(templateId: string, draft: ScreeningDraft) {
   const fields = data as TemplateParticipantField[];
   const { errors } = screeningProblems(draft, fields);
   if (errors.length > 0) {
+    // So that the page shows the options as they are now.
+    outdated();
     throw new ScreeningSaveError(`No link was created. ${errors.join(" ")}`);
   }
   const fieldIds = screeningCandidates(fields)
@@ -107,11 +110,18 @@ export function useCreateInvitation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: CreateInvitationInput) => {
+      if (input.screening && input.max_responses === 1) {
+        throw new ScreeningSaveError("For one person, use a personal link.");
+      }
       const userId = await getCurrentUserId();
       const code = crypto.randomUUID().slice(0, 8);
       const draft = input.screening ?? [];
       const screening =
-        draft.length > 0 ? await readScreening(input.template_id, draft) : null;
+        draft.length > 0
+          ? await readScreening(input.template_id, draft, () => {
+              qc.invalidateQueries({ queryKey: ["templates", input.template_id] });
+            })
+          : null;
       const { data, error } = await supabase
         .from("session_invitations")
         .insert({

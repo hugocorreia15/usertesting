@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import {
   answersOf,
   capFromText,
+  goneAnswers,
   limitError,
   screeningCandidates,
   screeningProblems,
@@ -204,6 +205,22 @@ function Question({
           {message}
         </p>
       ))}
+      {question &&
+        goneAnswers(question, field).map((answer) => (
+          <Button
+            key={answer}
+            variant="outline"
+            size="sm"
+            className="h-auto max-w-full py-1 break-words whitespace-normal"
+            onClick={() => {
+              const rest = { ...question.accepted };
+              delete rest[answer];
+              onChange({ ...question, accepted: rest });
+            }}
+          >
+            Remove “{answer}”
+          </Button>
+        ))}
       {notes.map((note) => (
         <p key={note} className="text-xs text-muted-foreground">
           {note}

@@ -353,14 +353,14 @@ describe("useCreateInvitation", () => {
     holder.fake.tables.template_participant_fields = FIELDS.map((f) => ({ ...f }));
   });
 
-  function create(screening?: ScreeningDraft) {
+  function create(screening?: ScreeningDraft, max_responses: number | undefined = 12) {
     const { result } = renderHook(() => useCreateInvitation(), { wrapper });
     return result.current.mutateAsync({
       template_id: "template-1",
       evaluator_name: "The ticket app team",
       selected_task_ids: ["task-1"],
       collected_fields: ["name"],
-      max_responses: 12,
+      max_responses,
       screening,
     });
   }
@@ -416,6 +416,44 @@ describe("useCreateInvitation", () => {
     stored("template_participant_fields")[0].options = ["Often", "Rarely"];
     await expect(create(SCREENING)).rejects.toBeInstanceOf(ScreeningSaveError);
     expect(holder.fake.log).toEqual(["select template_participant_fields"]);
+  });
+
+  it("writes nothing when one of the accepted answers was renamed, and reads the template again", async () => {
+    stored("template_participant_fields")[0].options = ["Every day", "Every week", "Rarely"];
+    const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    const { result } = renderHook(() => useCreateInvitation(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      ),
+    });
+    const error = await result.current
+      .mutateAsync({
+        template_id: "template-1",
+        evaluator_name: "The ticket app team",
+        selected_task_ids: ["task-1"],
+        collected_fields: ["name"],
+        screening: SCREENING,
+      })
+      .catch((e) => e);
+    expect(error).toBeInstanceOf(ScreeningSaveError);
+    expect(error.message).toContain("“Hardly ever” is no longer an answer");
+    expect(holder.fake.log).toEqual(["select template_participant_fields"]);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["templates", "template-1"] });
+  });
+
+  it.each([
+    ["no questions", [] as ScreeningDraft],
+    ["questions", SCREENING],
+  ])("refuses a shared link for one person, with %s", async (_name, screening) => {
+    await expect(create(screening, 1)).rejects.toThrow("For one person, use a personal link.");
+    expect(holder.fake.log).toEqual([]);
+  });
+
+  it("makes a personal link for one person as before", async () => {
+    await create(undefined, 1);
+    expect(holder.fake.log).toEqual(["insert session_invitations"]);
+    expect(stored("session_invitations")[0].max_responses).toBe(1);
   });
 
   it("writes nothing when the fields cannot be read", async () => {

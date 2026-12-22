@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   ScreeningRefusedError,
   acceptedAnswerRows,
+  capFromText,
+  limitError,
   fieldsAfterScreening,
   isSharedLink,
   joinStep,
@@ -12,6 +14,7 @@ import {
   screeningCandidates,
   screeningProblems,
   takesPlaceFirst,
+  totalError,
   type RefusalOutcome,
   type ScreeningDraft,
 } from "../screening";
@@ -93,6 +96,14 @@ describe("screeningProblems", () => {
   it("does not count an answer the field no longer offers", () => {
     expect(screeningProblems([{ fieldId: "tf1", accepted: { Never: null } }], fields).errors)
       .toEqual([`Accept at least one answer to “${BUS}”, or stop asking it.`]);
+  });
+
+  it("names an accepted answer the field no longer offers beside one it does", () => {
+    const accepted = { "Every day": null, Never: 3, Rarely: null };
+    expect(screeningProblems([{ fieldId: "tf1", accepted }], fields).errors).toEqual([
+      `“Never” is no longer an answer to “${BUS}”.`,
+      `“Rarely” is no longer an answer to “${BUS}”.`,
+    ]);
   });
 
   it("wants limits to be whole numbers the database can hold", () => {
@@ -373,5 +384,55 @@ describe("kinds of link", () => {
     expect(takesPlaceFirst(link(12, []))).toBe(true);
     expect(takesPlaceFirst(link(null, ["tf1"]))).toBe(true);
     expect(takesPlaceFirst(link(1, ["tf1"]))).toBe(true);
+  });
+});
+
+describe("capFromText", () => {
+  it.each([
+    ["", null],
+    ["  ", null],
+    ["1", 1],
+    [" 12 ", 12],
+    ["2147483647", 2147483647],
+  ])("reads %j as %s", (text, cap) => {
+    expect(capFromText(text)).toBe(cap);
+  });
+
+  it.each(["0", "000", "-2", "1.5", "3.0", "1e3", "0x10", "abc"])(
+    "keeps %j as a limit that is none",
+    (text) => {
+      expect(capFromText(text)).toBe(0);
+    },
+  );
+
+  it.each(["2147483648", "3000000000", "9".repeat(400)])("keeps %s as too large", (text) => {
+    expect(capFromText(text)).toBe(2147483648);
+  });
+});
+
+describe("limitError", () => {
+  it.each([null, 1, 12, 2147483647])("has nothing against %s", (cap) => {
+    expect(limitError(cap)).toBeNull();
+  });
+
+  it.each([0, -1, 2.5, NaN])("wants a whole number instead of %s", (cap) => {
+    expect(limitError(cap)).toBe(LIMIT_ERROR);
+  });
+
+  it("says when a limit is too large", () => {
+    expect(limitError(2147483648)).toBe("That limit is too large.");
+  });
+});
+
+describe("totalError", () => {
+  it("sends one person to a personal link, though one is a limit for an answer", () => {
+    expect(totalError(1)).toBe("For one person, use a personal link.");
+    expect(limitError(1)).toBeNull();
+  });
+
+  it("otherwise says what limitError says", () => {
+    expect(totalError(null)).toBeNull();
+    expect(totalError(2)).toBeNull();
+    expect(totalError(0)).toBe(LIMIT_ERROR);
   });
 });

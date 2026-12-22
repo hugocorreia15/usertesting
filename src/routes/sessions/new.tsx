@@ -31,9 +31,9 @@ import { TaskSelector } from "@/components/sessions/task-selector";
 import { Checkbox } from "@/components/ui/checkbox";
 import { LimitInput, ScreeningEditor } from "@/components/sessions/screening-editor";
 import {
-  limitError,
   ScreeningSaveError,
   screeningProblems,
+  totalError,
   type ScreeningDraft,
 } from "@/lib/screening";
 import { toast } from "sonner";
@@ -107,10 +107,14 @@ function NewSessionPage() {
   const [screening, setScreening] = useState<ScreeningDraft>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [sharedTotal, setSharedTotal] = useState<number | null>(null);
+  // Nothing on the page can be changed meanwhile, so that the link shown is
+  // never set beside choices it was not made with.
+  const [makingShared, setMakingShared] = useState(false);
 
   const { data: selectedTemplate } = useTemplate(templateId || undefined);
 
-  // When template changes, reset task selection to all tasks
+  // When template changes, reset task selection to all tasks. Its tasks, not the
+  // template: reading it again for a new answer option keeps the selection.
   useEffect(() => {
     if (selectedTemplate) {
       const tasks = selectedTemplate.template_tasks;
@@ -123,7 +127,7 @@ function NewSessionPage() {
       setGeneratedLink("");
       setSharedLink("");
     }
-  }, [selectedTemplate]);
+  }, [selectedTemplate?.template_tasks]);
 
   // Questions and total belong to one template. Cleared together with the
   // choice, so that the boxes that start again never see the old values.
@@ -157,13 +161,13 @@ function NewSessionPage() {
     templateId && selectedTaskIds.length > 0 && linksAllowed && mayRun;
 
   const participantFields = selectedTemplate?.template_participant_fields ?? [];
-  const totalError = limitError(total);
+  const totalProblem = totalError(total);
   // What keeps a shared link from being made, said beside its button.
   // A bad limit of an answer and a bad total word it the same way.
   const missing = [
     ...new Set([
       ...screeningProblems(screening, participantFields).errors,
-      ...(totalError ? [totalError] : []),
+      ...(totalProblem ? [totalProblem] : []),
     ]),
   ];
   const canGenerateShared = canGenerateLink && missing.length === 0;
@@ -221,6 +225,7 @@ function NewSessionPage() {
 
   const handleGenerateSharedLink = async () => {
     if (!canGenerateShared) return;
+    setMakingShared(true);
     try {
       const invitation = await createInvitation.mutateAsync({
         template_id: templateId,
@@ -241,6 +246,8 @@ function NewSessionPage() {
           ? error.message
           : failure(error, LINK_REFUSED, "Failed to generate link"),
       );
+    } finally {
+      setMakingShared(false);
     }
   };
 
@@ -253,7 +260,7 @@ function NewSessionPage() {
   return (
     <PageWrapper help="sessions" title="New Session" description="Set up a usability test session">
       <Card>
-        <CardContent className="space-y-4 pt-6">
+        <CardContent className="space-y-4 pt-6" inert={makingShared}>
           <div className="space-y-2">
             <Label>Template</Label>
             <Select value={templateId} onValueChange={changeTemplate}>
@@ -430,7 +437,8 @@ function NewSessionPage() {
               )}
             </TabsContent>
 
-            <TabsContent value="shared" className="space-y-4">
+            {/* Kept mounted, so that text still being corrected survives a change of tab. */}
+            <TabsContent value="shared" forceMount className="space-y-4 data-[state=inactive]:hidden">
               <p className="text-sm text-muted-foreground">
                 Generate a link that multiple participants can use. Each person who opens it gets their own session.
               </p>
@@ -472,17 +480,17 @@ function NewSessionPage() {
                       setTotal(cap);
                       setSharedLink("");
                     }}
-                    aria-invalid={totalError ? true : undefined}
-                    aria-describedby={totalError ? "stop-after-hint stop-after-error" : "stop-after-hint"}
+                    aria-invalid={totalProblem ? true : undefined}
+                    aria-describedby={totalProblem ? "stop-after-hint stop-after-error" : "stop-after-hint"}
                   />
                   people
                 </div>
                 <p id="stop-after-hint" className="text-xs text-muted-foreground">
                   The link stops accepting people once this many have joined.
                 </p>
-                {totalError && (
+                {totalProblem && (
                   <p id="stop-after-error" className="text-sm text-destructive">
-                    {totalError}
+                    {totalProblem}
                   </p>
                 )}
               </div>

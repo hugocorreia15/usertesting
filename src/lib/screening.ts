@@ -88,6 +88,12 @@ function acceptedOf(
     .map((answer) => ({ answer, cap: question.accepted[answer] }));
 }
 
+/** The accepted answers the field no longer offers. */
+export const goneAnswers = (
+  question: ScreeningQuestionDraft,
+  field: TemplateParticipantField,
+): string[] => Object.keys(question.accepted).filter((a) => !answersOf(field).includes(a));
+
 /** A question that is in the draft twice counts once, as it was first. */
 const oncePerField = (draft: ScreeningDraft): ScreeningDraft =>
   draft.filter((q, i) => draft.findIndex((other) => other.fieldId === q.fieldId) === i);
@@ -124,6 +130,10 @@ export function screeningProblems(
     for (const { cap } of accepted) {
       const error = limitError(cap);
       if (error) errors.add(error);
+    }
+    // Said, not dropped: the link would be made without a choice still in mind.
+    for (const answer of goneAnswers(question, field)) {
+      errors.add(`“${answer}” is no longer an answer to “${field.label}”.`);
     }
     if (accepted.length === answersOf(field).length && accepted.every(({ cap }) => cap === null)) {
       notes.push(
@@ -177,6 +187,14 @@ export function limitError(cap: number | null): string | null {
   return cap > MAX_LIMIT
     ? "That limit is too large."
     : "A limit must be a whole number of 1 or more.";
+}
+
+/**
+ * The total of a shared link. A link for one person is a personal link, so
+ * one is refused here, though it is a fine limit for an answer.
+ */
+export function totalError(total: number | null): string | null {
+  return total === 1 ? "For one person, use a personal link." : limitError(total);
 }
 
 export function fieldsAfterScreening<T extends { id: string }>(

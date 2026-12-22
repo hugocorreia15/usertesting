@@ -202,6 +202,15 @@ describe("ScreeningEditor", () => {
     expect(last()).toEqual([]);
   });
 
+  it("names an accepted answer that is gone, and lets it be removed", () => {
+    show(FIELDS, [{ fieldId: "tf1", accepted: { "Every day": null, Never: 3 } }]);
+    const error = screen.getByText(`“Never” is no longer an answer to “${BUS}”.`);
+    expect(screen.getByRole("group", { name: BUS }).getAttribute("aria-describedby")).toBe(error.id);
+    fireEvent.click(screen.getByRole("button", { name: "Remove “Never”" }));
+    expect(last()).toEqual([{ fieldId: "tf1", accepted: { "Every day": null } }]);
+    expect(screen.queryByText(/is no longer an answer/)).toBeNull();
+  });
+
   it("says where to add a field when there is none to ask", () => {
     show(FIELDS.slice(1));
     expect(
