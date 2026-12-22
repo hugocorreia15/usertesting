@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -44,6 +45,7 @@ function SessionDetailPage() {
   const { user, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { data: session, isLoading } = useOpenSession(sessionId);
+  const [tab, setTab] = useState("tasks");
 
   // Qualitative coding: the code book + every tag on this session's answers
   const { data: codes } = useTemplateCodes(session?.template_id);
@@ -127,6 +129,11 @@ function SessionDetailPage() {
   });
   // Practice tasks are never charted.
   const showCharts = taskResults.some((tr) => !tr.template_tasks.is_practice);
+  // Those two can go while selected (a refetch), which would leave no tab
+  // selected and nothing under the tabs.
+  if ((tab === "questionnaires" && !showQuestionnaires) || (tab === "charts" && !showCharts)) {
+    setTab("tasks");
+  }
 
   return (
     <PageWrapper help="sessions"
@@ -166,7 +173,7 @@ function SessionDetailPage() {
         />
       )}
 
-      <Tabs defaultValue="tasks">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="!h-auto w-full flex-wrap justify-start gap-1 p-1.5 sm:w-fit">
           <TabsTrigger value="tasks">Tasks</TabsTrigger>
           <TabsTrigger value="events">Errors and hesitations</TabsTrigger>

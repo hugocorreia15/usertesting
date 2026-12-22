@@ -437,6 +437,29 @@ describe("the session page", () => {
     expect(panel.queryByText("Errors by Task")).toBeNull();
   });
 
+  const selectedTab = () => screen.getByRole("tab", { selected: true }).textContent;
+
+  it.each([
+    ["Charts", () => (world.session.task_results = world.session.task_results.slice(0, 1))],
+    [
+      "Questionnaires",
+      () => {
+        world.session.templates.instruments = [];
+        world.session.sus_answers = [];
+      },
+    ],
+  ])("goes back to Tasks when the selected %s tab disappears", (name, takeAway) => {
+    const { rerender } = render(page());
+    openTab(name);
+    expect(selectedTab()).toBe(name);
+
+    takeAway();
+    rerender(page());
+    expect(screen.queryByRole("tab", { name })).toBeNull();
+    expect(selectedTab()).toBe("Tasks");
+    expect(openPanel().getByRole("table")).toBeTruthy();
+  });
+
   it("has no Charts tab when only practice tasks were run", () => {
     world.session.task_results = world.session.task_results.slice(0, 1);
     renderPage();
