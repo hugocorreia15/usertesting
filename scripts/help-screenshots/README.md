@@ -32,6 +32,9 @@ That design follows from two constraints.
   folder, which has none, so it carries no Supabase key and no monitoring DSN.
   An error in the demo is never reported as a production error.
 
+The config also makes the link back in an issue's text say `https://avalux.pt`,
+so that picture 32 does not show the demo's own address.
+
 ## Fixtures
 
 Everything is fictional. `fixtures.ts` holds a class with four projects, and
