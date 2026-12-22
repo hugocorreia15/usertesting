@@ -488,7 +488,7 @@ describe("buildExportTables", () => {
     const testOnly = { template_id: "t1", title: "Unpredicted", severity: 2, heuristic_id: null, note: null, created_by: null, assisted: false, created_at: "c" };
     const t = buildExportTables(fakeTemplate(), [fakeSession()], {
       inspections: [
-        { id: "i1", template_id: "t1", heuristic_set_id: null, subject_kind: "own", subject_name: "Prototype", subject_url: null, status: "closed", created_by: null, assisted: false, created_at: "c", collection_closed_at: "x", closed_at: "y" },
+        { id: "i1", template_id: "t1", heuristic_set_id: null, subject_kind: "own", subject_name: "Prototype", subject_url: null, status: "closed", created_by: null, created_at: "c", collection_closed_at: "x", closed_at: "y" },
       ],
       inspectionProblems: [{ ...predicted, id: "p1", issue_url: url }, { ...predicted, id: "p2" }],
       testProblems: [{ ...testOnly, id: "tp1", issue_url: url }, { ...testOnly, id: "tp2" }],

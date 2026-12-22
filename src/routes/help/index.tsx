@@ -680,10 +680,10 @@ function HelpPage() {
               prepares an issue for the study's repository with what is known
               about the problem, such as its wording, severity, heuristic, where
               it was found and how many sessions showed it, and a link back here
-              that opens only for people who can see this study. Check the text,
-              then choose <em>Open on GitHub</em>: GitHub shows a new issue
-              already filled in, and nothing is created until you submit it
-              there. Once the issue exists, paste its address back, and it stays
+              that opens only for the study's team. Read the text before you
+              choose <em>Open on GitHub</em>: it travels in the address, so
+              GitHub has it as soon as the form opens. The form comes already
+              filled in, and no issue is created until you submit it there. Once the issue exists, paste its address back, and it stays
               beside the problem on the inspection's page for when you test again. With a
               repository that is not on GitHub, or with none, you can copy the
               text instead. Predicted problems from an inspection of a comparable
@@ -691,24 +691,44 @@ function HelpPage() {
               design; the problems your own testing found still have one.
             </p>
             <p>
-              Nothing about participants goes in: no names, answers, notes,
-              recordings or session dates. In the problem's wording, the names of
-              the study's participants, email addresses, phone numbers and links
-              are replaced. The button stays off when you can't see every session
-              of the study and who took part in it, because their names could not
-              be checked. Read the text before you submit, because many student
-              repositories are public and not everything can be caught, for
-              example: a nickname, a first or last name of two letters used on
-              its own, a number of fewer than nine digits such as a short phone
-              number or many IP addresses, a site address with no{" "}
-              <em>http</em> or <em>www</em> and nothing after the domain, or the
-              name of somebody who has since been anonymized or whose session was
-              deleted.
+              Avalux takes only the problem and its numbers, never answers,
+              notes or recordings. The wording can still hold something a
+              participant said, above all if a model suggested it, and the
+              dialog tells you when that is so. The names of the study's
+              participants, email addresses, phone numbers and links are
+              replaced in it. Many student repositories are public, so read the
+              text before you open it. These can slip through:
+            </p>
+            <ul>
+              <li>something a participant said;</li>
+              <li>
+                a nickname, or any name never recorded in Avalux or since
+                anonymized or deleted;
+              </li>
+              <li>a participant of another version of the study;</li>
+              <li>
+                a name joined to other letters, as in <em>AnaRita</em>, or a
+                first or last name of two letters used on its own;
+              </li>
+              <li>
+                a number of fewer than nine digits, or a site address with no{" "}
+                <em>http</em> or <em>www</em> and nothing after the domain;
+              </li>
+              <li>
+                an email address written another way, as in <em>ana [at] example</em>.
+              </li>
+            </ul>
+            <p>
+              Who can open an issue: whoever can see every session of the study
+              and its participants, because otherwise their names could not be
+              checked. A student who reaches the study only through its group
+              usually cannot, and the instructor can. In a study with more than
+              a thousand sessions nobody can.
             </p>
             <HelpScreenshot
               src="/help/32-open-issue.png"
-              alt="The dialog for opening an issue, with the text that will be sent and the note that participants' names, answers, notes and recordings are never included"
-              caption="What goes to GitHub, before it goes."
+              alt="The dialog for opening an issue, with the text that will be sent and the note to read it first, because not every name can be caught"
+              caption="What goes to GitHub, to read before you open it."
             />
             <p>
               <strong>Suggested groupings.</strong> If an organization turns them

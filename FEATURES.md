@@ -667,8 +667,9 @@ Decisions:
 
 ### P3.25 Problems to GitHub issues (BUILT, not published)
 A problem under an inspection's After testing can be opened as an issue in the study's or its team's repository: GitHub's own form, filled in and submitted by a person, and the issue's address is kept beside the problem. Avalux holds no token.
-The text is written from an allowlist of facts (title, severity, heuristic, place, counts, task and study names, a link back), never from participants' answers, notes or recordings, and participants' names, emails, phone numbers and links found in it are replaced.
-Migration 069 holds the two `issue_url` columns and `study_session_count`, which keeps the button off unless every session of the study is visible.
+The text is written from an allowlist of facts (title, severity, heuristic, place, counts, task and study names, a link back), never from participants' answers, notes or recordings, and the participants' names, emails, phone numbers and links recognised in it are replaced. The wording can still hold something a participant said, so the dialog asks for it to be read before it is opened, and says so when a model suggested it (`test_problems.assisted`).
+Not caught: something a participant said, a name joined to other letters, a name never recorded in Avalux, participants of another version of the study.
+Migration 069 holds the two `issue_url` columns and `study_session_count`, which keeps the button off unless every session of the study and its participants are visible. A student who reaches the study only through its group usually cannot open issues; the instructor can.
 To do before it is live: apply 069 to production, check that the API answers `study_session_count`, publish.
 
 ## Backlog (candidate features, ranked 2026-07-15)
