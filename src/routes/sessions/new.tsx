@@ -56,9 +56,13 @@ export const Route = createFileRoute("/sessions/new")({
   }),
 });
 
-/** The database refuses with 42501 a template the person may not run. */
-const failure = (error: unknown, otherwise: string) =>
-  (error as { code?: string } | null)?.code === "42501" ? CANNOT_RUN_TEMPLATE : otherwise;
+/** A link is refused by the instructor gate too, with the same code. */
+const LINK_REFUSED =
+  "The database refused this link. Either you cannot run this template, or it needs your instructor's approval first.";
+
+/** The database refuses with 42501 what the person may not create. */
+const failure = (error: unknown, refused: string, otherwise: string) =>
+  (error as { code?: string } | null)?.code === "42501" ? refused : otherwise;
 
 function NewSessionPage() {
   const navigate = useNavigate();
@@ -160,7 +164,7 @@ function NewSessionPage() {
         });
       }
     } catch (error) {
-      toast.error(failure(error, "Failed to create session"));
+      toast.error(failure(error, CANNOT_RUN_TEMPLATE, "Failed to create session"));
     }
   };
 
@@ -179,7 +183,7 @@ function NewSessionPage() {
       setGeneratedLink(url);
       toast.success("Personal link generated");
     } catch (error) {
-      toast.error(failure(error, "Failed to generate link"));
+      toast.error(failure(error, LINK_REFUSED, "Failed to generate link"));
     }
   };
 
@@ -197,7 +201,7 @@ function NewSessionPage() {
       setSharedLink(url);
       toast.success("Shared link generated");
     } catch (error) {
-      toast.error(failure(error, "Failed to generate link"));
+      toast.error(failure(error, LINK_REFUSED, "Failed to generate link"));
     }
   };
 

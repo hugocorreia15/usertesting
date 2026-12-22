@@ -116,6 +116,23 @@ describe("Templates offered for a new session", () => {
     await vi.waitFor(() => expect(h.error).toHaveBeenCalledWith(WHY));
   });
 
+  // A link is also refused to a student whose protocol waits for approval.
+  it.each(["Generate Personal Link", "Generate Shared Link"])(
+    "gives both reasons when the database refuses: %s",
+    async (name) => {
+      h.search = { templateId: "class" };
+      h.invite.mockRejectedValue({ code: "42501" });
+      render(<NewSession />);
+      fireEvent.mouseDown(screen.getByRole("tab", { name: name.includes("Personal") ? "Personal Link" : "Shared Link" }));
+      fireEvent.click(screen.getByRole("button", { name }));
+      await vi.waitFor(() =>
+        expect(h.error).toHaveBeenCalledWith(
+          "The database refused this link. Either you cannot run this template, or it needs your instructor's approval first.",
+        ),
+      );
+    },
+  );
+
   it("keeps the general message for any other failure", async () => {
     h.search = { templateId: "class", participantId: "p1" };
     h.create.mockRejectedValue(new Error("offline"));
