@@ -71,19 +71,23 @@ function SessionDetailPage() {
   // Whether a reflection is owed depends on the reflections, the notes and the
   // scores; the corrections decide what the results are read with. Drawing
   // before they answer would push the results down a moment later. A query
-  // that failed has answered, so the page still opens. The signed-in user is
-  // waited for too: on a reload the page can be drawn before it is known, and
-  // the reflection card's open state is decided once, from who is reading.
+  // that failed has answered, so the page still opens, and a query that has
+  // answered once stays answered: a failed one has no data, so each refetch
+  // (window focus, reconnect, a save's invalidate) makes it "pending" again,
+  // and closing the gate then would unmount the page and any unsaved text.
+  // The signed-in user is waited for too: on a reload the page can be drawn
+  // before it is known, and the reflection card's open state is decided once,
+  // from who is reading.
   const ready =
     !isLoading &&
     !authLoading &&
     [reflectionsQuery, notesQuery, scoresQuery, moderationQuery].every(
-      (q) => q.status !== "pending",
+      (q) => q.status !== "pending" || q.isFetched,
     );
 
   if (isLoading) return <p className="p-6 text-muted-foreground">Loading...</p>;
   // Before `ready`: without a session the four queries never start, and would
-  // stay pending for good.
+  // stay pending, never fetched, for good.
   if (!session) return <p className="p-6 text-muted-foreground">Session not found.</p>;
   if (!ready) return <p className="p-6 text-muted-foreground">Loading...</p>;
 

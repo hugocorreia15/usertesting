@@ -30,6 +30,8 @@ const { world, q, waited, mutation } = vi.hoisted(() => {
     search: {} as Record<string, unknown>,
     /** Queries the page waits for that cannot be read. */
     failing: [] as Waited[],
+    /** Queries that failed once and are being fetched again (focus, reconnect, an invalidate). */
+    refetching: [] as Waited[],
     /** The signed-in user is not known yet, as on a reload before the session is read. */
     authLoading: false,
   };
@@ -41,15 +43,19 @@ const { world, q, waited, mutation } = vi.hoisted(() => {
   });
   /**
    * One of the four queries the page waits for. Like the real hooks
-   * (`enabled: !!sessionId`), it stays pending without a session id; a failing
-   * one is answered with an error and no data.
+   * (`enabled: !!sessionId`), it stays pending without a session id, and has
+   * never been fetched. A failing one is answered with an error and no data. One
+   * that failed and is fetched again is pending once more, as query-core makes
+   * any query without data while it fetches, but it has been fetched.
    */
   const waited = (name: Waited, sessionId: string | undefined) =>
     !sessionId
       ? q(undefined)
-      : world.failing.includes(name)
-        ? { data: undefined, status: "error" }
-        : q(world[name]);
+      : world.refetching.includes(name)
+        ? { data: undefined, status: "pending", isFetched: true }
+        : world.failing.includes(name)
+          ? { data: undefined, status: "error", isFetched: true }
+          : q(world[name]);
   const mutation = () => ({ mutate: () => {}, mutateAsync: async () => {}, isPending: false });
   return { world, q, waited, mutation };
 });
@@ -345,6 +351,7 @@ beforeEach(() => {
     answerCodes: [],
     search: {},
     failing: [],
+    refetching: [],
     authLoading: false,
   });
 });
@@ -710,6 +717,24 @@ describe("the session page", () => {
     expect(screen.queryByLabelText(firstQuestion)).toBeNull();
   });
 
+  it("stays open when a reflection owed after the page opened is submitted", () => {
+    // Dana took no part, so the card starts folded. A draft of hers appears (she
+    // started one elsewhere), which makes it owed, and then she submits it.
+    world.user = { id: "u-dana" };
+    const { rerender } = render(page());
+    expect(reflectionTrigger().getAttribute("aria-expanded")).toBe("false");
+
+    world.reflections = [reflectionBy("u-dana", { submitted_at: null })];
+    rerender(page());
+    expect(screen.getByLabelText(firstQuestion)).toBeTruthy();
+
+    world.reflections = [reflectionBy("u-dana")];
+    rerender(page());
+    expect(reflectionTrigger().getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Yours is in.")).toBeTruthy();
+    expect(screen.getByText(answerOf("u-dana"))).toBeTruthy();
+  });
+
   it("stays open after you submit, until you leave", () => {
     const { rerender } = render(page());
     expect(screen.getByLabelText(firstQuestion)).toBeTruthy();
@@ -768,6 +793,26 @@ describe("the session page", () => {
     renderPage();
     expect(screen.getByRole("tablist")).toBeTruthy();
     expect(screen.getByLabelText(firstQuestion)).toBeTruthy();
+  });
+
+  it("keeps the page and what the owner typed when a read that failed is fetched again", () => {
+    for (const name of ["notes", "scores", "moderation", "reflections"] as const) {
+      world.failing = [name];
+      world.refetching = [];
+      const { rerender, unmount } = render(page());
+      const typed = "On the schedule task she never found Save.";
+      const first = screen.getByLabelText(firstQuestion) as HTMLTextAreaElement;
+      fireEvent.change(first, { target: { value: typed } });
+
+      // The window regains focus (or a save invalidates): the failed query runs again.
+      world.failing = [];
+      world.refetching = [name];
+      rerender(page());
+      expect(screen.getByRole("tablist")).toBeTruthy();
+      expect(screen.getByLabelText(firstQuestion)).toBe(first);
+      expect(first.value).toBe(typed);
+      unmount();
+    }
   });
 
   it("says a session that cannot be read is not found, though the queries it waits for never start", () => {

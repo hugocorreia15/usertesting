@@ -76,6 +76,12 @@ export function ReflectionCard({
   const mineSubmitted = !!mine?.submitted_at;
   const forced = standing.owed || (writing && !mineSubmitted);
   const showForm = forced && !mineSubmitted;
+  // Whatever forces the card open also leaves it open, so that it does not fold
+  // the moment `forced` drops, on submit. A reflection can become owed after the
+  // card mounted (a draft started elsewhere), when `open` was decided false.
+  // Set during render rather than in an effect: React redraws at once, before
+  // anything is shown, and no frame is drawn with the two out of step.
+  if (forced && !open) setOpen(true);
 
   return (
     <Card>
