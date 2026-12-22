@@ -22,7 +22,7 @@
  * reflect on evidence instead.
  */
 
-import type { ObserverNote, TaskResult } from "@/types";
+import type { ObserverNote, RaterScore, SessionReflection, TaskResult } from "@/types";
 import { moderationMomentsByTask, type ModerationEvent } from "@/lib/moderation";
 
 export interface ReflectionPrompt {
@@ -179,4 +179,48 @@ export function reflectionEvidence(input: {
   const peerNotes = input.notes.filter((n) => n.author_id !== input.viewerId);
 
   return { moments, peerNotes, quiet: moments.length === 0 && peerNotes.length === 0 };
+}
+
+/** Where the viewer stands with a session's reflections. */
+export interface ReflectionStanding {
+  /** Ran the session, took notes on it, or co-rated it. */
+  tookPart: boolean;
+  /** The viewer's own reflection, draft or submitted. */
+  mine: SessionReflection | null;
+  /** Other people's submitted reflections the viewer can read. */
+  others: SessionReflection[];
+  /** A reflection is expected of the viewer and not yet submitted. */
+  owed: boolean;
+}
+
+/**
+ * The same rule the reflection card has always used: whoever took part owes a
+ * reflection until it is submitted, and so does anyone who started a draft.
+ */
+export function reflectionStanding(input: {
+  userId: string | null | undefined;
+  sessionOwnerId: string | null;
+  observerNotes: Pick<ObserverNote, "author_id">[];
+  raterScores: Pick<RaterScore, "rater_id">[];
+  reflections: SessionReflection[];
+}): ReflectionStanding {
+  const { userId } = input;
+  const mine = (userId && input.reflections.find((r) => r.user_id === userId)) || null;
+  const others = input.reflections.filter((r) => r.user_id !== userId && r.submitted_at);
+  const tookPart =
+    !!userId &&
+    (input.sessionOwnerId === userId ||
+      input.observerNotes.some((n) => n.author_id === userId) ||
+      input.raterScores.some((s) => s.rater_id === userId));
+  const owed = !mine?.submitted_at && (tookPart || !!mine);
+  return { tookPart, mine, others, owed };
+}
+
+/** The reflection's line once it is folded: whether yours is in, and what there is to read. */
+export function describeReflections(s: ReflectionStanding): string {
+  const n = s.others.length;
+  if (s.mine?.submitted_at) {
+    return n === 0 ? "Yours is in." : `Yours is in. ${n} ${n === 1 ? "other" : "others"} to read.`;
+  }
+  return n === 0 ? "None you can read yet." : `${n} submitted.`;
 }

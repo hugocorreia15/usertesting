@@ -73,7 +73,7 @@ export function cohensKappa(
 }
 
 // Minimal per-task shapes the session builder needs.
-interface TaskScore {
+export interface TaskScore {
   task_id: string;
   completion_status: string | null;
   action_count: number | null;

@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   MIN_ANSWER_LENGTH,
   REFLECTION_PROMPTS,
+  describeReflections,
   reflectionComplete,
   reflectionEvidence,
+  reflectionStanding,
+  type ReflectionStanding,
 } from "../reflection";
-import type { ObserverNote } from "@/types";
+import type { ObserverNote, SessionReflection } from "@/types";
 
 const long = "x".repeat(MIN_ANSWER_LENGTH);
 
@@ -184,3 +187,113 @@ describe("reflectionEvidence", () => {
   });
 });
 
+
+const reflection = (user_id: string, submitted: boolean): SessionReflection => ({
+  id: `r-${user_id}`,
+  session_id: "s1",
+  user_id,
+  surprised: long,
+  protocol_change: long,
+  may_have_led: long,
+  submitted_at: submitted ? "2026-03-12T11:00:00.000Z" : null,
+  created_at: "2026-03-12T10:30:00.000Z",
+  updated_at: "2026-03-12T10:30:00.000Z",
+});
+
+/** Bruno ran the session; Carla co-rated it; Dina is a teammate who did neither. */
+const standing = (
+  over: Partial<Parameters<typeof reflectionStanding>[0]> = {},
+): ReflectionStanding =>
+  reflectionStanding({
+    userId: "u-bruno",
+    sessionOwnerId: "u-bruno",
+    observerNotes: [],
+    raterScores: [],
+    reflections: [],
+    ...over,
+  });
+
+describe("reflectionStanding", () => {
+  it("owes a reflection from the person who ran the session", () => {
+    const s = standing();
+    expect(s.tookPart).toBe(true);
+    expect(s.mine).toBeNull();
+    expect(s.owed).toBe(true);
+  });
+
+  it("owes nothing once the owner's reflection is submitted", () => {
+    const mine = reflection("u-bruno", true);
+    const s = standing({ reflections: [mine] });
+    expect(s.mine).toBe(mine);
+    expect(s.owed).toBe(false);
+  });
+
+  it("owes a reflection from a co-rater who has not written one", () => {
+    const s = standing({ userId: "u-carla", raterScores: [{ rater_id: "u-carla" }] });
+    expect(s.tookPart).toBe(true);
+    expect(s.owed).toBe(true);
+  });
+
+  it("owes a reflection from an observer who took notes", () => {
+    const s = standing({ userId: "u-carla", observerNotes: [{ author_id: "u-carla" }] });
+    expect(s.tookPart).toBe(true);
+    expect(s.owed).toBe(true);
+  });
+
+  it("owes nothing from a teammate who did not take part", () => {
+    const s = standing({
+      userId: "u-dina",
+      observerNotes: [{ author_id: "u-carla" }],
+      raterScores: [{ rater_id: "u-carla" }],
+    });
+    expect(s.tookPart).toBe(false);
+    expect(s.owed).toBe(false);
+  });
+
+  it("owes a reflection from that teammate once they start a draft", () => {
+    const s = standing({ userId: "u-dina", reflections: [reflection("u-dina", false)] });
+    expect(s.tookPart).toBe(false);
+    expect(s.owed).toBe(true);
+  });
+
+  it("owes nothing and took no part when nobody is signed in", () => {
+    const s = standing({ userId: null, sessionOwnerId: null, reflections: [reflection("u-bruno", true)] });
+    expect(s.tookPart).toBe(false);
+    expect(s.mine).toBeNull();
+    expect(s.owed).toBe(false);
+  });
+
+  it("lists only other people's submitted reflections", () => {
+    const s = standing({
+      userId: "u-dina",
+      reflections: [
+        reflection("u-bruno", true),
+        reflection("u-carla", false),
+        reflection("u-dina", true),
+        reflection("u-eva", true),
+      ],
+    });
+    expect(s.others.map((r) => r.user_id)).toEqual(["u-bruno", "u-eva"]);
+    expect(s.mine?.user_id).toBe("u-dina");
+  });
+});
+
+describe("describeReflections", () => {
+  const others = (n: number) =>
+    Array.from({ length: n }, (_, i) => reflection(`u-other-${i}`, true));
+  const mine = reflection("u-bruno", true);
+  const line = (s: Pick<ReflectionStanding, "mine" | "others">) =>
+    describeReflections({ tookPart: s.mine !== null, owed: false, ...s });
+
+  it("says yours is in, and how many others there are to read", () => {
+    expect(line({ mine, others: [] })).toBe("Yours is in.");
+    expect(line({ mine, others: others(1) })).toBe("Yours is in. 1 other to read.");
+    expect(line({ mine, others: others(3) })).toBe("Yours is in. 3 others to read.");
+  });
+
+  it("counts what someone not involved can read", () => {
+    expect(line({ mine: null, others: others(2) })).toBe("2 submitted.");
+    expect(line({ mine: null, others: others(1) })).toBe("1 submitted.");
+    expect(line({ mine: null, others: [] })).toBe("None you can read yet.");
+  });
+});

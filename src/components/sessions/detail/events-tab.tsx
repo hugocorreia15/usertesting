@@ -1,13 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EventTimeline } from "@/components/charts/event-timeline";
-import type { ErrorLog, TaskResultWithRelations } from "@/types";
-
-/** What went wrong: the kind the evaluator pressed, and the note if there is one. */
-function errorText(e: ErrorLog) {
-  const type = e.template_error_types;
-  return [type && `${type.code}: ${type.label}`, e.description].filter(Boolean).join(". ") || "No type recorded";
-}
+import { errorText } from "@/lib/session-page";
+import type { TaskResultWithRelations } from "@/types";
 
 // Timeline strips for tasks that logged events: where within each task
 // the errors (red diamonds) and hesitations (amber dots) occurred.
