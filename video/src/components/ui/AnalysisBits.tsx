@@ -108,7 +108,7 @@ export const ChartExportCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => 
           marginBottom: 30,
         }}
       >
-        <div style={{ fontSize: 30, fontWeight: 700 }}>Time on task</div>
+        <div style={{ fontSize: 30, fontWeight: 700 }}>Average time per task</div>
         <div style={{ display: "flex", gap: 14 }}>
           {["PNG 3x", "SVG"].map((label, i) => (
             <div
@@ -134,13 +134,7 @@ export const ChartExportCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => 
         height={280}
         delay={delay + 10}
         unit="s"
-        bars={[
-          { label: "Task 1", value: 42 },
-          { label: "Task 2", value: 96 },
-          { label: "Task 3", value: 58 },
-          { label: "Task 4", value: 71 },
-          { label: "Task 5", value: 35 },
-        ]}
+        bars={DEMO.taskTimes.map((value, i) => ({ label: `Task ${i + 1}`, value }))}
       />
     </Card>
   );
@@ -159,12 +153,12 @@ export const RoleCards: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
     {
       role: "Member",
       color: theme.part.analytics.strong,
-      can: ["Edit shared templates", "Read the org's sessions", "Tag and code answers"],
+      can: ["Edit shared templates", "Read their sessions", "Tag and code answers"],
     },
     {
       role: "Student",
       color: theme.part.participants.strong,
-      can: ["Full edit on assigned projects", "Read their own sessions", "Nothing else is visible"],
+      can: ["Full edit on assigned projects", "Read those sessions", "The rest stays hidden"],
     },
   ];
 
@@ -216,7 +210,7 @@ export const RoleCards: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
   );
 };
 
-/** Observer notes, timestamped against the running session. */
+/** Observer notes, each with the task it was written in. */
 export const ObserverCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
   const frame = useCurrentFrame();
 
@@ -257,7 +251,7 @@ export const ObserverCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
 
       {DEMO.observerNotes.map((n, i) => (
         <div
-          key={n.at}
+          key={n.task}
           style={{
             display: "flex",
             gap: 22,
@@ -268,13 +262,13 @@ export const ObserverCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
         >
           <span
             style={{
-              fontFamily: theme.font.mono,
               fontSize: 24,
               fontWeight: 700,
+              whiteSpace: "nowrap",
               color: theme.color.inkMuted,
             }}
           >
-            {n.at}
+            Task {n.task}
           </span>
           <span style={{ fontSize: 24, fontWeight: 500, lineHeight: 1.35 }}>
             {n.text}

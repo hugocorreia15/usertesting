@@ -92,7 +92,7 @@ export const copy = {
           },
           {
             heading: "Extra participant fields",
-            body: "Ask what this study needs to know, such as the participant's phone. The answers stay on their page.",
+            body: "Ask what this study needs to know, such as the participant's phone. You find the answers on their page.",
           },
         ],
       },
@@ -140,7 +140,7 @@ export const copy = {
           },
           {
             heading: "The next task waits",
-            body: "You can't close it until the participant answers the questions about the previous one.",
+            body: "On their own device, the participant answers about a task before you can close the next one.",
           },
         ],
       },
@@ -158,7 +158,7 @@ export const copy = {
           },
           {
             heading: "Questionnaires after the session",
-            body: "Choose from SUS for usability, NASA-TLX for effort and UEQ-S for the experience. The answers are scored for you.",
+            body: "Choose from SUS for usability, NASA-TLX for workload and UEQ-S for the experience. The answers are scored for you.",
           },
         ],
       },
@@ -176,11 +176,11 @@ export const copy = {
           },
           {
             heading: "The SUS score",
-            body: "The System Usability Scale goes up to 100. The 95% interval shows how sure the average is.",
+            body: "The System Usability Scale goes up to 100. The 95% interval shows how precise the average is.",
           },
           {
             heading: "All sessions together",
-            body: "Analytics joins a template's completed sessions. You see completion, task time, errors and SUS.",
+            body: "Analytics puts a template's completed sessions together. You see completion, task time, errors and SUS.",
           },
           {
             heading: "Agreement between 2 raters",
@@ -248,7 +248,7 @@ export const copy = {
         beats: [
           {
             heading: "Everyone inspects alone",
-            body: "Nobody sees your findings until you submit them, and you don't see theirs. A list read too early would shape what you look for.",
+            body: "You see each other's findings only after you submit your own. A list read too early would shape what you look for.",
           },
           {
             heading: "Merge the findings",
@@ -270,7 +270,7 @@ export const copy = {
           },
           {
             heading: "Build the consent text",
-            body: "Tick the standard sentences and write what your study is about. Beside them is the text a participant will read.",
+            body: "Tick the standard sentences and write what your study is about. If you promise no names, anonymize the participants before you share results.",
           },
           {
             heading: "What the participant agreed to",
@@ -288,11 +288,11 @@ export const copy = {
           },
           {
             heading: "A second rater",
-            body: "Someone else scores the finished session on their own. Where you differ, the score depends on who logged it.",
+            body: "Someone else scores the finished session on their own. Where your scores differ, the result depends on who logged it.",
           },
           {
             heading: "Reflect while it's fresh",
-            body: "The team answers 3 questions after the session. You read your teammates' answers only after you submit yours.",
+            body: "The team answers 3 questions after the session. Once you submit yours, you can read your teammates' answers, and the organization's owner can read yours.",
           },
         ],
       },
@@ -306,11 +306,11 @@ export const copy = {
           },
           {
             heading: "A model can suggest problems",
-            body: "It groups what several sessions have in common. It's off by default, and your team must write a problem of its own first.",
+            body: "It's off by default. It reads what your team wrote and logged, and participants' answers only if the study and their consent text allow it.",
           },
           {
             heading: "You decide what to keep",
-            body: "Nothing is added until you accept it. What you accept is marked as assisted, so everyone can tell it from your own work.",
+            body: "Nothing is added until you accept it. Your team can ask only after it writes a problem of its own.",
           },
         ],
       },

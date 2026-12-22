@@ -32,32 +32,35 @@ const FileGlyph: React.FC<{ label: string; color: string; size: number }> = ({
   </svg>
 );
 
+/** What a study can be taken away as. */
+export const EXPORTS = [
+  {
+    label: "PDF",
+    title: "PDF report",
+    sub: "Charts, timelines, task tables",
+    color: theme.color.danger,
+  },
+  {
+    label: "CSV",
+    title: "CSV bundle",
+    sub: "One flat file per table",
+    color: theme.color.button.success,
+  },
+  {
+    label: "JSON",
+    title: "JSON",
+    sub: "The whole study, one file",
+    color: theme.color.primary,
+  },
+];
+
 /** PDF, CSV, and JSON fanning out: nothing is locked in. */
 export const ExportCards: React.FC<{
   items?: { label: string; title: string; sub: string; color: string }[];
   delay?: number;
   cardWidth?: number;
 }> = ({
-  items = [
-    {
-      label: "PDF",
-      title: "PDF report",
-      sub: "Charts, timelines, task tables",
-      color: theme.color.danger,
-    },
-    {
-      label: "CSV",
-      title: "CSV bundle",
-      sub: "One flat file per table",
-      color: theme.color.button.success,
-    },
-    {
-      label: "JSON",
-      title: "JSON",
-      sub: "The whole study, one file",
-      color: theme.color.primary,
-    },
-  ],
+  items = EXPORTS,
   delay = 0,
   cardWidth = 340,
 }) => {
@@ -67,7 +70,7 @@ export const ExportCards: React.FC<{
     <div style={{ display: "flex", gap: 34 }}>
       {items.map((item, i) => {
         const start = delay + i * 12;
-        const tilt = (i - 1) * 4;
+        const tilt = (i - (items.length - 1) / 2) * 4;
         return (
           <div
             key={item.label}

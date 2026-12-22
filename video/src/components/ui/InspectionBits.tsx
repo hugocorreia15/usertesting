@@ -145,17 +145,17 @@ export const SynthesisCard: React.FC<{ delay?: number; width?: number }> = ({
 }) => {
   const frame = useCurrentFrame();
   const rows = [
-    { title: DEMO.synthesis.hit[0], outcome: "Hit in testing", tone: theme.part.participants.strong },
-    { title: DEMO.synthesis.hit[1], outcome: "Hit in testing", tone: theme.part.participants.strong },
+    { title: DEMO.synthesis.hit[0], outcome: "Participants hit it", tone: theme.part.participants.strong },
+    { title: DEMO.synthesis.hit[1], outcome: "Participants hit it", tone: theme.part.participants.strong },
     { title: DEMO.synthesis.notObserved, outcome: "Not observed", tone: theme.color.inkMuted },
-    { title: DEMO.synthesis.onlyTesting, outcome: "Only testing found it", tone: theme.part.analytics.strong },
+    { title: DEMO.synthesis.onlyTesting, outcome: "Found only in testing", tone: theme.part.analytics.strong },
   ];
 
   return (
     <Card name="Synthesis" delay={delay} style={{ width, padding: 38 }}>
       <div style={{ fontSize: 30, fontWeight: 700, marginBottom: 6 }}>After testing</div>
       <div style={{ fontSize: 21, color: theme.color.inkMuted, marginBottom: 24 }}>
-        Which predictions participants met, and what only testing found
+        Which predictions participants hit, and what only testing found
       </div>
       {rows.map((r, i) => (
         <div

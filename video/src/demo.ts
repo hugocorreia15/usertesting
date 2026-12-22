@@ -16,12 +16,16 @@ type DemoTask = {
 export const DEMO: {
   errorTypes: readonly { code: string; label: string }[];
   liveTask: { n: number; of: number; title: string; body: string; optimalSeconds: number; actions: number };
-  timelineTask: { n: number; title: string };
+  timelineTask: { n: number; title: string; seconds: number; errors: readonly number[]; hesitations: readonly number[] };
+  /** Average seconds on each task of the completed sessions. */
+  taskTimes: readonly number[];
+  sus: { score: number; margin: number };
   templateCard: { title: string; tasks: DemoTask[] };
   org: { name: string; groups: { name: string; students: number; projects: string[] }[] };
   classTeams: readonly [string, string, string];
   consentPurpose: string;
-  observerNotes: readonly { at: string; text: string }[];
+  consentClauses: readonly { label: string; sentence: string }[];
+  observerNotes: readonly { task: number; text: string }[];
   findings: readonly { who: string; text: string }[];
   mergedProblem: string;
   synthesis: { hit: readonly [string, string]; notObserved: string; onlyTesting: string };
@@ -41,7 +45,9 @@ export const DEMO: {
     optimalSeconds: 40,
     actions: 4,
   },
-  timelineTask: { n: 2, title: "Add a monthly pass" },
+  timelineTask: { n: 2, title: "Add a monthly pass", seconds: 131.6, errors: [40, 88], hesitations: [52, 101] },
+  taskTimes: [81, 135, 50, 15, 99],
+  sus: { score: 71, margin: 24.5 },
   templateCard: {
     title: "Transit ticket app",
     tasks: [
@@ -60,10 +66,28 @@ export const DEMO: {
   },
   classTeams: ["Team Aurora", "Team Boreal", "Team Cirrus"],
   consentPurpose: "This study records how you use a thermostat app.",
+  consentClauses: [
+    { label: "Taking part is voluntary", sentence: "Taking part is voluntary." },
+    {
+      label: "They may stop at any time",
+      sentence:
+        "You may stop at any time, without giving a reason, and nothing you have done so far will be used.",
+    },
+    {
+      label: "We are testing the system, not them",
+      sentence:
+        "We are testing the system, not you. There are no wrong answers, and any difficulty you have is useful to us.",
+    },
+    {
+      label: "Results are reported without names",
+      sentence:
+        "Results are reported without your name, and nothing that identifies you appears in any report.",
+    },
+  ],
   observerNotes: [
-    { at: "00:41", text: "Participant asked whether 21 was Celsius; Bruno said yes before she found the setting." },
-    { at: "01:18", text: "Stalled on the schedule screen for a minute; Bruno pointed at the Save icon." },
-    { at: "02:03", text: "Said away mode was easy, but only half turned it on." },
+    { task: 1, text: "Participant asked whether 21 was Celsius; Bruno said yes before she found the setting." },
+    { task: 2, text: "Stalled on the schedule screen for a minute; Bruno pointed at the Save icon." },
+    { task: 3, text: "Said away mode was easy, but only half turned it on." },
   ],
   findings: [
     { who: "Bruno", text: "Saving a schedule gives no confirmation" },

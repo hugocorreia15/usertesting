@@ -7,7 +7,7 @@ const ease = Easing.bezier(...EASE_OUT);
 
 /** The figures the app shows, for 5 shared tasks: kappa, then exact matches and the mean difference. */
 const ROWS = [
-  { metric: "Completion, kappa", value: "κ = 0.78", note: "Substantial" },
+  { metric: "Completion, kappa", value: "κ = 0.69", note: "substantial" },
   { metric: "Actions, exact match", value: "60%", note: "MAD 0.6" },
   { metric: "Errors, exact match", value: "80%", note: "MAD 0.2" },
   { metric: "SEQ, exact match", value: "60%", note: "MAD 0.4" },

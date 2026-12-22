@@ -124,10 +124,10 @@ export const CodeMatrix: React.FC<{ delay?: number; cell?: number }> = ({
                     fontFamily: theme.font.mono,
                     fontSize: 24,
                     fontWeight: 700,
-                    color: theme.color.ink,
+                    color: v === 0 ? theme.color.inkMuted : theme.color.ink,
                   }}
                 >
-                  {v === 0 ? "" : v}
+                  {v}
                 </div>
               </div>
             );

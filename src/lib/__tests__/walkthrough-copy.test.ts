@@ -30,6 +30,17 @@ const narration = (): Line[] => [
   ),
 ];
 
+/** The words of a heading that break sentence case: a capital inside it, or a small letter at its start. */
+const misCased = (text: string): string[] => {
+  const parts = text
+    .split(/\s+/)
+    .map((word) => word.replace(/^[("'\[]+|[.,?!)"'\]]+$/g, ""))
+    .flatMap((word) => (ALLOWED_CAPS.includes(word) ? [word] : word.split("-")));
+  return parts.filter((part, i) =>
+    i === 0 ? /^\p{Ll}/u.test(part) : /^\p{Lu}/u.test(part) && !ALLOWED_CAPS.includes(part),
+  );
+};
+
 const isBody = ({ path }: Line) => /\.(body|lead|sub)$/.test(path);
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 const sentences = (text: string) => text.split(/[.?!](?:\s|$)/).filter(Boolean).length;
@@ -52,14 +63,16 @@ describe("walkthrough copy", () => {
   });
 
   it("writes headings, titles and labels in sentence case", () => {
-    for (const line of narration().filter((l) => !isBody(l))) {
-      const capitalised = line.text
-        .split(/\s+/)
-        .slice(1)
-        .map((word) => word.replace(/[.,?!]+$/, ""))
-        .filter((word) => /^\p{Lu}/u.test(word) && !ALLOWED_CAPS.includes(word));
-      expect(capitalised, line.path).toEqual([]);
-    }
+    for (const line of narration().filter((l) => !isBody(l))) expect(misCased(line.text), line.path).toEqual([]);
+  });
+
+  it("knows a wrong capital when it sees one", () => {
+    expect(misCased("Observing, co-Rating and reflection")).toEqual(["Rating"]);
+    expect(misCased("Co-Rating")).toEqual(["Rating"]);
+    expect(misCased("Agreement (Between raters)")).toEqual(["Between"]);
+    expect(misCased("the PDF report")).toEqual(["the"]);
+    expect(misCased("NASA-TLX, UEQ-S and Cohen's kappa in English")).toEqual([]);
+    expect(misCased("3 raters")).toEqual([]);
   });
 
   it("keeps a heading to six words and a body to two sentences", () => {

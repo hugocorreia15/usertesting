@@ -24,13 +24,10 @@ export const EventTimeline: React.FC<{
   delay?: number;
 }> = ({
   taskLabel = `Task ${DEMO.timelineTask.n} · ${DEMO.timelineTask.title}`,
-  durationSeconds = 96,
+  durationSeconds = DEMO.timelineTask.seconds,
   events = [
-    { at: 12, kind: "hesitation" },
-    { at: 31, kind: "error" },
-    { at: 48, kind: "hesitation" },
-    { at: 63, kind: "error" },
-    { at: 79, kind: "hesitation" },
+    ...DEMO.timelineTask.errors.map((at) => ({ at, kind: "error" as const })),
+    ...DEMO.timelineTask.hesitations.map((at) => ({ at, kind: "hesitation" as const })),
   ],
   width = 980,
   delay = 0,
@@ -175,8 +172,8 @@ export const EventTimeline: React.FC<{
       >
         <span>0:00</span>
         <span>
-          {Math.floor(durationSeconds / 60)}:
-          {String(durationSeconds % 60).padStart(2, "0")}
+          {Math.floor(Math.round(durationSeconds) / 60)}:
+          {String(Math.round(durationSeconds) % 60).padStart(2, "0")}
         </span>
       </div>
 

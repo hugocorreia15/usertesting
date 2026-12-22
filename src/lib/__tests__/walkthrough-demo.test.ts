@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { TemplateWithRelations } from "@/types";
+import { CONSENT_CLAUSES } from "@/lib/consent-clauses";
+import { confidenceInterval95, mean } from "@/lib/stats";
+import { calculateSusScore } from "@/lib/sus";
+import type { TemplateWithRelations, TestSessionWithRelations } from "@/types";
 
 import { USERS } from "../../../scripts/help-screenshots/base";
 import { DB } from "../../../scripts/help-screenshots/fixtures";
@@ -9,6 +12,7 @@ import { copy } from "../../../video/src/copy/en";
 import { DEMO } from "../../../video/src/demo";
 
 const templates = DB.templates as TemplateWithRelations[];
+const sessions = DB.test_sessions as TestSessionWithRelations[];
 const groups = DB.org_groups as {
   id: string;
   name: string;
@@ -18,7 +22,7 @@ const organizations = DB.organizations as {
   name: string;
   organization_members: { user_id: string; role: string }[];
 }[];
-const observerNotes = DB.observer_notes as { session_id: string; note: string }[];
+const observerNotes = DB.observer_notes as { session_id: string; note: string; task_index: number }[];
 const findings = DB.inspection_findings as { evaluator_id: string; description: string; problem_id: string | null }[];
 const evaluators = DB.inspection_evaluators as { id: string; user_id: string }[];
 const problems = DB.inspection_problems as { id: string; title: string; test_outcome: string }[];
@@ -52,6 +56,31 @@ describe("the drawn parts of the walkthrough video", () => {
     expect(DEMO.liveTask.of).toBe(transitTemplate.template_tasks.length);
     expect(transitTask(DEMO.timelineTask.title)).toBeDefined();
     expect(DEMO.timelineTask.n).toBe(studyNumber(DEMO.timelineTask.title));
+  });
+
+  // These stand beside pictures of the same study: the session page and Analytics.
+  it("draws the times, events and score that the pictures show", () => {
+    const { n, seconds, errors, hesitations } = DEMO.timelineTask;
+    const first = sessions.find((s) => s.id === "tr-s1")!;
+    const result = first.task_results.find((r) => r.sort_order === n - 1)!;
+    expect(Number(result.time_seconds)).toBe(seconds);
+    expect(result.error_logs.map((e) => e.timestamp_seconds)).toEqual(errors);
+    expect(result.hesitation_logs.map((h) => h.timestamp_seconds)).toEqual(hesitations);
+
+    const counted = sessions.filter(
+      (s) => s.template_id === first.template_id && s.status === "completed" && s.sus_answers.length > 0,
+    );
+    const times = transitTemplate.template_tasks.map((_, i) =>
+      mean(counted.map((s) => Number(s.task_results.find((r) => r.sort_order === i)!.time_seconds))),
+    );
+    expect(DEMO.taskTimes).toEqual(times.map(Math.round));
+
+    const interval = confidenceInterval95(counted.map((s) => calculateSusScore(s.sus_answers)!))!;
+    expect(DEMO.sus).toEqual({ score: interval.mean, margin: Math.round(interval.margin * 10) / 10 });
+  });
+
+  it("builds the consent text from the app's own sentences", () => {
+    for (const clause of DEMO.consentClauses) expect(CONSENT_CLAUSES).toContainEqual(expect.objectContaining(clause));
   });
 
   it("draws a template from the fixtures, with its own tasks", () => {
@@ -93,10 +122,8 @@ describe("the drawn parts of the walkthrough video", () => {
   });
 
   it("shows observer notes a fixture session has", () => {
-    // The times are invented: the fixtures date a note, they do not time it within the task.
-    expect(DEMO.observerNotes.map((n) => n.at)).toEqual(["00:41", "01:18", "02:03"]);
-    expect(DEMO.observerNotes.map((n) => n.text)).toEqual(
-      observerNotes.filter((n) => n.session_id === "s1").map((n) => n.note),
+    expect(DEMO.observerNotes).toEqual(
+      observerNotes.filter((n) => n.session_id === "s1").map((n) => ({ task: n.task_index + 1, text: n.note })),
     );
   });
 

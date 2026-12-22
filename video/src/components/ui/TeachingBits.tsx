@@ -91,12 +91,6 @@ export const ConsentBuilder: React.FC<{ delay?: number; width?: number }> = ({
 }) => {
   const frame = useCurrentFrame();
   const part = usePart();
-  const clauses = [
-    "Taking part is voluntary",
-    "They may stop at any time",
-    "We are testing the system, not them",
-    "Results are reported without names",
-  ];
 
   return (
     <Card name="Consent" delay={delay} style={{ width, padding: 40 }}>
@@ -109,7 +103,7 @@ export const ConsentBuilder: React.FC<{ delay?: number; width?: number }> = ({
 
       <div style={{ display: "flex", gap: 26 }}>
         <div style={{ flex: 1 }}>
-          {clauses.map((c, i) => (
+          {DEMO.consentClauses.map(({ label: c }, i) => (
             <div
               key={c}
               style={{
@@ -165,9 +159,7 @@ export const ConsentBuilder: React.FC<{ delay?: number; width?: number }> = ({
             What a participant will read
           </div>
           <div style={{ fontSize: 20, lineHeight: 1.5, color: theme.color.ink }}>
-            {DEMO.consentPurpose} Taking part is
-            voluntary. You may stop at any time, without giving a reason. We are
-            testing the system, not you. Results are reported without your name.
+            {[DEMO.consentPurpose, ...DEMO.consentClauses.map((c) => c.sentence)].join(" ")}
           </div>
         </div>
       </div>
@@ -215,17 +207,45 @@ export const ReflectionCard: React.FC<{ delay?: number; width?: number }> = ({
   );
 };
 
-/** One row per project: what each team has actually produced. */
+type Tone = "good" | "warn" | "muted" | "action" | "plain";
+
+const TONES: Record<Tone, string> = {
+  good: theme.color.good,
+  warn: theme.color.warningInk,
+  muted: theme.color.inkMuted,
+  action: theme.color.primary,
+  plain: theme.color.ink,
+};
+
+/** Coloured as the app does it: complete, partial, and nothing yet, which only warns where it is required. */
+const ratio = (done: number, of: number, required = false): [string, Tone] => [
+  `${done}/${of}`,
+  done === of ? "good" : done === 0 && !required ? "muted" : "warn",
+];
+
+/** One row per project, in the app's order: waiting for the instructor, then warnings, then the rest. */
 export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
   delay = 0,
   width = 1020,
 }) => {
   const frame = useCurrentFrame();
   const cols = ["Inspection", "Protocol", "Review", "Sessions", "Consent", "Reflected"];
-  const rows = [
-    { team: DEMO.classTeams[0], cells: ["Merged, 31%", "Clear", "Approved", "6", "6/6", "6/6"], flag: null },
-    { team: DEMO.classTeams[1], cells: ["3 of 4 in", "1 warning", "Waiting", "2", "2/2", "1/2"], flag: "Waiting for your review" },
-    { team: DEMO.classTeams[2], cells: ["None", "2 warnings", "Off", "4", "1/4", "0/4"], flag: "1 session without consent" },
+  const [aurora, boreal, cirrus] = DEMO.classTeams;
+  const rows: { team: string; cells: [string, Tone][]; flag?: [string, Tone] }[] = [
+    {
+      team: boreal,
+      cells: [["3/4 passes", "plain"], ["1 warning", "warn"], ["Awaiting you", "action"], ["2", "plain"], ratio(2, 2, true), ratio(1, 2)],
+      flag: ["Waiting for your review", "action"],
+    },
+    {
+      team: cirrus,
+      cells: [["None", "muted"], ["2 warnings", "warn"], ["Off", "muted"], ["4", "plain"], ratio(1, 4, true), ratio(0, 4)],
+      flag: ["3 sessions without consent on file", "warn"],
+    },
+    {
+      team: aurora,
+      cells: [["Merged", "good"], ["Clean", "good"], ["Approved", "good"], ["6", "plain"], ratio(6, 6, true), ratio(6, 6)],
+    },
   ];
 
   return (
@@ -240,8 +260,7 @@ export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
           <div
             key={c}
             style={{
-              // "Merged, 31%" is the one long cell.
-              flex: j === 0 ? 1.35 : 1,
+              flex: j === 0 || j === 2 ? 1.25 : 1,
               fontSize: 17,
               fontWeight: 700,
               color: theme.color.inkMuted,
@@ -265,24 +284,21 @@ export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
             opacity: fadeIn(frame, delay + 22 + i * 16),
           }}
         >
-          <div style={{ width: 190 }}>
+          <div style={{ width: 190, paddingRight: 14 }}>
             <div style={{ fontSize: 22, fontWeight: 600 }}>{r.team}</div>
             {r.flag && (
-              <div style={{ fontSize: 16, color: theme.color.warningInk, marginTop: 4 }}>
-                {r.flag}
+              <div style={{ fontSize: 16, color: TONES[r.flag[1]], marginTop: 4 }}>
+                {r.flag[0]}
               </div>
             )}
           </div>
-          {r.cells.map((cell, j) => (
+          {r.cells.map(([cell, tone], j) => (
             <div
               key={j}
               style={{
-                flex: j === 0 ? 1.35 : 1,
+                flex: j === 0 || j === 2 ? 1.25 : 1,
                 fontSize: 20,
-                color:
-                  cell.includes("warning") || cell === "None" || cell.startsWith("1/4") || cell.startsWith("0/")
-                    ? theme.color.warningInk
-                    : theme.color.ink,
+                color: TONES[tone],
               }}
             >
               {cell}
@@ -302,8 +318,8 @@ export const SuggestionCard: React.FC<{ delay?: number; width?: number }> = ({
 }) => {
   const frame = useCurrentFrame();
   const groups = [
-    { title: DEMO.suggestions[0], meta: "3 sessions, H2, severity 3" },
-    { title: DEMO.suggestions[1], meta: "2 sessions, H6, severity 2" },
+    { title: DEMO.suggestions[0], meta: "3 sessions, H2, severity 3, partly from what participants wrote" },
+    { title: DEMO.suggestions[1], meta: "2 sessions, H6, severity 2, partly from what participants wrote" },
   ];
 
   return (
