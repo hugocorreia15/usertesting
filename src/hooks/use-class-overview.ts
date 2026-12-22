@@ -8,6 +8,7 @@ import {
   type GroupRow,
   type InspectionRow,
   type RaterScoreRow,
+  type SessionReviewRow,
   type SessionRow,
   type TaskResultRow,
 } from "@/lib/class-overview";
@@ -66,7 +67,7 @@ export function useClassOverview(orgId: string | undefined, enabled = true) {
       // An empty `in` list is a wasted round trip that returns nothing.
       const none = <T>() => Promise.resolve([] as T[]);
 
-      const [raterScores, notes, reflections, inspections] = await Promise.all([
+      const [raterScores, notes, reflections, sessionReviews, inspections] = await Promise.all([
         completedIds.length
           ? rows<RaterScoreRow>(
               supabase
@@ -88,6 +89,14 @@ export function useClassOverview(orgId: string | undefined, enabled = true) {
                 .in("session_id", completedIds),
             )
           : none<{ session_id: string; submitted_at: string | null }>(),
+        completedIds.length
+          ? rows<SessionReviewRow>(
+              supabase
+                .from("session_review_messages")
+                .select("session_id, seq, author_role, decision")
+                .in("session_id", completedIds),
+            )
+          : none<SessionReviewRow>(),
         templateIds.length
           ? rows<InspectionRow>(
               supabase
@@ -140,6 +149,7 @@ export function useClassOverview(orgId: string | undefined, enabled = true) {
         inspections,
         evaluators,
         findings,
+        sessionReviews,
       };
       return classOverview(data);
     },

@@ -3,6 +3,7 @@ import {
   classOverview,
   projectStatus,
   type ClassData,
+  type SessionReviewRow,
   type SessionRow,
 } from "../class-overview";
 import type { TemplateTask, TemplateWithRelations } from "@/types";
@@ -79,6 +80,7 @@ const empty = (over: Partial<ClassData> = {}): ClassData => ({
   inspections: [],
   evaluators: [],
   findings: [],
+  sessionReviews: [],
   ...over,
 });
 
@@ -318,13 +320,94 @@ describe("classOverview", () => {
       noSessions: 2,
       withWarnings: 1,
       consentGaps: 0,
+      repliesWaiting: 0,
     });
   });
 
   it("handles an organization with no projects", () => {
     expect(classOverview(empty())).toEqual({
       projects: [],
-      summary: { projects: 0, awaitingReview: 0, noSessions: 0, withWarnings: 0, consentGaps: 0 },
+      summary: { projects: 0, awaitingReview: 0, noSessions: 0, withWarnings: 0, consentGaps: 0, repliesWaiting: 0 },
     });
+  });
+});
+
+describe("instructor review", () => {
+  const post = (
+    session_id: string,
+    seq: number,
+    author_role: SessionReviewRow["author_role"],
+    decision: SessionReviewRow["decision"] = null,
+  ): SessionReviewRow => ({ session_id, seq, author_role, decision });
+  const t = template("p");
+  const overview = (sessions: SessionRow[], sessionReviews: SessionReviewRow[]) =>
+    classOverview(empty({ templates: [t], sessions, sessionReviews }));
+  const three = [session("s1", "p"), session("s2", "p"), session("s3", "p")];
+
+  it("shows nothing waiting on a class with no posts", () => {
+    const { projects, summary } = overview(three, []);
+    expect(projects[0].reviewed).toEqual({ done: 0, of: 3 });
+    expect(projects[0].waitingForReply).toEqual([]);
+    expect(texts(projects[0]).some((x) => x.includes("reply"))).toBe(false);
+    expect(summary.repliesWaiting).toBe(0);
+  });
+
+  it("counts decisions on counted sessions, not on pilots, and not bare comments", () => {
+    const { projects } = overview(
+      [...three, session("pilot", "p", { is_pilot: true })],
+      [post("s1", 1, "instructor", "fine"), post("s2", 2, "instructor"), post("pilot", 3, "instructor", "redo")],
+    );
+    expect(projects[0].reviewed).toEqual({ done: 1, of: 3 });
+  });
+
+  it("counts a session with two decisions once", () => {
+    const { projects } = overview(three, [
+      post("s1", 1, "instructor", "redo"),
+      post("s1", 2, "instructor", "fine"),
+    ]);
+    expect(projects[0].reviewed).toEqual({ done: 1, of: 3 });
+  });
+
+  it("waits only while the team spoke last", () => {
+    const team = post("s1", 1, "team");
+    expect(overview(three, [team]).projects[0].waitingForReply).toEqual(["s1"]);
+    expect(overview(three, [post("s1", 2, "instructor"), team]).projects[0].waitingForReply).toEqual([]);
+  });
+
+  it("waits on a pilot too", () => {
+    const { projects, summary } = overview(
+      [session("pilot", "p", { is_pilot: true })],
+      [post("pilot", 1, "team")],
+    );
+    expect(projects[0].waitingForReply).toEqual(["pilot"]);
+    expect(texts(projects[0])).toContain("1 session waiting for your reply");
+    expect(summary.repliesWaiting).toBe(1);
+  });
+
+  it("asks for the replies before the warnings, linking the oldest session", () => {
+    const calm = template("calm", { name: "A calm project" });
+    const warned = template("warned", {
+      name: "B warned",
+      template_tasks: [task("a", { description: null })],
+    });
+    const waiting = template("waiting", { name: "C waiting" });
+    const { projects } = classOverview(
+      empty({
+        templates: [calm, warned, waiting],
+        sessions: [
+          session("new", "waiting", { completed_at: "2026-09-12T11:00:00Z", consent_accepted_at: null }),
+          session("old", "waiting", { completed_at: "2026-09-11T11:00:00Z" }),
+        ],
+        sessionReviews: [post("new", 1, "team"), post("old", 2, "team")],
+      }),
+    );
+    expect(projects.map((p) => p.templateId)).toEqual(["waiting", "warned", "calm"]);
+    expect(projects[0].waitingForReply).toEqual(["old", "new"]);
+    expect(projects[0].attention[0]).toEqual({
+      level: "action",
+      text: "2 sessions waiting for your reply",
+      sessionId: "old",
+    });
+    expect(projects[0].attention.map((a) => a.level)).toContain("warn");
   });
 });

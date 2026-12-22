@@ -17,6 +17,7 @@
  *   treating "error" as a judgement    sessions co-rated, and the kappa
  *   moderating without leading         sessions someone else observed
  *   reflecting on the session          sessions with a submitted reflection
+ *   acting on formative feedback       sessions the instructor gave a decision on
  *
  * Two rows of that table are deliberately absent, because the platform cannot
  * see them: whether a report states its uncertainty, and whether a warning was
@@ -36,7 +37,9 @@ import { reviewTemplate } from "@/lib/protocol-review";
 import { sessionAgreement } from "@/lib/agreement";
 import { summarizeInspection, type InspectionPass } from "@/lib/inspection";
 import type { ReviewMode, ReviewStatus } from "@/lib/review-gate";
+import { waitingOnInstructor } from "@/lib/session-review";
 import type { InspectionStatus, TemplateWithRelations } from "@/types";
+import type { SessionReviewDecision } from "@/types/database";
 
 export interface SessionRow {
   id: string;
@@ -83,6 +86,13 @@ export interface FindingRow {
   severity: number | null;
 }
 
+export interface SessionReviewRow {
+  session_id: string;
+  seq: number;
+  author_role: "instructor" | "team";
+  decision: SessionReviewDecision | null;
+}
+
 export interface GroupRow {
   id: string;
   name: string;
@@ -101,6 +111,7 @@ export interface ClassData {
   inspections: InspectionRow[];
   evaluators: EvaluatorRow[];
   findings: FindingRow[];
+  sessionReviews: SessionReviewRow[];
 }
 
 export type AttentionLevel = "action" | "warn" | "info";
@@ -108,6 +119,8 @@ export type AttentionLevel = "action" | "warn" | "info";
 export interface Attention {
   level: AttentionLevel;
   text: string;
+  /** When set, the text links to this session. */
+  sessionId?: string;
 }
 
 export interface Ratio {
@@ -134,6 +147,9 @@ export interface ProjectStatus {
   coRated: Ratio & { meanKappa: number | null };
   observed: Ratio;
   reflected: Ratio;
+  reviewed: Ratio;
+  /** Sessions where the team spoke last, oldest completed first. */
+  waitingForReply: string[];
   attention: Attention[];
 }
 
@@ -143,6 +159,8 @@ export interface ClassSummary {
   noSessions: number;
   withWarnings: number;
   consentGaps: number;
+  /** Projects with a session waiting. */
+  repliesWaiting: number;
 }
 
 /** Below this kappa, agreement on completion is at best "fair" (Landis and Koch). */
@@ -249,12 +267,33 @@ export function projectStatus(template: TemplateWithRelations, data: ClassData):
     of: counted.length,
   };
 
+  const decidedIds = new Set(
+    data.sessionReviews.filter((r) => r.decision !== null).map((r) => r.session_id),
+  );
+  const reviewed: Ratio = {
+    done: counted.filter((s) => decidedIds.has(s.id)).length,
+    of: counted.length,
+  };
+
+  // Pilots included: a team waiting for an answer is waiting either way.
+  const waitingForReply = completed
+    .filter((s) => waitingOnInstructor(data.sessionReviews.filter((r) => r.session_id === s.id)))
+    .sort((a, b) => (a.completed_at ?? "").localeCompare(b.completed_at ?? ""))
+    .map((s) => s.id);
+
   // ── what to act on ────────────────────────────────────────
   const attention: Attention[] = [];
   const review = { mode: template.review_mode, status: template.review_status };
 
   if (review.mode !== "off" && review.status === "submitted") {
     attention.push({ level: "action", text: "Waiting for your review" });
+  }
+  if (waitingForReply.length > 0) {
+    attention.push({
+      level: "action",
+      text: `${plural(waitingForReply.length, "session")} waiting for your reply`,
+      sessionId: waitingForReply[0],
+    });
   }
   if (inspection.state === "collecting" && inspection.submitted < inspection.evaluators) {
     attention.push({
@@ -315,6 +354,8 @@ export function projectStatus(template: TemplateWithRelations, data: ClassData):
     coRated,
     observed,
     reflected,
+    reviewed,
+    waitingForReply,
     attention,
   };
 }
@@ -348,6 +389,7 @@ export function classOverview(data: ClassData): {
         .length,
       withWarnings: projects.filter((p) => p.protocolWarnings > 0).length,
       consentGaps: projects.filter((p) => p.consent.of > p.consent.done).length,
+      repliesWaiting: projects.filter((p) => p.waitingForReply.length > 0).length,
     },
   };
 }

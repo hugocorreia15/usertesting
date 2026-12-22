@@ -71,6 +71,7 @@ function Summary({
 }) {
   const items: { label: string; value: number; tone: "action" | "warn" | "plain" }[] = [
     { label: "waiting for your review", value: summary.awaitingReview, tone: "action" },
+    { label: "with a session waiting for your reply", value: summary.repliesWaiting, tone: "action" },
     { label: "with protocol warnings", value: summary.withWarnings, tone: "warn" },
     { label: "with sessions missing consent", value: summary.consentGaps, tone: "warn" },
     { label: "with no sessions yet", value: summary.noSessions, tone: "plain" },
@@ -105,6 +106,7 @@ const COLUMNS: { key: string; label: string; tip: string }[] = [
   { key: "corated", label: "Co-rated", tip: "Sessions scored by a second rater, and the mean Cohen's kappa on completion." },
   { key: "observed", label: "Observed", tip: "Sessions where someone else took observer notes." },
   { key: "reflected", label: "Reflected", tip: "Sessions with at least one submitted reflection." },
+  { key: "reviewed", label: "Reviewed", tip: "Completed sessions you have given a decision on." },
 ];
 
 function ProjectTable({ projects }: { projects: ProjectStatus[] }) {
@@ -225,6 +227,9 @@ function ProjectTable({ projects }: { projects: ProjectStatus[] }) {
               <TableCell>
                 <RatioCell ratio={p.reflected} />
               </TableCell>
+              <TableCell>
+                <RatioCell ratio={p.reviewed} />
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -278,7 +283,17 @@ function AttentionList({ items }: { items: Attention[] }) {
               )}
             />
           )}
-          <span className={cn(a.level === "action" && "font-medium text-primary")}>{a.text}</span>
+          {a.sessionId ? (
+            <Link
+              to="/sessions/$sessionId"
+              params={{ sessionId: a.sessionId }}
+              className="rounded-sm font-medium text-primary underline underline-offset-4 outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              {a.text}
+            </Link>
+          ) : (
+            <span className={cn(a.level === "action" && "font-medium text-primary")}>{a.text}</span>
+          )}
         </li>
       ))}
     </ul>
