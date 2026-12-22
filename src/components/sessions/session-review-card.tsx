@@ -107,17 +107,21 @@ function ReviewCard({ session, taskResults }: CardProps) {
   const { user } = useAuth();
   const inOrg = session.org_id !== null;
   const orgs = useMyOrgs({ enabled: inOrg });
-  const onTeam = useOnSessionTeam(session.id, !!user);
   const reflections = useSessionReflections(session.id);
   // Here, above everything that decides what to draw, so nothing read again
   // can lose it.
   const [draft, setDraft] = useState(EMPTY_DRAFT);
 
-  const members = orgs.data?.find((o) => o.id === session.org_id)?.organization_members ?? [];
-  const orgRole: OrgRole = members.find((m) => m.user_id === user?.id)?.role ?? "none";
+  const members = orgs.data?.find((o) => o.id === session.org_id)?.organization_members;
+  const orgRole: OrgRole = members?.find((m) => m.user_id === user?.id)?.role ?? "none";
+  const roleKnown = !!user && (!inOrg || orgs.data !== undefined);
+  // An owner is the instructor whoever is on the team, so theirs neither waits
+  // for this answer nor fails with it.
+  const isOwner = orgRole === "owner";
+  const onTeam = useOnSessionTeam(session.id, !!user && !isOwner);
   const viewer =
-    user && (!inOrg || orgs.data) && onTeam.data !== undefined
-      ? reviewViewer({ orgRole, onTeam: onTeam.data })
+    roleKnown && (isOwner || onTeam.data !== undefined)
+      ? reviewViewer({ orgRole, onTeam: onTeam.data ?? false })
       : null;
 
   const submitted = reflections.data?.filter((r) => r.submitted_at);
@@ -132,7 +136,7 @@ function ReviewCard({ session, taskResults }: CardProps) {
   // reflections: when they cannot be read, only their number is missing.
   const deciding = [
     ...(inOrg ? [orgs] : []),
-    onTeam,
+    ...(roleKnown && !isOwner ? [onTeam] : []),
     ...(viewer === null || viewer === "instructor" ? [] : [reflections]),
   ];
   const undecided = deciding.find(unread);
@@ -164,7 +168,7 @@ function ReviewCard({ session, taskResults }: CardProps) {
           <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
             {count.data > 0
-              ? "Your instructor has written about this session. Submit your reflection above to read it."
+              ? "There is a review thread on this session. Submit your reflection above to read it."
               : `Your instructor's review of this session will appear here. You can read it${
                   viewer === "team" ? ", and ask about the session," : ""
                 } once you have submitted your reflection.`}
@@ -249,13 +253,15 @@ function Thread({
   messages: SessionReviewMessage[];
   viewer: ReviewViewer;
   userId: string;
-  members: OrganizationMember[];
+  /** Undefined when there is no list: no organization, or not one of the viewer's. */
+  members: OrganizationMember[] | undefined;
   taskResults: TaskResultWithRelations[];
 }) {
   const authorOf = (m: SessionReviewMessage) => {
     if (m.author_id === userId) return "You";
     if (m.author_role === "instructor" && viewer !== "instructor") return "Your instructor";
-    const member = m.author_id ? members.find((x) => x.user_id === m.author_id) : undefined;
+    if (!members) return "A member";
+    const member = members.find((x) => x.user_id === m.author_id);
     if (!member) return "A former member";
     return member.member_email?.split("@")[0] || "A member";
   };
@@ -483,7 +489,9 @@ function Composer({
       )}
 
       <p className="text-xs text-muted-foreground">
-        Posts stay as written. To change a decision, give a new one.
+        {instructor
+          ? "Posts stay as written. To change a decision, give a new one."
+          : "Posts stay as written."}
       </p>
     </div>
   );

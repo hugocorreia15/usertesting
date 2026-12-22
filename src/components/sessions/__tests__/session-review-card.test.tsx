@@ -166,7 +166,7 @@ const settle = (how: "onSuccess" | "onError", arg?: unknown) =>
 const EMPTY =
   "No review yet. Comment on the whole session or on one task, and give a decision when you are ready.";
 const LOCKED_POSTS =
-  "Your instructor has written about this session. Submit your reflection above to read it.";
+  "There is a review thread on this session. Submit your reflection above to read it.";
 const TASK_2 = "Task 2: Create a weekday heating schedule";
 
 beforeEach(() => {
@@ -402,6 +402,8 @@ describe("the team", () => {
     expect(screen.queryByText("Decision")).toBeNull();
     expect(screen.queryByRole("button", { name: "Fine as it is" })).toBeNull();
     expect(textBox()!.placeholder).toBe("Reply to your instructor");
+    expect(screen.getByText("Posts stay as written.")).toBeTruthy();
+    expect(screen.queryByText(/To change a decision/)).toBeNull();
     write("We will.");
     press("Post reply");
     expect(calls.mutate.mock.lastCall![0]).toEqual({
@@ -458,9 +460,14 @@ describe("a session outside any organization", () => {
   });
 
   it("still shows the thread it has, with no composer", () => {
-    world.thread = answered([post(1)]);
+    world.thread = answered([post(1), byTeam(2, "carla"), byTeam(3, null)]);
     render(card(personal));
-    expect(posts()).toHaveLength(1);
+    // With no list of members, nobody can be said to have left it.
+    expect(posts().map((li) => li.querySelector("[data-slot=author]")!.textContent)).toEqual([
+      "Your instructor",
+      "A member",
+      "A member",
+    ]);
     expect(textBox()).toBeNull();
   });
 
@@ -487,7 +494,37 @@ describe("a session outside any organization", () => {
 });
 
 describe("what is not known yet, or cannot be read", () => {
+  it("calls nobody a former member of an organization whose list it does not have", () => {
+    as("bruno", true);
+    world.orgs = answered([]);
+    world.reflections = answered([reflection("bruno")]);
+    world.thread = answered([byTeam(1, "carla")]);
+    render(card());
+    expect(screen.getByText("A member")).toBeTruthy();
+    expect(screen.queryByText("A former member")).toBeNull();
+  });
+
+  it.each([
+    ["pending", pending],
+    ["failed", failed("timeout")],
+  ])("does not make an owner wait for the team: %s", (_, onTeam) => {
+    world.onTeam = onTeam;
+    render(card());
+    expect(textBox()).toBeTruthy();
+    expect(button("Fine as it is").disabled).toBe(false);
+    expect(screen.queryByText(/Could not load/)).toBeNull();
+  });
+
+  it("shows no error from the team call while the role is still being read", () => {
+    world.orgs = pending;
+    world.onTeam = failed("timeout");
+    const { container } = render(card());
+    expect(container.innerHTML).toBe("");
+  });
+
   it("shows nothing until the role and the team are known", () => {
+    as("bruno", true);
+    world.reflections = answered([reflection("bruno")]);
     world.orgs = pending;
     const { container, rerender } = render(card());
     expect(container.innerHTML).toBe("");
@@ -495,9 +532,9 @@ describe("what is not known yet, or cannot be read", () => {
     world.onTeam = pending;
     rerender(card());
     expect(container.innerHTML).toBe("");
-    world.onTeam = answered(false);
+    world.onTeam = answered(true);
     rerender(card());
-    expect(button("Fine as it is")).toBeTruthy();
+    expect(textBox()).toBeTruthy();
   });
 
   it("shows nothing until the reader's reflection is known", () => {
