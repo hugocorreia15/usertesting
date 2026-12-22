@@ -276,6 +276,9 @@ export function TemplateForm({
                   onChange={(e) => setRepoUrl(e.target.value)}
                   placeholder="https://github.com/org/project"
                 />
+                <p className="text-xs text-muted-foreground">
+                  With a GitHub address, problems from an inspection or a test can be opened as issues there.
+                </p>
               </div>
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">

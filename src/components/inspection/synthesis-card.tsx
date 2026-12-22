@@ -17,13 +17,22 @@ import { useSessionsByTemplate } from "@/hooks/use-sessions";
 import {
   useAddTestProblem,
   useDeleteTestProblem,
+  useLinkProblemIssue,
   useSetProblemOutcome,
   useSynthesis,
   useToggleEvidence,
 } from "@/hooks/use-synthesis";
+import { ProblemIssue, type ProblemIssueProps } from "@/components/inspection/problem-issue";
+import { issueFacts, type IssueContext, type ProblemRef } from "@/lib/issue-draft";
 import { summarizeSynthesis, type TestOutcome } from "@/lib/synthesis";
 import { SEVERITY, severityShort } from "@/components/inspection/severity";
-import type { InspectionProblem, ProblemEvidence } from "@/types";
+import type {
+  Heuristic,
+  InspectionFinding,
+  InspectionProblem,
+  InspectionSubjectKind,
+  ProblemEvidence,
+} from "@/types";
 import { cn } from "@/lib/utils";
 
 const OUTCOMES: { value: TestOutcome; label: string }[] = [
@@ -37,6 +46,62 @@ interface SessionChip {
   label: string;
 }
 
+/** The names an issue must not carry, or why they are not known yet. */
+type Names = readonly string[] | "loading" | "failed";
+
+const NAMES_LOADING = "Loading the study's participants...";
+const NAMES_FAILED =
+  "Could not load the study's participants, so issues can't be opened yet. Reload the page.";
+
+/**
+ * One problem's way to an issue. Each row saves on its own, so that one save
+ * does not look like another. Without the participants' names the text cannot
+ * be checked, so until they are read nothing can be opened.
+ */
+function RowIssue({
+  issueRef,
+  context,
+  inspectionId,
+  templateId,
+  repoUrl,
+  names,
+}: {
+  issueRef: ProblemRef;
+  context: IssueContext;
+  inspectionId: string;
+  templateId: string;
+  repoUrl: ProblemIssueProps["repoUrl"];
+  names: Names;
+}) {
+  const link = useLinkProblemIssue();
+  const linkedUrl = issueRef.problem.issue_url ?? null;
+
+  const save = (issueUrl: string | null) => {
+    const problemId = issueRef.problem.id;
+    link.mutate(
+      issueRef.kind === "predicted"
+        ? { kind: "predicted", problemId, inspectionId, issueUrl }
+        : { kind: "test_only", problemId, templateId, issueUrl },
+      {
+        onSuccess: () => toast.success(issueUrl ? "Issue linked" : "Issue link removed"),
+        onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not save"),
+      },
+    );
+  };
+
+  return (
+    <ProblemIssue
+      facts={issueFacts(issueRef, context)}
+      repoUrl={repoUrl}
+      people={typeof names === "string" ? [] : names}
+      linkedUrl={linkedUrl}
+      saving={link.isPending}
+      onSaveLink={save}
+      disabledReason={names === "loading" ? NAMES_LOADING : names === "failed" ? NAMES_FAILED : null}
+    />
+  );
+}
+
 /**
  * The last stage of an inspection: which predicted problems participants
  * actually ran into, and what testing found that nobody predicted.
@@ -45,13 +110,23 @@ export function SynthesisCard({
   inspectionId,
   templateId,
   problems,
+  subjectKind,
+  findings,
+  heuristics,
+  evaluatorCount,
+  study,
 }: {
   inspectionId: string;
   templateId: string;
   problems: InspectionProblem[];
+  subjectKind: InspectionSubjectKind;
+  findings: InspectionFinding[];
+  heuristics: Pick<Heuristic, "id" | "code" | "name">[];
+  evaluatorCount: number;
+  study: { name: string; repoUrl: string | null; tasks: IssueContext["tasks"] };
 }) {
   const { data } = useSynthesis(templateId);
-  const { data: sessions } = useSessionsByTemplate(templateId);
+  const { data: sessions, isError: sessionsFailed } = useSessionsByTemplate(templateId);
   const setOutcome = useSetProblemOutcome();
   const toggle = useToggleEvidence();
   const addProblem = useAddTestProblem();
@@ -70,6 +145,33 @@ export function SynthesisCard({
     outcomes: problems.map((p) => p.test_outcome),
     testOnlyCount: testProblems.length,
   });
+  // Every session's participant, pilots and unfinished ones too. Names already
+  // held stay good when a later read fails, and an open dialog stays open.
+  const names: Names = sessions
+    ? sessions.flatMap((s) => (s.participants?.name ? [s.participants.name] : []))
+    : sessionsFailed
+      ? "failed"
+      : "loading";
+  const issueContext: IssueContext = {
+    studyName: study.name,
+    detailsUrl: `${window.location.origin}/inspections/${inspectionId}`,
+    heuristics,
+    findings,
+    evaluatorCount,
+    evidence,
+    countedSessionIds: new Set(chips.map((c) => c.id)),
+    tasks: study.tasks,
+  };
+  const issueButton = (issueRef: ProblemRef) => (
+    <RowIssue
+      issueRef={issueRef}
+      context={issueContext}
+      inspectionId={inspectionId}
+      templateId={templateId}
+      repoUrl={study.repoUrl}
+      names={names}
+    />
+  );
   const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v * 100)}%`);
 
   const evidenceFor = (match: (e: ProblemEvidence) => boolean) => evidence.filter(match);
@@ -153,6 +255,12 @@ export function SynthesisCard({
           </p>
         </div>
 
+        {names === "failed" && (
+          <p role="alert" className="text-xs text-destructive">
+            {NAMES_FAILED}
+          </p>
+        )}
+
         <div className="space-y-2">
           <p className="font-medium">Predicted by the inspection ({problems.length})</p>
           <ul className="space-y-2">
@@ -161,27 +269,30 @@ export function SynthesisCard({
               return (
                 <li key={p.id} className="space-y-2 rounded-md border p-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span>{p.title}</span>
-                    <Select
-                      value={p.test_outcome}
-                      onValueChange={(v) =>
-                        setOutcome.mutate(
-                          { inspectionId, problemId: p.id, outcome: v as TestOutcome },
-                          { onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not save") },
-                        )
-                      }
-                    >
-                      <SelectTrigger className="h-8 w-44">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {OUTCOMES.map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <span className="min-w-0 wrap-anywhere">{p.title}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {subjectKind !== "comparator" && issueButton({ kind: "predicted", problem: p })}
+                      <Select
+                        value={p.test_outcome}
+                        onValueChange={(v) =>
+                          setOutcome.mutate(
+                            { inspectionId, problemId: p.id, outcome: v as TestOutcome },
+                            { onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not save") },
+                          )
+                        }
+                      >
+                        <SelectTrigger className="h-8 w-44">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {OUTCOMES.map((o) => (
+                            <SelectItem key={o.value} value={o.value}>
+                              {o.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                   {p.test_outcome === "confirmed" && sessionToggles(rows, { inspectionProblemId: p.id })}
                   {p.test_outcome === "confirmed" && rows.length === 0 && chips.length > 0 && (
@@ -204,20 +315,24 @@ export function SynthesisCard({
               return (
                 <li key={t.id} className="space-y-2 rounded-md border p-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span>
+                    <span className="min-w-0 wrap-anywhere">
                       {t.title}
                       <Badge variant="outline" className="ml-2 text-xs">
                         {severityShort(t.severity)}
                       </Badge>
                     </span>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      tooltip="Remove this problem"
-                      onClick={() => deleteProblem.mutate({ templateId, id: t.id })}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    {/* No wrap: a long issue label is cut short before the bin drops a line. */}
+                    <div className="flex min-w-0 max-w-full items-center gap-2">
+                      {issueButton({ kind: "test_only", problem: t })}
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        tooltip="Remove this problem"
+                        onClick={() => deleteProblem.mutate({ templateId, id: t.id })}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                   {sessionToggles(rows, { testProblemId: t.id })}
                 </li>

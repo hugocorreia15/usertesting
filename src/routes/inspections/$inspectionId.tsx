@@ -42,7 +42,7 @@ import {
 import { InspectionMetrics } from "@/components/inspection/inspection-metrics";
 import { SynthesisCard } from "@/components/inspection/synthesis-card";
 import { SuggestionsCard } from "@/components/inspection/suggestions-card";
-import { useMyOrgs } from "@/hooks/use-orgs";
+import { useGroupRepoUrl, useMyOrgs } from "@/hooks/use-orgs";
 import { useTemplate } from "@/hooks/use-templates";
 import { SEVERITY, severityShort } from "@/components/inspection/severity";
 import type { InspectionPass } from "@/lib/inspection";
@@ -60,6 +60,7 @@ function InspectionPage() {
   // Model suggestions are off unless the study's organization opted in.
   const { data: template } = useTemplate(data?.inspection.template_id);
   const { data: orgs } = useMyOrgs();
+  const { data: groupRepoUrl } = useGroupRepoUrl(template?.org_group_id);
   const aiEnabled = !!orgs?.find((o) => o.id === template?.org_id)?.ai_suggestions_enabled;
 
   const join = useJoinInspection();
@@ -250,6 +251,15 @@ function InspectionPage() {
             inspectionId={inspectionId}
             templateId={inspection.template_id}
             problems={problems}
+            subjectKind={inspection.subject_kind}
+            findings={findings}
+            heuristics={heuristics}
+            evaluatorCount={evaluators.length}
+            study={{
+              name: template?.name ?? inspection.subject_name,
+              repoUrl: template?.repo_url ?? groupRepoUrl ?? null,
+              tasks: template?.template_tasks ?? [],
+            }}
           />
         )}
 

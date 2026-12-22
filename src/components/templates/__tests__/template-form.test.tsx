@@ -28,6 +28,14 @@ const selectTab = (name: RegExp | string) => {
 };
 
 describe("TemplateForm sections", () => {
+  it("says what a GitHub repository link is for", () => {
+    renderForm();
+    const hint = screen.getByText(
+      "With a GitHub address, problems from an inspection or a test can be opened as issues there.",
+    );
+    expect(hint.parentElement).toBe(screen.getByLabelText("Repository URL (optional)").parentElement);
+  });
+
   it("opens on Basics with the other sections closed", () => {
     renderForm();
     expect(screen.getByLabelText("Template Name")).toBeTruthy();
