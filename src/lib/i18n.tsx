@@ -65,6 +65,20 @@ const en = {
     consentChanged:
       "The information above was updated while this page was open. Please read it again and confirm.",
   },
+  screening: {
+    title: "A few questions first",
+    hint: "These help us find the right people for this study. If you can't take part, nothing you answer here is kept.",
+    answerAll: "Answer every question to continue.",
+    checking: "Checking...",
+    checkFailed: "We couldn't check your answers. Check your connection and try again.",
+    thanksTitle: "Thank you for your interest",
+    notEligible: "This study is looking for people with a different profile, so you can't take part this time.",
+    groupFull: "We already have enough people who answered as you did, so you can't take part this time.",
+    studyFullTitle: "This study is full",
+    studyFull: "It already has everyone it needs.",
+    nothingKept: "Nothing you entered has been kept.",
+    closePage: "You can close this page.",
+  },
   live: {
     loadingSession: "Loading session...",
     sessionComplete: "Session Complete",
@@ -210,6 +224,20 @@ const pt: Dict = {
     consentRequired: "Confirme o seu consentimento para continuar.",
     consentChanged:
       "A informação acima foi atualizada enquanto esta página estava aberta. Leia-a novamente e confirme.",
+  },
+  screening: {
+    title: "Primeiro, algumas perguntas",
+    hint: "Ajudam-nos a encontrar as pessoas certas para este estudo. Se não puder participar, nada do que responder aqui fica guardado.",
+    answerAll: "Responda a todas as perguntas para continuar.",
+    checking: "A verificar...",
+    checkFailed: "Não foi possível verificar as respostas. Verifique a ligação e tente novamente.",
+    thanksTitle: "Agradecemos o seu interesse",
+    notEligible: "Este estudo procura pessoas com outro perfil, por isso desta vez não poderá participar.",
+    groupFull: "Já temos pessoas suficientes com respostas como as suas, por isso desta vez não poderá participar.",
+    studyFullTitle: "Este estudo já está completo",
+    studyFull: "Já tem todas as pessoas de que precisa.",
+    nothingKept: "Nada do que introduziu ficou guardado.",
+    closePage: "Pode fechar esta página.",
   },
   live: {
     loadingSession: "A carregar a sessão...",

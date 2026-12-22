@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -18,16 +18,34 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useInvitationByCode, useJoinSession } from "@/hooks/use-invitations";
+import {
+  useInvitationByCode,
+  useJoinSession,
+  useScreenInvitation,
+} from "@/hooks/use-invitations";
 import { useSessionByJoinCode } from "@/hooks/use-participant-sessions";
 import { ParticipantLiveView } from "@/components/participant/participant-live-view";
 import { Loader2 } from "lucide-react";
 import { useLang, format } from "@/lib/i18n";
 import { LangToggle } from "@/components/participant/lang-toggle";
+import {
+  ScreeningOutcomeCard,
+  ScreeningStep,
+  STEP_TITLE,
+  STEP_TITLE_RING,
+} from "@/components/participant/screening-step";
 import { ParticipantFieldInput } from "@/components/participants/participant-field-input";
 import { toast } from "sonner";
 import { setParticipantCodes } from "@/lib/supabase";
 import { ConsentTextChangedError, hasConsentText } from "@/lib/consent-record";
+import {
+  fieldsAfterScreening,
+  joinStep,
+  ScreeningCheckFailedError,
+  ScreeningRefusedError,
+  takesPlaceFirst,
+  type RefusalOutcome,
+} from "@/lib/screening";
 
 export const Route = createFileRoute("/join/$code")({
   // Runs before any query on this route. Participant-facing RLS is
@@ -82,6 +100,44 @@ function JoinPage() {
   const [tickedText, setTickedText] = useState<string | null>(null);
   const [consentChanged, setConsentChanged] = useState(false);
   const [fieldsShown, setFieldsShown] = useState(false);
+
+  // Screening questions and limits (migration 071). The attempt id names one
+  // try at a place: it stays the same for every retry, and is made again only
+  // when a screening answer changes.
+  const screenInvitation = useScreenInvitation();
+  const [attempt, setAttempt] = useState(() => crypto.randomUUID());
+  const [screeningAnswers, setScreeningAnswers] = useState<Record<string, string>>({});
+  const [admitted, setAdmitted] = useState(false);
+  const [refusal, setRefusal] = useState<RefusalOutcome | null>(null);
+  const [refusedAfterAnswers, setRefusedAfterAnswers] = useState(false);
+  // True once a Join may have taken their place: it was sent, whether or not
+  // an answer came back. A refusal is shown whatever this says.
+  const [holdsPlace, setHoldsPlace] = useState(false);
+  // The count before their place was taken, which orders their tasks. A later
+  // read of the link may include them.
+  const countBeforePlace = useRef<number | null>(null);
+
+  const step = invitation
+    ? joinStep({
+        invitation,
+        templateFields: invitation.templates.template_participant_fields ?? [],
+        admitted,
+        refusal,
+        holdsPlace,
+      })
+    : null;
+
+  // When one step replaces another, the keyboard goes to the new title. The
+  // first one shown is left alone.
+  const page = useRef<HTMLDivElement>(null);
+  const shownStep = useRef<string | null>(null);
+  useEffect(() => {
+    if (!step) return;
+    if (shownStep.current && shownStep.current !== step.kind) {
+      page.current?.querySelector<HTMLElement>("[data-step-title]")?.focus();
+    }
+    shownStep.current = step.kind;
+  }, [step?.kind]);
 
   const {
     register,
@@ -153,7 +209,9 @@ function JoinPage() {
   }
 
   // ── No invitation found ──
-  if (invitationError || !invitation) {
+  // Once their place may be taken, a later read that fails must not replace
+  // the form they are about to send again.
+  if ((invitationError && !holdsPlace) || !invitation || !step) {
     return (
       <div className="mx-auto max-w-2xl pt-12">
         <Card>
@@ -177,6 +235,47 @@ function JoinPage() {
   );
   const fields = invitation.collected_fields;
   const has = (f: string) => fields.includes(f);
+  const screeningFieldIds = invitation.screening_field_ids ?? [];
+
+  if (step.kind === "refused" || step.kind === "full" || step.kind === "unavailable") {
+    return (
+      <div ref={page} className="mx-auto max-w-2xl space-y-2 pt-12">
+        <div className="flex justify-end">
+          <LangToggle />
+        </div>
+        <ScreeningOutcomeCard
+          outcome={
+            step.kind === "refused" ? step.outcome : step.kind === "full" ? "full" : "closed"
+          }
+          afterAnswers={refusedAfterAnswers || admitted}
+        />
+      </div>
+    );
+  }
+
+  const changeAnswers = (next: Record<string, string>) => {
+    setScreeningAnswers(next);
+    setAttempt(crypto.randomUUID());
+  };
+
+  const onContinue = async () => {
+    try {
+      const outcome = await screenInvitation.mutateAsync({
+        code: invitation.code,
+        answers: screeningAnswers,
+        attempt,
+      });
+      if (outcome === "admitted") {
+        setAdmitted(true);
+      } else {
+        setRefusedAfterAnswers(true);
+        setRefusal(outcome);
+      }
+    } catch (err) {
+      console.error("Screening check failed:", err);
+      toast.error(dict.screening.checkFailed);
+    }
+  };
 
   const onSubmit = async (data: JoinFormValues) => {
     if (has("name") && !data.name?.trim()) return;
@@ -186,9 +285,18 @@ function JoinPage() {
       return;
     }
     setSaving(true);
+    const placeFirst = takesPlaceFirst(invitation);
+    if (placeFirst) {
+      countBeforePlace.current ??= invitation.response_count;
+      setHoldsPlace(true);
+    }
     try {
       const session = await joinSession.mutateAsync({
-        invitation,
+        invitation: {
+          ...invitation,
+          response_count: countBeforePlace.current ?? invitation.response_count,
+        },
+        place: placeFirst ? { attempt, answers: screeningAnswers } : undefined,
         participant: {
           name: data.name || "placeholder",
           email: data.email || undefined,
@@ -211,6 +319,11 @@ function JoinPage() {
         replace: true,
       });
     } catch (err: any) {
+      if (err instanceof ScreeningRefusedError) {
+        setRefusedAfterAnswers(true);
+        setRefusal(err.outcome);
+        return;
+      }
       if (err instanceof ConsentTextChangedError) {
         // Nothing was kept. Show the study's text as it is now and ask for
         // the tick again.
@@ -221,6 +334,10 @@ function JoinPage() {
         return;
       }
       console.error("Join session failed:", err);
+      if (err instanceof ScreeningCheckFailedError) {
+        toast.error(dict.screening.checkFailed);
+        return;
+      }
       toast.error(err?.message || dict.join.joinFailed);
     } finally {
       setSaving(false);
@@ -234,18 +351,37 @@ function JoinPage() {
   const showConsentChanged =
     consentChanged || (tickedText !== null && !consentGiven);
   const hasAnyField = fields.length > 0;
-  const customFields = [...(template.template_participant_fields ?? [])].sort(
+  const templateFields = template.template_participant_fields ?? [];
+  const customFields = fieldsAfterScreening(templateFields, screeningFieldIds).sort(
     (a, b) => a.sort_order - b.sort_order,
   );
+  const questions = screeningFieldIds.flatMap((id) =>
+    templateFields.filter((f) => f.id === id),
+  );
+  // The first title under the page's own on the details step.
+  const firstTitle = needsConsent
+    ? "consent"
+    : hasAnyField
+      ? "info"
+      : customFields.length > 0
+        ? "more"
+        : "page";
+  const titleProps = (which: typeof firstTitle) =>
+    step.kind === "details" && firstTitle === which ? STEP_TITLE : {};
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 pt-12">
+    <div ref={page} className="mx-auto max-w-2xl space-y-6 pt-12">
       <div className="space-y-2">
         <div className="flex justify-end">
           <LangToggle />
         </div>
         <div className="text-center">
-          <h1 className="text-balance text-2xl font-bold">{dict.join.title}</h1>
+          <h1
+            {...titleProps("page")}
+            className={`text-balance text-2xl font-bold ${STEP_TITLE_RING}`}
+          >
+            {dict.join.title}
+          </h1>
           <p className="mt-1 text-muted-foreground">
             {dict.join.evaluator}: {invitation.evaluator_name}
           </p>
@@ -270,180 +406,203 @@ function JoinPage() {
         </CardContent>
       </Card>
 
-      <form onSubmit={handleSubmit(onSubmit)}>
-        {needsConsent && (
-          <Card className="mb-4">
-            <CardHeader>
-              <CardTitle className="text-lg">
-                {dict.join.consentTitle}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-                {consentText}
-              </p>
-              {showConsentChanged && (
-                <p role="alert" className="text-sm font-medium text-destructive">
-                  {dict.join.consentChanged}
+      {step.kind === "screening" ? (
+        <ScreeningStep
+          questions={questions}
+          answers={screeningAnswers}
+          onAnswersChange={changeAnswers}
+          onContinue={onContinue}
+          checking={screenInvitation.isPending}
+        />
+      ) : (
+        <form onSubmit={handleSubmit(onSubmit)}>
+          {needsConsent && (
+            <Card className="mb-4">
+              <CardHeader>
+                <CardTitle
+                  {...titleProps("consent")}
+                  className={`text-lg ${STEP_TITLE_RING}`}
+                >
+                  {dict.join.consentTitle}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+                  {consentText}
                 </p>
-              )}
-              <label className="flex items-start gap-2 text-sm">
-                <Checkbox
-                  checked={consentGiven}
-                  onCheckedChange={(c) => {
-                    setTickedText(c === true ? (template.consent_text ?? "") : null);
-                    if (c === true) setConsentChanged(false);
-                  }}
-                  aria-describedby="consent-text"
-                />
-                <span id="consent-text">{dict.join.consentAgree}</span>
-              </label>
-            </CardContent>
-          </Card>
-        )}
-        {hasAnyField && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">{dict.join.yourInfo}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                {has("name") && (
-                  <div className="space-y-2">
-                    <Label htmlFor="name">{dict.join.name}</Label>
-                    <Input
-                      id="name"
-                      placeholder={dict.join.namePlaceholder}
-                      {...register("name")}
-                    />
-                  </div>
+                {showConsentChanged && (
+                  <p role="alert" className="text-sm font-medium text-destructive">
+                    {dict.join.consentChanged}
+                  </p>
                 )}
-                {has("email") && (
-                  <div className="space-y-2">
-                    <Label htmlFor="email">{dict.join.email}</Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      placeholder="email@example.com"
-                      {...register("email")}
-                    />
-                    {errors.email && (
-                      <p className="text-xs text-destructive">{dict.join.emailInvalid}</p>
-                    )}
-                  </div>
-                )}
-                {has("age") && (
-                  <div className="space-y-2">
-                    <Label htmlFor="age">{dict.join.age}</Label>
-                    <Input
-                      id="age"
-                      type="number"
-                      {...register("age")}
-                    />
-                  </div>
-                )}
-                {has("gender") && (
-                  <div className="space-y-2">
-                    <Label id="gender-label">{dict.join.gender}</Label>
-                    <Select
-                      value={watch("gender")}
-                      onValueChange={(v) => setValue("gender", v)}
-                    >
-                      <SelectTrigger
-                        className={"w-full"}
-                        aria-labelledby="gender-label"
-                      >
-                        <SelectValue placeholder={dict.join.selectGender} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="male">{dict.join.male}</SelectItem>
-                        <SelectItem value="female">{dict.join.female}</SelectItem>
-                        <SelectItem value="other">{dict.join.other}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                {has("occupation") && (
-                  <div className="space-y-2">
-                    <Label htmlFor="occupation">{dict.join.occupation}</Label>
-                    <Input
-                      id="occupation"
-                      {...register("occupation")}
-                    />
-                  </div>
-                )}
-                {has("tech_proficiency") && (
-                  <div className="space-y-2">
-                    <Label id="tech-label">{dict.join.techProficiency}</Label>
-                    <Select
-                      value={watch("tech_proficiency")}
-                      onValueChange={(v) => setValue("tech_proficiency", v)}
-                    >
-                      <SelectTrigger
-                        className={"w-full"}
-                        aria-labelledby="tech-label"
-                      >
-                        <SelectValue placeholder={dict.join.selectLevel} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="low">{dict.join.low}</SelectItem>
-                        <SelectItem value="medium">{dict.join.medium}</SelectItem>
-                        <SelectItem value="high">{dict.join.high}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-              </div>
-              {has("notes") && (
-                <div className="space-y-2">
-                  <Label htmlFor="notes">{dict.join.notes}</Label>
-                  <Textarea
-                    id="notes"
-                    rows={3}
-                    {...register("notes")}
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox
+                    checked={consentGiven}
+                    onCheckedChange={(c) => {
+                      setTickedText(c === true ? (template.consent_text ?? "") : null);
+                      if (c === true) setConsentChanged(false);
+                    }}
+                    aria-describedby="consent-text"
                   />
+                  <span id="consent-text">{dict.join.consentAgree}</span>
+                </label>
+              </CardContent>
+            </Card>
+          )}
+          {hasAnyField && (
+            <Card>
+              <CardHeader>
+                <CardTitle
+                  {...titleProps("info")}
+                  className={`text-lg ${STEP_TITLE_RING}`}
+                >
+                  {dict.join.yourInfo}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {has("name") && (
+                    <div className="space-y-2">
+                      <Label htmlFor="name">{dict.join.name}</Label>
+                      <Input
+                        id="name"
+                        placeholder={dict.join.namePlaceholder}
+                        {...register("name")}
+                      />
+                    </div>
+                  )}
+                  {has("email") && (
+                    <div className="space-y-2">
+                      <Label htmlFor="email">{dict.join.email}</Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        placeholder="email@example.com"
+                        {...register("email")}
+                      />
+                      {errors.email && (
+                        <p className="text-xs text-destructive">{dict.join.emailInvalid}</p>
+                      )}
+                    </div>
+                  )}
+                  {has("age") && (
+                    <div className="space-y-2">
+                      <Label htmlFor="age">{dict.join.age}</Label>
+                      <Input
+                        id="age"
+                        type="number"
+                        {...register("age")}
+                      />
+                    </div>
+                  )}
+                  {has("gender") && (
+                    <div className="space-y-2">
+                      <Label id="gender-label">{dict.join.gender}</Label>
+                      <Select
+                        value={watch("gender")}
+                        onValueChange={(v) => setValue("gender", v)}
+                      >
+                        <SelectTrigger
+                          className={"w-full"}
+                          aria-labelledby="gender-label"
+                        >
+                          <SelectValue placeholder={dict.join.selectGender} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="male">{dict.join.male}</SelectItem>
+                          <SelectItem value="female">{dict.join.female}</SelectItem>
+                          <SelectItem value="other">{dict.join.other}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  {has("occupation") && (
+                    <div className="space-y-2">
+                      <Label htmlFor="occupation">{dict.join.occupation}</Label>
+                      <Input
+                        id="occupation"
+                        {...register("occupation")}
+                      />
+                    </div>
+                  )}
+                  {has("tech_proficiency") && (
+                    <div className="space-y-2">
+                      <Label id="tech-label">{dict.join.techProficiency}</Label>
+                      <Select
+                        value={watch("tech_proficiency")}
+                        onValueChange={(v) => setValue("tech_proficiency", v)}
+                      >
+                        <SelectTrigger
+                          className={"w-full"}
+                          aria-labelledby="tech-label"
+                        >
+                          <SelectValue placeholder={dict.join.selectLevel} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="low">{dict.join.low}</SelectItem>
+                          <SelectItem value="medium">{dict.join.medium}</SelectItem>
+                          <SelectItem value="high">{dict.join.high}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                 </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {customFields.length > 0 && (
-          <Card className="mt-4">
-            <CardHeader>
-              <CardTitle className="text-lg">{dict.join.additionalInfo}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                {customFields.map((field) => (
-                  <div key={field.id} className="space-y-2">
-                    <Label id={`pf-${field.id}-label`} htmlFor={`pf-${field.id}`}>
-                      {field.label}
-                    </Label>
-                    <ParticipantFieldInput
-                      field={field}
-                      value={customValues[field.id] ?? ""}
-                      onChange={(next) =>
-                        setCustomValues((v) => ({ ...v, [field.id]: next }))
-                      }
-                      selectPlaceholder={dict.join.selectOption}
+                {has("notes") && (
+                  <div className="space-y-2">
+                    <Label htmlFor="notes">{dict.join.notes}</Label>
+                    <Textarea
+                      id="notes"
+                      rows={3}
+                      {...register("notes")}
                     />
                   </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
+                )}
+              </CardContent>
+            </Card>
+          )}
 
-        <div className="flex justify-end pt-4">
-          <Button
-            type="submit"
-            disabled={saving || (needsConsent && !consentGiven)}
-          >
-            {saving ? dict.join.joining : dict.join.join}
-          </Button>
-        </div>
-      </form>
+          {customFields.length > 0 && (
+            <Card className="mt-4">
+              <CardHeader>
+                <CardTitle
+                  {...titleProps("more")}
+                  className={`text-lg ${STEP_TITLE_RING}`}
+                >
+                  {dict.join.additionalInfo}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {customFields.map((field) => (
+                    <div key={field.id} className="space-y-2">
+                      <Label id={`pf-${field.id}-label`} htmlFor={`pf-${field.id}`}>
+                        {field.label}
+                      </Label>
+                      <ParticipantFieldInput
+                        field={field}
+                        value={customValues[field.id] ?? ""}
+                        onChange={(next) =>
+                          setCustomValues((v) => ({ ...v, [field.id]: next }))
+                        }
+                        selectPlaceholder={dict.join.selectOption}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="flex justify-end pt-4">
+            <Button
+              type="submit"
+              disabled={saving || (needsConsent && !consentGiven)}
+            >
+              {saving ? dict.join.joining : dict.join.join}
+            </Button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }
