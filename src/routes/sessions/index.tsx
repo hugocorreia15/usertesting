@@ -23,7 +23,7 @@ import { useFirstSteps } from "@/hooks/use-first-steps";
 import { useSessionTapes } from "@/hooks/use-session-tapes";
 import { useDeleteSession, useSessions, useSessionsRealtime } from "@/hooks/use-sessions";
 import type { SessionStatus } from "@/lib/constants";
-import { readyTemplate } from "@/lib/first-steps";
+import { readyTemplate, studentProject } from "@/lib/first-steps";
 import { latestFirst } from "@/lib/session-date";
 import { participantName } from "@/lib/participant-name";
 
@@ -105,7 +105,7 @@ function SessionsPage() {
           The sessions could not be read. Check the connection and reload the page.
         </p>
       ) : sessions?.length === 0 && !stepsLoading ? (
-        <SessionsEmpty ready={readyTemplate(plan)} />
+        <SessionsEmpty ready={readyTemplate(plan)} student={studentProject(plan)} />
       ) : (
         <section aria-label="Sessions" className="overflow-hidden rounded-xl border bg-card shadow-sm">
           {/* An empty list stays loading until the first steps know what it should say next. */}

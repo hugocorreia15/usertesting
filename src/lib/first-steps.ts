@@ -214,4 +214,15 @@ export function readyTemplate(plan: FirstStepsPlan | null | undefined): StepTemp
   return first.template ?? null;
 }
 
+/**
+ * Undefined unless the plan is a student's. Their project, with tasks or
+ * without, is the project step's template; null while none has been given.
+ */
+export function studentProject(
+  plan: FirstStepsPlan | null | undefined,
+): { project: StepTemplate | null } | undefined {
+  if (plan?.audience !== "student") return undefined;
+  return { project: plan.steps[0].template ?? null };
+}
+
 export const hiddenKey = (userId: string) => `avalux-first-steps-hidden-${userId}`;

@@ -94,6 +94,15 @@ describe("the empty session list", () => {
   });
 });
 
+describe("the empty session list of a student", () => {
+  it("does not send one without a project to write a template", () => {
+    h.steps.plan = waitingPlan;
+    render(<SessionsPage />);
+    expect(screen.getByText(/Your instructor has not given you a project yet/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "New template" })).toBeNull();
+  });
+});
+
 describe.each([
   ["All Templates", page(AllTemplates)],
   ["My Templates", page(MyTemplates)],

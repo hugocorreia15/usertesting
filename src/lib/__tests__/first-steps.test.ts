@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   planFirstSteps,
   readyTemplate,
+  studentProject,
   type FirstStepsInput,
   type StepInvitation,
   type StepMembership,
@@ -236,5 +237,27 @@ describe("planFirstSteps", () => {
     expect(steps[1].invitation).toBeUndefined();
     expect(steps[2].session?.id).toBe("started-old");
     expect(steps[3].session?.id).toBe("started-old");
+  });
+});
+
+describe("studentProject", () => {
+  const memberships = [member("o1", "student")];
+  const project = (tasks: number) => tpl({ id: "p1", user_id: "teacher", org_id: "o1", tasks });
+
+  it("is undefined for an evaluator, and while there is no plan", () => {
+    expect(studentProject(planFirstSteps(input({ templates: [ready] })))).toBeUndefined();
+    expect(studentProject(undefined)).toBeUndefined();
+    expect(studentProject(null)).toBeUndefined();
+  });
+
+  it("has no project for a student still waiting, even with a template of their own", () => {
+    expect(studentProject(planFirstSteps(input({ memberships, templates: [ready] })))).toEqual({ project: null });
+  });
+
+  it("names the project, with tasks or without", () => {
+    for (const tasks of [0, 3]) {
+      const plan = planFirstSteps(input({ memberships, templates: [project(tasks)] }));
+      expect(studentProject(plan)?.project?.id).toBe("p1");
+    }
   });
 });

@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TemplatesEmpty } from "@/components/templates/templates-empty";
 import { useFirstSteps } from "@/hooks/use-first-steps";
+import { studentProject } from "@/lib/first-steps";
 import {
   Dialog,
   DialogClose,
@@ -96,7 +97,7 @@ function TemplatesPage() {
       )}
       {templates?.length === 0 && !stepsLoading && (
         <TemplatesEmpty
-          studentWaiting={plan?.audience === "student" && plan.steps[0].variant === "waiting"}
+          studentWaiting={studentProject(plan)?.project === null}
         />
       )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
