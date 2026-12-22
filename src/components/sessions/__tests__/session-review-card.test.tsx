@@ -161,7 +161,11 @@ const typeTime = (text: string) => fireEvent.change(time()!, { target: { value: 
 const posts = () => within(screen.getByRole("list")).getAllByRole("listitem");
 /** Runs a callback the card gave with its last post, as the mutation would. */
 const settle = (how: "onSuccess" | "onError", arg?: unknown) =>
-  act(() => calls.mutate.mock.lastCall![1][how](arg));
+  act(() => {
+    const callbacks = calls.mutate.mock.lastCall![1];
+    callbacks[how](arg);
+    callbacks.onSettled?.();
+  });
 
 const EMPTY =
   "No review yet. Comment on the whole session or on one task, and give a decision when you are ready.";
@@ -197,6 +201,12 @@ describe("the instructor", () => {
       expect(button(name).disabled, name).toBe(true);
     }
     expect(button("Fine as it is").disabled).toBe(false);
+    // Said on the page too: a tooltip does not open on a touch screen.
+    expect(
+      screen.getByText(
+        "To run it again, say what to do differently. To discuss it in class, say what you want to discuss.",
+      ),
+    ).toBeTruthy();
 
     fireEvent.keyDown(about(), { key: "Enter" });
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
@@ -232,7 +242,9 @@ describe("the instructor", () => {
     write("Here.");
     pick(TASK_2);
     typeTime("1:5");
-    expect(screen.getByText("Write the time as minutes and seconds, like 1:05.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Write the time as minutes and seconds, like 1:05.",
+    );
     for (const name of ["Post comment", "Fine as it is", "Run it again", "Discuss in class"]) {
       expect(button(name).disabled, name).toBe(true);
     }

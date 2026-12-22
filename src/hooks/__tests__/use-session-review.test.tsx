@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 /**
@@ -101,6 +101,36 @@ describe("usePostSessionReview", () => {
     await expect(result.current.mutateAsync(input)).rejects.toMatchObject({
       message: "session not found",
     });
+  });
+});
+
+describe("while the thread is read again after a post", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("stays pending, but not for longer than ten seconds", async () => {
+    vi.useFakeTimers();
+    let read = async (): Promise<unknown> => [];
+    const { result } = renderHook(
+      () => ({
+        post: usePostSessionReview(),
+        thread: useQuery({ queryKey: ["session-review", "s1"], queryFn: () => read() }),
+      }),
+      { wrapper },
+    );
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(result.current.thread.data).toEqual([]);
+
+    // A connection that never answers.
+    read = () => new Promise(() => {});
+    act(() =>
+      result.current.post.mutate({
+        sessionId: "s1", body: "text", decision: null, taskId: null, timerSeconds: null,
+      }),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(9_000));
+    expect(result.current.post.isPending).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(1_100));
+    expect(result.current.post.isSuccess).toBe(true);
   });
 });
 

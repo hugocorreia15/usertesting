@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CheckCircle2, Lock, MessagesSquare, RotateCcw, Send } from "lucide-react";
 import { toast } from "sonner";
 import { HelpButton } from "@/components/help/help-button";
@@ -225,7 +225,7 @@ function Frame({ badge, children }: { badge?: React.ReactNode; children: React.R
 function LoadError({ error }: { error: unknown }) {
   const message = messageOf(error);
   return (
-    <p className="text-destructive">
+    <p role="alert" className="text-destructive">
       {message ? `Could not load this review: ${message}` : "Could not load this review."}
     </p>
   );
@@ -340,6 +340,10 @@ function Composer({
   setDraft: React.Dispatch<React.SetStateAction<Draft>>;
 }) {
   const post = usePostSessionReview();
+  // `isPending` is known only at the next render, and two clicks can come
+  // before it.
+  const sending = useRef(false);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const taskId = draft.about === WHOLE_SESSION ? null : draft.about;
   const moment = parseMoment(draft.time);
   const input = { body: draft.body, taskId, timerSeconds: moment.seconds };
@@ -353,7 +357,20 @@ function Composer({
   const refusal = (decision: SessionReviewDecision | null) =>
     badTime ?? validateReviewPost({ ...input, decision });
 
+  // A button that becomes disabled drops the keyboard on the page's body. It
+  // goes back to the text, unless the person has moved on to something else.
+  const returnFocus = () => {
+    const text = textRef.current;
+    const at = document.activeElement;
+    const lost = !at || at === document.body;
+    if (text && (lost || text.closest("[data-slot=card]")?.contains(at))) {
+      text.focus({ preventScroll: true });
+    }
+  };
+
   const send = (decision: SessionReviewDecision | null) => {
+    if (sending.current) return;
+    sending.current = true;
     const done = decision
       ? "Decision posted"
       : instructor || asking
@@ -367,6 +384,10 @@ function Composer({
           toast.success(done);
         },
         onError: (e: unknown) => toast.error(messageOf(e) ?? "Could not post"),
+        onSettled: () => {
+          sending.current = false;
+          returnFocus();
+        },
       },
     );
   };
@@ -430,12 +451,13 @@ function Composer({
         </div>
       )}
       {badTime && (
-        <p id="review-time-error" className="text-xs text-destructive">
+        <p id="review-time-error" role="alert" className="text-xs text-destructive">
           {badTime}
         </p>
       )}
 
       <Textarea
+        ref={textRef}
         rows={3}
         aria-label={instructor ? "Your comment" : placeholder}
         placeholder={instructor ? undefined : placeholder}
@@ -462,7 +484,12 @@ function Composer({
       </Button>
 
       {instructor && (
-        <div role="group" aria-labelledby="review-decision" className="space-y-1.5">
+        <div
+          role="group"
+          aria-labelledby="review-decision"
+          aria-describedby="review-decision-text"
+          className="space-y-1.5"
+        >
           <p id="review-decision" className="font-medium">
             Decision
           </p>
@@ -485,6 +512,10 @@ function Composer({
               );
             })}
           </div>
+          <p id="review-decision-text" className="text-xs text-muted-foreground">
+            To run it again, say what to do differently. To discuss it in class, say what you
+            want to discuss.
+          </p>
         </div>
       )}
 

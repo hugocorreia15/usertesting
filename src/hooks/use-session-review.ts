@@ -55,7 +55,16 @@ export function useOnSessionTeam(sessionId: string | undefined, enabled: boolean
   });
 }
 
-/** Adds one post. The database stamps the author and their role. */
+/** The longest a post waits for its thread to be read again. */
+const REREAD_LIMIT_MS = 10_000;
+
+/**
+ * Adds one post. The database stamps the author and their role, and a post is
+ * permanent, so this stays pending until the thread has been read again: until
+ * then the page does not show the post, and the person would give it twice. It
+ * is read again after a failure too, because the answer can be lost after the
+ * post was stored.
+ */
 export function usePostSessionReview() {
   const qc = useQueryClient();
   return useMutation({
@@ -76,10 +85,17 @@ export function usePostSessionReview() {
       if (error) throw error;
       return data as string;
     },
-    onSuccess: (_, input) => {
-      qc.invalidateQueries({ queryKey: threadKey(input.sessionId) });
-      qc.invalidateQueries({ queryKey: countKey(input.sessionId) });
-      qc.invalidateQueries({ queryKey: ["class-overview"] });
+    onSettled: async (_data, _error, input) => {
+      void qc.invalidateQueries({ queryKey: countKey(input.sessionId) });
+      void qc.invalidateQueries({ queryKey: ["class-overview"] });
+      // Settles when the read fails as well. The limit is for a connection
+      // that drops or never answers.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        qc.invalidateQueries({ queryKey: threadKey(input.sessionId) }),
+        new Promise((resolve) => (timer = setTimeout(resolve, REREAD_LIMIT_MS))),
+      ]);
+      clearTimeout(timer);
     },
   });
 }
