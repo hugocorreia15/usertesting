@@ -28,8 +28,11 @@ const suggestions = DB.ai_suggestions as { payload: { clusters: { title: string 
 /** Invented for the videos: the transit study has no practice task. */
 const WARM_UP = { title: "Warm-up: find your nearest stop", optimal: "30s", actions: 2, practice: true };
 
-/** The app numbers a practice task like any other, and runs it first. */
+/** On the cards the invented warm-up is task 1. The app numbers a practice task like any other. */
 const cardNumber = (title: string) => DEMO.templateCard.tasks.findIndex((t) => t.title === title) + 1;
+
+/** The cockpit and the timeline sit beside pictures of the study itself, which has no warm-up. */
+const studyNumber = (title: string) => transitTemplate.template_tasks.findIndex((t) => t.name === title) + 1;
 
 const transitTask = (title: string) => transitTemplate.template_tasks.find((t) => t.name === title);
 
@@ -45,10 +48,10 @@ describe("the drawn parts of the walkthrough video", () => {
       optimal_time_seconds: DEMO.liveTask.optimalSeconds,
       optimal_actions: DEMO.liveTask.actions,
     });
-    expect(DEMO.liveTask.n).toBe(cardNumber(DEMO.liveTask.title));
-    expect(DEMO.liveTask.of).toBe(transitTemplate.template_tasks.length + 1);
+    expect(DEMO.liveTask.n).toBe(studyNumber(DEMO.liveTask.title));
+    expect(DEMO.liveTask.of).toBe(transitTemplate.template_tasks.length);
     expect(transitTask(DEMO.timelineTask.title)).toBeDefined();
-    expect(DEMO.timelineTask.n).toBe(cardNumber(DEMO.timelineTask.title));
+    expect(DEMO.timelineTask.n).toBe(studyNumber(DEMO.timelineTask.title));
   });
 
   it("draws a template from the fixtures, with its own tasks", () => {
@@ -85,10 +88,13 @@ describe("the drawn parts of the walkthrough video", () => {
   });
 
   it("says what a fixture study says in its consent text", () => {
-    expect(templates.some((t) => t.consent_text?.startsWith(DEMO.consentPurpose))).toBe(true);
+    const thermostat = templates.find((t) => t.name === "SmartHome thermostat app")!;
+    expect(DEMO.consentPurpose).toBe(`${thermostat.consent_text!.split(". ")[0]}.`);
   });
 
   it("shows observer notes a fixture session has", () => {
+    // The times are invented: the fixtures date a note, they do not time it within the task.
+    expect(DEMO.observerNotes.map((n) => n.at)).toEqual(["00:41", "01:18", "02:03"]);
     expect(DEMO.observerNotes.map((n) => n.text)).toEqual(
       observerNotes.filter((n) => n.session_id === "s1").map((n) => n.note),
     );

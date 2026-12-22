@@ -34,14 +34,14 @@ export const DEMO: {
     { code: "PAY", label: "Payment step repeated" },
   ],
   liveTask: {
-    n: 4,
-    of: 6,
+    n: 3,
+    of: 5,
     title: "Read the next departures",
     body: "Say how many minutes each line takes to leave from City Hall.",
     optimalSeconds: 40,
     actions: 4,
   },
-  timelineTask: { n: 3, title: "Add a monthly pass" },
+  timelineTask: { n: 2, title: "Add a monthly pass" },
   templateCard: {
     title: "Transit ticket app",
     tasks: [
