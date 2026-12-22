@@ -87,8 +87,7 @@ const draftFor = (ref: ProblemRef, ctx = context(), people: string[] = []) =>
   buildIssueDraft(issueFacts(ref, ctx), people);
 
 const FOOTER =
-  "\n\n---\nFull record, for the team only: https://avalux.example/inspections/i1\n" +
-  "Participants' names, answers, notes and recordings are not included and stay in Avalux.";
+  "\n\n---\nFull record, for the team only: https://avalux.example/inspections/i1";
 
 describe("issue draft", () => {
   it("a predicted problem participants hit has every line", () => {
@@ -272,6 +271,45 @@ describe("issue draft", () => {
     expect(draftFor(predicted(), ctx).body).toContain(
       "Step #\u200b3, acme/ticket-app#\u200b12, GH-\u200b7, C# screen",
     );
+  });
+
+  it("reads every field as one line, so that a line break hides no phone number", () => {
+    const ctx = context({
+      studyName: "Study 912\n345 678",
+      tasks: [{ name: "Task 912    345 678", from_problem_id: "p1" }],
+      findings: [finding("e1", "Screen 912\u200b\u200b\n\u200b\u200b345 678", 2)],
+    });
+    const draft = draftFor(predicted({ title: "Call 912\n345 678" }), ctx);
+    expect(draft.removed).toBe(4);
+    expect(issueText(draft)).not.toMatch(/912|345|678/);
+  });
+
+  it.each(["name", "email", "phone", "link"])("never cuts inside [%s removed]", (kind) => {
+    const written = { name: "Inês", email: "a@x.test", phone: "912345678", link: "https://x.test" }[kind];
+    for (let before = 50; before < 82; before += 1) {
+      const studyName = `${"x".repeat(before)} ${written} and then some more words`;
+      const study = draftFor(predicted(), context({ studyName }), ["Inês"]).body.split("**Study:** ")[1];
+      expect(study.replace(`[${kind} removed]`, "")).not.toMatch(/[[\]]/);
+      expect(Array.from(study).length).toBeLessThanOrEqual(80);
+    }
+    const title = `${"x".repeat(250)} ${written} left`;
+    expect(draftFor(predicted({ title }), context(), ["Inês"]).title).toBe(`${"x".repeat(250)}…`);
+  });
+
+  it("written text adds no emphasis, strike-through or formula, and the title keeps its own form", () => {
+    const written = "*a* _b_ ~c~ $d$ ERR_1";
+    const escaped = "\\*a\\* \\_b\\_ \\~c\\~ \\$d\\$ ERR\\_1";
+    const facts = issueFacts(predicted({ title: written }), context({ studyName: written }));
+    const { url, draft } = githubIssue(target, facts, []);
+    expect(draft.body).toContain(`**Study:** ${escaped}`);
+    // GitHub shows a title as it is, while copied text is Markdown throughout.
+    expect(new URL(url).searchParams.get("title")).toBe(written);
+    expect(issueText(draft).split("\n")[0]).toBe(escaped);
+  });
+
+  it("a task with a blank name has no line", () => {
+    const ctx = context({ tasks: [{ name: "  \n", from_problem_id: "p1" }] });
+    expect(draftFor(predicted(), ctx).body).not.toContain("Task that tests it");
   });
 
   const huge = (ch: string) => ch.repeat(80);

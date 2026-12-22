@@ -1,7 +1,8 @@
 /**
  * The text of the GitHub issue for a usability problem. It may be public, so it
- * is written from `IssueFacts` alone, which names every field allowed in.
- * Nothing about a participant is in there.
+ * is written from `IssueFacts` alone, which names every field allowed in. No
+ * answer, note or recording is among them, but the wording of a problem may
+ * still hold something a participant said.
  */
 import { SEVERITY } from "@/components/inspection/severity";
 import type {
@@ -11,7 +12,7 @@ import type {
   ProblemEvidence,
   TestProblem,
 } from "@/types";
-import { noMentions, redactPersonal } from "./issue-privacy";
+import { PLACEHOLDER, noMentions, redactPersonal } from "./issue-privacy";
 import type { GitHubTarget } from "./issue-repo";
 
 export const MAX_ISSUE_URL = 6000, MAX_TITLE = 256, MAX_FIELD = 80, MAX_LOCATIONS = 3;
@@ -105,24 +106,28 @@ export interface IssueDraft {
   shortened: boolean;
 }
 
-/** `text` in at most `max` code points, cut at a word and ended with "…". */
+/** `text` in at most `max` code points, cut at a word, never inside a "[name removed]", and ended with "…". */
 function cap(text: string, max: number): string {
   const chars = Array.from(text);
   if (chars.length <= max) return text;
   let head = chars.slice(0, max - 1);
   const space = head.lastIndexOf(" ");
   if (chars[max - 1] !== " " && space > 0) head = head.slice(0, space);
+  for (const { index, 0: marker } of text.matchAll(PLACEHOLDER)) {
+    const start = Array.from(text.slice(0, index)).length;
+    if (start < head.length && head.length < start + marker.length) head = head.slice(0, start);
+  }
   return `${head.join("").trimEnd()}…`;
 }
 
 /**
- * Keeps written text from adding code, HTML, entities, links or images to the
- * Markdown around it, or pointing at another issue. It is one line already,
- * placed after a label, so it cannot start a heading or a list.
+ * Keeps written text from adding emphasis, code, formulas, HTML, entities, links
+ * or images to the Markdown around it, or pointing at another issue. It is one
+ * line already.
  */
 function inline(text: string): string {
   return text
-    .replace(/[\\`<]|&(?=#?\w+;)/g, "\\$&")
+    .replace(/[\\`<*_~$]|&(?=#?\w+;)/g, "\\$&")
     .replace(/\]\(/g, "]\\(")
     .replace(/(#|\bGH-)(?=\d)/gi, "$1\u200b");
 }
@@ -159,7 +164,7 @@ export function buildIssueDraft(
   const clean = (text: string, max: number) => {
     const guarded = redactPersonal(text, people);
     removed += guarded.removed;
-    return cap(noMentions(guarded.text).replace(/\s+/g, " ").trim(), max);
+    return cap(noMentions(guarded.text).trim(), max);
   };
   const field = (text: string) => inline(clean(text, MAX_FIELD));
 
@@ -190,16 +195,14 @@ export function buildIssueDraft(
   optional("where", "Where", locations.length > 0, () => locations.map(field).join("; "));
   line("Predicted by the inspection", predictedByInspection(facts));
   line("Seen in testing", seenInTesting(facts));
-  optional("task", "Task that tests it", !!taskName, () => `"${field(taskName ?? "")}"`);
+  optional("task", "Task that tests it", !!taskName?.trim(), () => `"${field(taskName ?? "")}"`);
   optional("study", "Study", !!facts.studyName.trim(), () => field(facts.studyName));
 
   const note = shortened ? "\n\n_Shortened to fit in a link. The full record has the rest._" : "";
   return {
     title,
     body: `A usability problem found with Avalux.\n\n${lines.join("\n")}${note}`,
-    footer:
-      `\n\n---\nFull record, for the team only: ${facts.detailsUrl}\n` +
-      "Participants' names, answers, notes and recordings are not included and stay in Avalux.",
+    footer: `\n\n---\nFull record, for the team only: ${facts.detailsUrl}`,
     removed,
     shortened,
   };
@@ -230,6 +233,7 @@ export function githubIssue(
   return { url, draft };
 }
 
+/** The issue as Markdown, to copy. A tracker's title field takes the title as it is; here it is part of the text. */
 export function issueText(draft: IssueDraft): string {
-  return `${draft.title}\n\n${draft.body}${draft.footer}`;
+  return `${inline(draft.title)}\n\n${draft.body}${draft.footer}`;
 }

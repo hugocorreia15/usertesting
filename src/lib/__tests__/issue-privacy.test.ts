@@ -234,6 +234,108 @@ describe("redactPersonal", () => {
     expect(redactPersonal("See x.example.test:3000/a now", []).text).toBe("See [link removed] now");
   });
 
+  it.each([
+    ["Marta", "Marta2 gave up", "[name removed]2 gave up"],
+    ["Marta", "P1Marta gave up", "P1[name removed] gave up"],
+    ["Marta2", "Marta gave up", "[name removed] gave up"],
+    ["Marta2", "Marta2 gave up", "[name removed] gave up"],
+    ["P1Marta", "Marta gave up", "[name removed] gave up"],
+    ["Rui Costa 07", "Rui Costa gave up", "[name removed] gave up"],
+    ["P 1", "P 12 gave up", "P 12 gave up"],
+  ])("finds %s next to digits in %s", (person, text, expected) => {
+    expect(redactPersonal(text, [person]).text).toBe(expected);
+  });
+
+  it.each(["Li2", "User2", "3f", "ID4", "No1", "Participant-1add23", "Participant-9cafe0", "Participant-decade"])(
+    "does not make a word of %s without its digits",
+    (person) => {
+      const text = "Add the user to a cafe this decade, no ID, li";
+      expect(redactPersonal(text, [person])).toEqual({ text, removed: 0 });
+    },
+  );
+
+  it("still replaces an anonymized participant's label", () => {
+    expect(redactPersonal("Participant-1add23 gave up", ["Participant-1add23"]).text).toBe("[name removed] gave up");
+  });
+
+  it.each(["\u00ad", "\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u200e"])(
+    "is not fooled by an invisible character (%j)",
+    (hidden) => {
+      const split = `Mar${hidden}ta`;
+      expect(redactPersonal(`${split} left`, ["Marta"]).text).toBe("[name removed] left");
+      expect(redactPersonal("Marta left", [split]).text).toBe("[name removed] left");
+      expect(redactPersonal(`912${hidden}345 ${hidden.repeat(4)} 678`, []).text).toBe("[phone removed]");
+      expect(redactPersonal(`a${hidden}na@exam${hidden}ple.test`, []).text).toBe("[email removed]");
+    },
+  );
+
+  it("reads text broken over lines or spaced out as one line", () => {
+    expect(redactPersonal("Call 912\n345 678", []).text).toBe("Call [phone removed]");
+    expect(redactPersonal("Call 912    345 \t\n 678", []).text).toBe("Call [phone removed]");
+    expect(redactPersonal("Gave\n\n up", []).text).toBe("Gave up");
+  });
+
+  it.each([
+    "912\u2212345\u2212678",
+    "912_345_678",
+    "912\u00b7345\u00b7678",
+    // Shaped like dates with two-digit years, but the digits go on.
+    "06.12.34.56.78",
+    "01-02-03-04-05",
+    "06/12/34/56/78",
+    "21/12/26 34 56 78",
+    "351 21/12/26 34",
+  ])("reads %s as a phone number too", (phone) => {
+    expect(redactPersonal(`Call ${phone} now`, [])).toEqual({ text: "Call [phone removed] now", removed: 1 });
+  });
+
+  it.each([
+    "22/12/26",
+    "22/12/26 - 23/12/26",
+    "22/12/26 14:30 - 23/12/26 15:00",
+    "12/22/26–12/23/26",
+    "22 / 12 / 2026",
+    "22 / 12 / 2026 - 23 / 12 / 2026",
+    "2026\u221212\u221222 14:30",
+  ])("keeps the date %s too", (date) => {
+    expect(redactPersonal(`Seen ${date} twice`, [])).toEqual({ text: `Seen ${date} twice`, removed: 0 });
+  });
+
+  it("ignores dos and das only where they join two names", () => {
+    expect(redactPersonal("Das gave up", ["Priya Das"]).text).toBe("[name removed] gave up");
+    expect(redactPersonal("das gave up", ["priya das"]).text).toBe("[name removed] gave up");
+    expect(redactPersonal("Dos gave up", ["Dos, Maria"]).text).toBe("[name removed] gave up");
+    // Written small beside a capital, it is still the particle.
+    for (const person of ["dos Santos, Rui", "Santos, Rui dos"]) {
+      expect(redactPersonal("Um dos ecrãs", [person]).removed).toBe(0);
+      expect(redactPersonal("Santos gave up", [person]).removed).toBe(1);
+    }
+  });
+
+  it("drops what follows an @ only when it is a domain", () => {
+    expect(redactPersonal("Marta gave up", ["P1@Marta"]).text).toBe("[name removed] gave up");
+    expect(redactPersonal("Marta gave up", ["P1@Marta."]).text).toBe("[name removed] gave up");
+    expect(redactPersonal("example, test", ["marta@example.test"]).removed).toBe(0);
+  });
+
+  it.each(["ftp://host/marta", "HTTP://x", "slack://user?id=U1", "vscode+x://a/b", "file:///home/marta/a.png"])(
+    "treats %s as a link",
+    (link) => {
+      expect(redactPersonal(`See ${link} now`, []).text).toBe("See [link removed] now");
+      expect(redactPersonal(`See...${link}`, []).text).toBe("See...[link removed]");
+    },
+  );
+
+  it.each([
+    ["Sam Reed <sam.reed@example.test>", "Sam Reed"],
+    ["sam.reed@example.test", "Sam Reed"],
+    ["Ana Silva.", "Ana Silva"],
+    ["Ana (Silva)", "Ana Silva"],
+    ["Marta2 Silva", "Marta Silva"],
+  ])("counts a name once when it is stored as %s", (person, written) => {
+    expect(redactPersonal(`${written} left`, [person])).toEqual({ text: "[name removed] left", removed: 1 });
+  });
+
   it("stays fast on long input", () => {
     const n = 100_000;
     const inputs = [
@@ -258,6 +360,14 @@ describe("redactPersonal", () => {
       `${"ab.".repeat(n / 3)}/`,
       "a@b,".repeat(n / 4),
       "ß æ ".repeat(n / 4),
+      "a1".repeat(n / 2),
+      "a+".repeat(n / 2),
+      "a:/".repeat(n / 3),
+      "22/12/26 ".repeat(n / 9),
+      "22/12/26 - ".repeat(n / 11),
+      "1 / ".repeat(n / 4),
+      "\u200b".repeat(n),
+      " ".repeat(n),
     ];
     const started = performance.now();
     for (const input of inputs) redactPersonal(input, people);

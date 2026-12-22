@@ -5,7 +5,13 @@
  */
 import { HIDDEN_PARTICIPANT } from "./participant-name";
 
-const SCHEME = String.raw`https?://`;
+// Invisible characters (soft hyphens, zero-width ones, direction marks), which
+// would hide a name or a number from every search below.
+const INVISIBLE = /\p{Cf}+/gu;
+
+// Any scheme. It starts where a run of its characters starts, so that a long run
+// is scanned once, and holds no ".", so that the words of "See...ftp://" stay.
+const SCHEME = String.raw`(?<![a-z\d+-])[a-z\d+-]+://`;
 // "www." after a word, a dot or an "@" is part of something else, such as an email.
 const WWW = String.raw`(?<![\p{L}\p{N}_@]|[\p{L}\p{N}]\.)www\.`;
 // A dotted host ending in letters, a port if there is one, and a path. It starts
@@ -19,24 +25,31 @@ const LINK = new RegExp(`(?:${SCHEME}|${WWW}|${BARE_HOST})\\S+`, "giu");
 // may only start where a run of address characters starts: without that, a long
 // run with no "@" is rescanned from every position.
 const EMAIL = /(?<![^\s@,;])[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+/gu;
-// Nine or more digits, with at most three separators between two of them. The
-// dashes are U+2010 to U+2015. A list of numbers such as "1000 2000 3000" is
-// taken too: better than a number missed.
-const PHONE = /[+(]{0,3}\d(?:(?:[^\S\r\n]|[+()./\u2010-\u2015-]){0,3}\d){8,}/gu;
+// What may stand between two digits of a phone number. The dashes are U+2010 to
+// U+2015 and the minus sign, U+2212.
+const PHONE_GAP = String.raw`[ +()./_\u00b7\u2010-\u2015\u2212-]{0,3}`;
+// Nine or more digits. A list of numbers such as "1000 2000 3000" is taken too:
+// better than a number missed.
+const PHONE = new RegExp(String.raw`[+(]{0,3}\d(?:${PHONE_GAP}\d){8,}`, "gu");
 
 const YEAR = String.raw`(?:19|20)\d\d`;
 const MONTH = String.raw`(?:0?[1-9]|1[0-2])`;
 const DAY = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
-const BETWEEN = String.raw`[-./\u2010-\u2015]`;
+const BETWEEN = String.raw`(?:[-./\u2010-\u2015\u2212]| / )`;
 const TIME = String.raw`(?:[ T](?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?`;
+const LONG_DATE = String.raw`(?<!\d)(?:${YEAR}(?<a>${BETWEEN})${MONTH}\k<a>${DAY}|${DAY}(?<b>${BETWEEN})${MONTH}\k<b>${YEAR}|${MONTH}/${DAY}/${YEAR})${TIME}(?!\d)`;
+const SHORT_DATE = String.raw`(?:${DAY}/${MONTH}|${MONTH}/${DAY})/\d\d${TIME}`;
 // Year first, day first, or month first with slashes, with a time if one
-// follows. These are not phone numbers. Month first with dashes is not recognised.
+// follows. These are not phone numbers. Month first with dashes is not
+// recognised. A year of two digits is read only with slashes, alone or in a
+// range, and only if no other digit is near: "21/12/26 34 56" is a phone number.
 const DATE = new RegExp(
-  String.raw`(?<!\d)(?:${YEAR}(?<a>${BETWEEN})${MONTH}\k<a>${DAY}|${DAY}(?<b>${BETWEEN})${MONTH}\k<b>${YEAR}|${MONTH}/${DAY}/${YEAR})${TIME}(?!\d)`,
+  String.raw`${LONG_DATE}|(?<!\d${PHONE_GAP})${SHORT_DATE}(?: ?[-\u2010-\u2015\u2212] ?${SHORT_DATE})?(?!${PHONE_GAP}\d)`,
   "gu",
 );
 
-const PLACEHOLDER = /\[(?:link|email|phone|name) removed\]/g;
+/** What stands in the text for something taken out. */
+export const PLACEHOLDER = /\[(?:link|email|phone|name) removed\]/g;
 
 /** Applies `edit` to the stretches of `text` between the matches of `aside`, which stay as they are. */
 function outside(text: string, aside: RegExp, edit: (stretch: string) => string): string {
@@ -113,7 +126,10 @@ const GENERIC = new Set(
   ].map((word) => word.normalize("NFC")),
 );
 
-// Ignored as parts of a name, though a full name may hold them.
+// What anonymizing a session, or joining without a name, calls a participant.
+const PSEUDONYM = /^participant-[\da-f]{6}$/i;
+
+// Common words that also join two names, as in "Rui dos Santos".
 const PARTICLES = new Set(["dos", "das"]);
 
 // What lies between the parts of a name: anything but letters, digits and apostrophes.
@@ -134,43 +150,78 @@ function partsOf(name: string): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Whether the part at `at` only joins others. At the start or end of a name,
+ * "Das" may be a surname, so there it must be written small in a name that has
+ * a capital, as in "dos Santos, Rui".
+ */
+function isParticle(parts: readonly string[], at: number, name: string): boolean {
+  const small = parts[at].toLowerCase();
+  if (!PARTICLES.has(small)) return false;
+  return (at > 0 && at < parts.length - 1) || (parts[at] === small && name !== name.toLowerCase());
+}
+
+/** `text` in NFC and on one line, without invisible characters. */
+function plainLine(text: string): string {
+  return text.replace(INVISIBLE, "").normalize("NFC").replace(/\s+/g, " ");
+}
+
 /** One expression for every full name and name part, without accents, or null if there is nothing to look for. */
 function namePattern(people: readonly string[]): RegExp | null {
   const found = new Set<string>();
   const add = (name: string) => found.add(fold(name.toLowerCase()).folded);
   for (const person of people) {
-    const name = person.normalize("NFC").trim();
+    const name = plainLine(person).trim();
     if (name.toLowerCase() === HIDDEN_PARTICIPANT.toLowerCase()) continue;
     // Of an address, only what is before the "@" says who it is.
-    const parts = partsOf(name.replace(/(?<=[^\s<(])@\S*/g, ""));
+    const known = name.replace(/(?<=[^\s<(])@[^\s@]*\.[\p{L}\p{N}]\S*/gu, "");
+    const parts = partsOf(known);
     if (parts.every((part) => GENERIC.has(part.toLowerCase()))) continue;
     // A comma too: some lists give the surname first.
     const words = name.split(/[\s,]+/).filter(Boolean);
     // A full name of one word may be as short as "Li", but not a lone letter.
     if (words.length > 1 || (words.length === 1 && isNameWord(words[0], 2))) add(words.join(" "));
+    // Its letters and digits are chance, and may spell a word such as "add".
+    if (PSEUDONYM.test(name)) continue;
     for (const [, local] of name.matchAll(/(?<![^\s<(])([^\s<(@]+)@/g)) {
       if (isNameWord(local, 2)) add(local);
     }
-    for (const part of parts) {
-      if (isNameWord(part, 3) && !PARTICLES.has(part.toLowerCase())) add(part);
+    // Without digits, so that "Marta2" and "P1Marta" both give "Marta".
+    const lettersOf = (text: string) => partsOf(text.replace(/\p{N}+/gu, " "));
+    const letters = lettersOf(known);
+    for (const list of [parts, letters]) {
+      list.forEach((part, at) => {
+        if (isNameWord(part, 3) && !isParticle(list, at, known)) add(part);
+      });
+    }
+    // The whole name again without its punctuation, address or nickname in
+    // brackets, so that it is taken, and counted, once.
+    for (const form of [...known.split(/[<>]/), known.replace(/\([^)]*\)/g, " ")]) {
+      const whole = lettersOf(form);
+      if (whole.length > 1 && whole.some((part) => isNameWord(part, 3))) add(whole.join(" "));
     }
   }
   if (found.size === 0) return null;
   // Longest first, so that a full name is taken before its parts and counts once.
   const alternatives = [...found]
     .sort((a, b) => b.length - a.length)
-    .map((name) => name.split(" ").map(escapeRegex).join("[\\s,]+"));
-  // "_" ends a word here, as in "Marta_P3".
-  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives.join("|")})(?![\\p{L}\\p{N}])`, "giu");
+    .map((name) => {
+      const pattern = name.split(" ").map(escapeRegex).join("[\\s,]+");
+      // "P 1" is not in "P 12".
+      return `${/^\p{N}/u.test(name) ? "(?<!\\p{N})" : ""}${pattern}${/\p{N}$/u.test(name) ? "(?!\\p{N})" : ""}`;
+    });
+  // A digit or "_" ends a word here, as in "Marta2" and "Marta_P3".
+  return new RegExp(`(?<!\\p{L})(?:${alternatives.join("|")})(?!\\p{L})`, "giu");
 }
 
 /**
  * Replaces links, emails, phone numbers and the names of `people` in `text`.
- * Names are found whatever their accents. The result is in NFC.
+ * Names are found whatever their accents. The result is one line, in NFC and
+ * without invisible characters.
  */
 export function redactPersonal(text: string, people: readonly string[]): { text: string; removed: number } {
   let removed = 0;
-  let result = text.normalize("NFC");
+  let result = plainLine(text);
   const replaceAddress = (pattern: RegExp, placeholder: string) => {
     result = result.replace(pattern, (match) => {
       const [before, after] = peel(match);
