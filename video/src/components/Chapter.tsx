@@ -7,12 +7,15 @@ import {
   useCurrentFrame,
 } from "remotion";
 import {
+  assertVisualCount,
   beatFrames,
+  beatStart,
   CHAPTER_INTRO_FRAMES,
   chapterNumber,
   type ChapterKey,
 } from "../chapters";
 import { copy } from "../copy/en";
+import { tutorialStarts } from "../timeline";
 import { EASE_OUT, theme } from "../theme";
 import { Frame } from "./Frame";
 import { Eyebrow, Headline, SubCaption } from "./Caption";
@@ -181,13 +184,10 @@ export const Chapter: React.FC<{
   visuals: React.ReactNode[];
 }> = ({ chapter, visuals }) => {
   const { title, lead, beats } = copy.tutorial.chapters[chapter];
-  if (visuals.length !== beats.length) {
-    throw new Error(
-      `Chapter ${chapter} has ${visuals.length} visuals for ${beats.length} beats`,
-    );
-  }
+  assertVisualCount(chapter, visuals.length);
   const n = chapterNumber(chapter);
   const per = beatFrames(chapter);
+  const start = tutorialStarts()[chapter];
 
   return (
     <Frame name={`Chapter ${n}`} seed={`chapter-${n}`}>
@@ -202,7 +202,7 @@ export const Chapter: React.FC<{
       {beats.map((beat, i) => (
         <Sequence
           key={beat.heading}
-          from={CHAPTER_INTRO_FRAMES + i * per}
+          from={beatStart(chapter, i) - start}
           durationInFrames={per}
           name={beat.heading}
           layout="none"

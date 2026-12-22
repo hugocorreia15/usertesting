@@ -17,6 +17,13 @@ export function beatCount(key: ChapterKey): number {
   return copy.tutorial.chapters[key].beats.length;
 }
 
+/** Fails the render loudly when a scene and its copy fall out of step. */
+export function assertVisualCount(key: ChapterKey, visuals: number): void {
+  if (visuals !== beatCount(key)) {
+    throw new Error(`Chapter ${key} has ${visuals} visuals for ${beatCount(key)} beats`);
+  }
+}
+
 /** The beats share what is left of the chapter after its card. */
 export function beatFrames(key: ChapterKey): number {
   return Math.floor((TUTORIAL[key] - CHAPTER_INTRO_FRAMES) / beatCount(key));

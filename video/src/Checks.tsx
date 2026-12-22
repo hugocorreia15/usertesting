@@ -18,7 +18,13 @@ export const HighlightStills: React.FC = () => {
     <AbsoluteFill>
       {/* Not `<Freeze frame={check.frame}>`: Remotion clamps the timeline position
           to this composition, which is only as long as the list. A negative
-          `from` moves the Tutorial's clock forward without moving the timeline. */}
+          `from` moves the Tutorial's clock forward without moving the timeline.
+
+          One thing differs from playback: a Sequence still running at this frame
+          reads useVideoConfig().durationInFrames as at most the list's length plus
+          check.frame minus its own start, which can be less than its real length.
+          Nothing animates from that value; anything that does will look different
+          in a still. */}
       <Freeze frame={0}>
         <Sequence from={-check.frame} layout="none">
           <Tutorial />
