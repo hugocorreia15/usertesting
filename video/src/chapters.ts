@@ -10,6 +10,7 @@ export const CHAPTER_INTRO_FRAMES = 120;
 
 /** The kind of thing each chapter is about, which gives it that page's colour. */
 export const CHAPTER_PART: Record<ChapterKey, Part> = {
+  around: "neutral",
   templates: "templates",
   sessions: "sessions",
   live: "sessions",

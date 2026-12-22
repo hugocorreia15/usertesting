@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { beatCount, beatFrames, beatStart } from "../../../video/src/chapters";
 import { checkFrames } from "../../../video/src/checks";
-import { SHOTS } from "../../../video/src/shots";
+import { LAMP_BULB, SHOTS } from "../../../video/src/shots";
 
 const root = resolve(__dirname, "../../..");
 const shots = Object.entries(SHOTS);
@@ -88,6 +88,14 @@ describe("walkthrough shots", () => {
       const drawn = (a.delay ?? 0) + 30;
       expect((a.fadeOutAt ?? fade(shot)) - drawn, id).toBeGreaterThanOrEqual(60);
     }
+  });
+
+  // The dark page grows out of the bulb, so the ring has to be on the same place.
+  it("spreads the dark page from the lamp it rings", () => {
+    const [ring] = SHOTS.aroundLamp.annotations!;
+    expect(LAMP_BULB.x).toBeCloseTo(ring.x + ring.w / 2, 2);
+    expect(LAMP_BULB.y).toBeGreaterThan(ring.y);
+    expect(LAMP_BULB.y).toBeLessThan(ring.y + ring.h);
   });
 
   it("finishes each move before its beat fades", () => {

@@ -70,6 +70,24 @@ export const copy = {
       sub: "Open Help in the sidebar and read at your own pace.",
     },
     chapters: {
+      around: {
+        title: "Finding your way around",
+        lead: "Where things are, and how to tell them apart.",
+        beats: [
+          {
+            heading: "Pick up where you left off",
+            body: "If a session of yours is still open, the dashboard starts with it. Each number below opens its page.",
+          },
+          {
+            heading: "Each part has its color",
+            body: "Templates are indigo, sessions orange, participants teal and analytics violet. A page's buttons and shapes take its color.",
+          },
+          {
+            heading: "Light or dark, with the lamp",
+            body: "Click the lamp at the top right, or pull its cord. This browser remembers your choice.",
+          },
+        ],
+      },
       templates: {
         title: "Templates",
         lead: "A template is a test you write once and reuse.",
@@ -131,6 +149,10 @@ export const copy = {
             body: "Each error type is a button, and hesitations have their own. Each press saves the time.",
           },
           {
+            heading: "Numbers during the task",
+            body: "If a task asks for numbers, they arrive here from the participant's own device.",
+          },
+          {
             heading: "Close the task",
             body: "Press success, partial or failure, then record how easy it felt, the SEQ. Or skip the task.",
           },
@@ -153,6 +175,10 @@ export const copy = {
             body: "The link opens in the browser, in English or Portuguese. If there is a consent text, the participant accepts it first.",
           },
           {
+            heading: "A keypad for the numbers",
+            body: "The participant taps each number while the task runs. There is also a key for a number they didn't catch.",
+          },
+          {
             heading: "Read the task, then answer",
             body: "The task stays on screen while it runs. When you close it, its questions appear.",
           },
@@ -171,8 +197,8 @@ export const copy = {
             body: "Totals come first, then each task with its outcome, time, actions, errors, hesitations and SEQ.",
           },
           {
-            heading: "When each thing happened",
-            body: "Each task has a line with its errors and hesitations, placed at the moment they happened.",
+            heading: "The tape of a session",
+            body: "Each row has a line from start to end. Tall marks are errors, short ones hesitations.",
           },
           {
             heading: "The SUS score",
@@ -185,6 +211,10 @@ export const copy = {
           {
             heading: "Agreement between 2 raters",
             body: "A second person scores the same session. Cohen's kappa shows how far you agree on completion.",
+          },
+          {
+            heading: "Compare 2 versions",
+            body: "Test both versions of a design with the same tasks. The intervals show which changes are clear.",
           },
         ],
       },
@@ -258,6 +288,10 @@ export const copy = {
             heading: "Compare with testing",
             body: "Mark each predicted problem as hit or not observed. Not observed doesn't mean wrong, because a few sessions can miss a real problem.",
           },
+          {
+            heading: "Open an issue on GitHub",
+            body: "Avalux prepares the text from the problem. Read it before you open GitHub, where you submit the issue yourself.",
+          },
         ],
       },
       review: {
@@ -275,6 +309,10 @@ export const copy = {
           {
             heading: "What the participant agreed to",
             body: "The session keeps the exact text the participant accepted, and when. Later changes to the template's text don't touch it.",
+          },
+          {
+            heading: "The instructor answers a session",
+            body: "An owner comments on a finished session and can give a decision. Everyone else reads it once they submit their own reflection.",
           },
         ],
       },

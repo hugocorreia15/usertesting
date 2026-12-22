@@ -32,19 +32,20 @@ analysis and reporting.
 This walkthrough covers the main features, in the order you use them.
 
 0:00 Introduction
-0:14 Templates
-1:04 Sessions
-1:43 Running a live session
-2:38 The participant experience
-3:12 Results and analytics
-3:57 Exports and reporting
-4:21 Participants and qualitative coding
-4:46 Organizations and classrooms
-5:10 Heuristic inspection
-5:55 Instructor review and consent
-6:34 Observing, co-rating and reflection
-7:14 Class overview and model help
-7:53 Wrap-up
+0:14 Finding your way around
+0:49 Templates
+1:38 Sessions
+2:18 Running a live session
+3:22 The participant experience
+4:07 Results and analytics
+5:01 Exports and reporting
+5:26 Participants and qualitative coding
+5:50 Organizations and classrooms
+6:15 Heuristic inspection
+7:04 Instructor review and consent
+7:54 Observing, co-rating and reflection
+8:33 Class overview and model help
+9:13 Wrap-up
 
 Try it: https://avalux.pt
 Source: https://github.com/MrLoydHD/usertesting
@@ -53,8 +54,8 @@ Source: https://github.com/MrLoydHD/usertesting
 ## 3. Switch the Help section on
 
 Three edits, and they must go together. Until the new video is live the app
-points at the old five-minute cut, where only the first three offsets below land
-on their chapter and the last four seek past the end.
+points at the old five-minute cut, where none of the offsets below lands on the
+start of its chapter and the last ones seek past the end.
 
 **a.** `src/lib/tutorial-video.ts`, the video itself:
 
@@ -71,18 +72,19 @@ export const TUTORIAL_VIDEO: TutorialVideo = {
 
 ```ts
 export const TUTORIAL_VIDEO_CHAPTERS: { label: string; at: number }[] = [
-  { label: "Templates", at: 14 },
-  { label: "Sessions", at: 64 },
-  { label: "Live session", at: 103 },
-  { label: "Participant", at: 158 },
-  { label: "Results", at: 192 },
-  { label: "Exports", at: 237 },
-  { label: "Coding", at: 261 },
-  { label: "Organizations", at: 286 },
-  { label: "Heuristic inspection", at: 310 },
-  { label: "Review and consent", at: 355 },
-  { label: "Observing and reflection", at: 394 },
-  { label: "Class overview and model help", at: 434 },
+  { label: "Finding your way around", at: 14 },
+  { label: "Templates", at: 49 },
+  { label: "Sessions", at: 98 },
+  { label: "Live session", at: 138 },
+  { label: "Participant", at: 202 },
+  { label: "Results", at: 247 },
+  { label: "Exports", at: 301 },
+  { label: "Coding", at: 326 },
+  { label: "Organizations", at: 350 },
+  { label: "Heuristic inspection", at: 375 },
+  { label: "Review and consent", at: 424 },
+  { label: "Observing and reflection", at: 474 },
+  { label: "Class overview and model help", at: 513 },
 ];
 ```
 

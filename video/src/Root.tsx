@@ -22,20 +22,7 @@ import { Analysis } from "./scenes/marketing/Analysis";
 import { Classrooms } from "./scenes/marketing/Classrooms";
 import { Close } from "./scenes/marketing/Close";
 
-import { Intro } from "./scenes/tutorial/Intro";
-import { C1Templates } from "./scenes/tutorial/C1Templates";
-import { C2Sessions } from "./scenes/tutorial/C2Sessions";
-import { C3Live } from "./scenes/tutorial/C3Live";
-import { C4Participant } from "./scenes/tutorial/C4Participant";
-import { C5Results } from "./scenes/tutorial/C5Results";
-import { C6Exports } from "./scenes/tutorial/C6Exports";
-import { C7Coding } from "./scenes/tutorial/C7Coding";
-import { C8Orgs } from "./scenes/tutorial/C8Orgs";
-import { C9Inspection } from "./scenes/tutorial/C9Inspection";
-import { C10Review } from "./scenes/tutorial/C10Review";
-import { C11Observing } from "./scenes/tutorial/C11Observing";
-import { C12ClassAndModel } from "./scenes/tutorial/C12ClassAndModel";
-import { Outro } from "./scenes/tutorial/Outro";
+import { SCENES } from "./scenes/tutorial";
 
 const HD = { fps: FPS, width: 1920, height: 1080 } as const;
 
@@ -68,20 +55,15 @@ export const RemotionRoot: React.FC = () => {
       </Folder>
 
       <Folder name="Tutorial-Chapters">
-        <Composition id="T0-Intro" component={Intro} durationInFrames={TUTORIAL.intro} {...HD} />
-        <Composition id="T1-Templates" component={C1Templates} durationInFrames={TUTORIAL.templates} {...HD} />
-        <Composition id="T2-Sessions" component={C2Sessions} durationInFrames={TUTORIAL.sessions} {...HD} />
-        <Composition id="T3-Live" component={C3Live} durationInFrames={TUTORIAL.live} {...HD} />
-        <Composition id="T4-Participant" component={C4Participant} durationInFrames={TUTORIAL.participant} {...HD} />
-        <Composition id="T5-Results" component={C5Results} durationInFrames={TUTORIAL.results} {...HD} />
-        <Composition id="T6-Exports" component={C6Exports} durationInFrames={TUTORIAL.exports} {...HD} />
-        <Composition id="T7-Coding" component={C7Coding} durationInFrames={TUTORIAL.coding} {...HD} />
-        <Composition id="T8-Orgs" component={C8Orgs} durationInFrames={TUTORIAL.orgs} {...HD} />
-        <Composition id="T9-Inspection" component={C9Inspection} durationInFrames={TUTORIAL.inspection} {...HD} />
-        <Composition id="T10-Review" component={C10Review} durationInFrames={TUTORIAL.review} {...HD} />
-        <Composition id="T11-Observing" component={C11Observing} durationInFrames={TUTORIAL.observing} {...HD} />
-        <Composition id="T12-ClassAndModel" component={C12ClassAndModel} durationInFrames={TUTORIAL.classAndModel} {...HD} />
-        <Composition id="T13-Outro" component={Outro} durationInFrames={TUTORIAL.outro} {...HD} />
+        {(Object.keys(TUTORIAL) as (keyof typeof TUTORIAL)[]).map((key, i) => (
+          <Composition
+            key={key}
+            id={`T${i}-${key}`}
+            component={SCENES[key]}
+            durationInFrames={TUTORIAL[key]}
+            {...HD}
+          />
+        ))}
       </Folder>
 
       <Folder name="Checks">

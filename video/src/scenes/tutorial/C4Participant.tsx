@@ -37,6 +37,7 @@ export const C4Participant: React.FC = () => (
     chapter="participant"
     visuals={[
       <WithLangToggle file="14-join-mobile.png" />,
+      <PhoneFrame file="33-during-task-mobile.png" height={720} delay={8} />,
       <PhoneFrame file="15-participant-questions-mobile.png" height={720} delay={8} />,
       <PhoneFrame file="16-participant-sus-mobile.png" height={720} delay={8} />,
     ]}

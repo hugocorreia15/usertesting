@@ -278,3 +278,51 @@ export const ObserverCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
     </Card>
   );
 };
+
+/** What someone who watches a running session sees: its current task, and a box for a note. */
+export const WatchCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
+  const frame = useCurrentFrame();
+  const task = DEMO.liveTask;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 26, width: 880 }}>
+      <Card delay={delay} name="Current task" style={{ padding: 44 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 26 }}>
+          <span style={{ fontSize: 30, fontWeight: 700 }}>
+            Task {task.n} of {task.of}
+          </span>
+          <span style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 22, color: theme.color.inkMuted }}>
+            <span
+              style={{
+                width: 14,
+                height: 14,
+                borderRadius: "50%",
+                backgroundColor: theme.color.success,
+                opacity: 0.6 + 0.4 * Math.sin(frame / 8),
+              }}
+            />
+            Live
+          </span>
+        </div>
+        <div style={{ fontSize: 28, fontWeight: 600 }}>{task.title}</div>
+        <div style={{ fontSize: 24, color: theme.color.inkMuted, marginTop: 10 }}>{task.body}</div>
+      </Card>
+
+      <Card delay={delay + 18} name="New note" style={{ padding: 44 }}>
+        <div style={{ fontSize: 30, fontWeight: 700, marginBottom: 24 }}>Observer Notes</div>
+        <div
+          style={{
+            height: 130,
+            padding: "20px 24px",
+            borderRadius: theme.radius.md,
+            border: `1px solid ${theme.color.border}`,
+            fontSize: 24,
+            color: theme.color.inkMuted,
+          }}
+        >
+          Add a note for task {task.n}...
+        </div>
+      </Card>
+    </div>
+  );
+};

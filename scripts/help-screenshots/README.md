@@ -73,7 +73,7 @@ the other. `01` and `v01` name the same pair:
 bash scripts/help-screenshots/capture.sh 01
 ```
 
-The walkthrough video draws rings on 01, 03, 05, 08 and 13. After capturing one
+The walkthrough video draws rings on 01, 03, 05, 08, 13, 27, 31 and 32. After capturing one
 of them again, run `npm run stills` in `video/` and look at its `.ring` stills.
 
 ## Adding a shot

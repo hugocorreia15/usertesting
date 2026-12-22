@@ -16,7 +16,7 @@ export const Callout: React.FC<{
   label?: string;
   delay?: number;
   color?: string;
-  labelSide?: "top" | "bottom" | "right";
+  labelSide?: "top" | "bottom" | "left" | "right";
   labelAlign?: "left" | "center" | "right";
   fadeOutAt?: number;
 }> = ({
@@ -45,7 +45,9 @@ export const Callout: React.FC<{
   const place: React.CSSProperties =
     labelSide === "right"
       ? { left: "100%", top: "50%", translate: "16px -50%" }
-      : {
+      : labelSide === "left"
+        ? { right: "100%", top: "50%", translate: "-16px -50%" }
+        : {
           left: anchor === "center" ? "50%" : anchor === "left" ? 0 : undefined,
           right: anchor === "right" ? 0 : undefined,
           [labelSide === "bottom" ? "top" : "bottom"]: "100%",

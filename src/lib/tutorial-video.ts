@@ -20,7 +20,7 @@ export type TutorialVideo = {
 
 export const TUTORIAL_VIDEO: TutorialVideo = {
   provider: "youtube",
-  // Still the five-minute cut. Replace with the share link of the eight-minute
+  // Still the five-minute cut. Replace with the share link of the nine-minute
   // one; see video/UPLOAD.md, which also carries the description timestamps.
   source: "https://youtu.be/FIeoc_4YQao",
 };
@@ -72,22 +72,23 @@ export const hasTutorialVideo = parsed.id.length > 0;
  * re-cut, and keep the description timestamps in video/UPLOAD.md in step.
  *
  * These belong to the cut that is still to be uploaded. In the five-minute one
- * that `source` names, only the first three land on their chapter, and the last
- * four seek past the end, so publish these together with the new link.
+ * that `source` names, none lands on the start of its chapter, and the last ones
+ * seek past the end, so publish these together with the new link.
  */
 export const TUTORIAL_VIDEO_CHAPTERS: { label: string; at: number }[] = [
-  { label: "Templates", at: 14 },
-  { label: "Sessions", at: 64 },
-  { label: "Live session", at: 103 },
-  { label: "Participant", at: 158 },
-  { label: "Results", at: 192 },
-  { label: "Exports", at: 237 },
-  { label: "Coding", at: 261 },
-  { label: "Organizations", at: 286 },
-  { label: "Heuristic inspection", at: 310 },
-  { label: "Review and consent", at: 355 },
-  { label: "Observing and reflection", at: 394 },
-  { label: "Class overview and model help", at: 434 },
+  { label: "Finding your way around", at: 14 },
+  { label: "Templates", at: 49 },
+  { label: "Sessions", at: 98 },
+  { label: "Live session", at: 138 },
+  { label: "Participant", at: 202 },
+  { label: "Results", at: 247 },
+  { label: "Exports", at: 301 },
+  { label: "Coding", at: 326 },
+  { label: "Organizations", at: 350 },
+  { label: "Heuristic inspection", at: 375 },
+  { label: "Review and consent", at: 424 },
+  { label: "Observing and reflection", at: 474 },
+  { label: "Class overview and model help", at: 513 },
 ];
 
 /** Player URL for an optional start offset, on the privacy-preserving host. */

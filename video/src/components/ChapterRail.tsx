@@ -20,7 +20,7 @@ export const ChapterRail: React.FC = () => {
   const frame = useCurrentFrame();
   const starts = tutorialStarts();
 
-  const introEnd = starts.templates;
+  const introEnd = starts[TUTORIAL_CHAPTERS[0].key];
   const outroStart = starts.outro;
 
   // Hidden over the intro and outro, where it would only compete with the title.

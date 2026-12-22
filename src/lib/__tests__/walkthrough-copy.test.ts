@@ -11,7 +11,7 @@ const READING_RATE = 2.5;
 /** Names, abbreviations and the like, which keep their capitals inside a heading. */
 const ALLOWED_CAPS = [
   "Avalux", "SUS", "SEQ", "PDF", "CSV", "JSON", "PNG", "SVG", "NASA-TLX", "UEQ-S",
-  "English", "Portuguese", "Help", "Resume", "Cohen's", "Latin", "I",
+  "English", "Portuguese", "Help", "Resume", "GitHub", "Cohen's", "Latin", "I",
 ];
 
 type Line = { path: string; text: string };

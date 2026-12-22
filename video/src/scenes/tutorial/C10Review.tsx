@@ -11,6 +11,7 @@ export const C10Review: React.FC = () => (
       <ReviewFlow delay={8} />,
       <ConsentBuilder delay={8} />,
       <Screenshot shot={SHOTS.reviewRecord} width={990} />,
+      <Screenshot shot={SHOTS.reviewAnswer} width={990} />,
     ]}
   />
 );

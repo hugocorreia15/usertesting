@@ -39,6 +39,7 @@ export const C3Live: React.FC = () => (
       <Screenshot shot={SHOTS.liveTimer} width={990} />,
       cockpit("actions", ["task", "meters"], 1000),
       cockpit("errors", ["meters", "logs"], 1000),
+      <Screenshot shot={SHOTS.liveAnswers} width={990} />,
       <SeqScale delay={8} />,
       <ShortcutLegend delay={8} />,
       <GatingDiagram delay={8} />,

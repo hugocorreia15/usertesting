@@ -21,16 +21,17 @@ export const MARKETING = {
 
 export const TUTORIAL = {
   intro: 450,
+  around: 1050,
   templates: 1500,
   sessions: 1200,
-  live: 1650,
-  participant: 1050,
-  results: 1350,
+  live: 1950,
+  participant: 1350,
+  results: 1650,
   exports: 750,
   coding: 750,
   orgs: 750,
-  inspection: 1350,
-  review: 1200,
+  inspection: 1500,
+  review: 1500,
   observing: 1200,
   classAndModel: 1200,
   outro: 300,
@@ -48,6 +49,7 @@ export const TUTORIAL_DURATION = totalOf(TUTORIAL);
 
 /** Chapter labels for the tutorial rail, in play order. */
 export const TUTORIAL_CHAPTERS = [
+  { key: "around", label: "Start" },
   { key: "templates", label: "Templates" },
   { key: "sessions", label: "Sessions" },
   { key: "live", label: "Live" },

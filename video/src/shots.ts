@@ -27,7 +27,7 @@ export type Annotation = {
   label?: string;
   delay?: number;
   color?: string;
-  labelSide?: "top" | "bottom" | "right";
+  labelSide?: "top" | "bottom" | "left" | "right";
   /** Which edge of the ring a label above or below it lines up with. Without it, the place in the shell decides. */
   labelAlign?: "left" | "center" | "right";
   fadeOutAt?: number;
@@ -49,7 +49,77 @@ export type ShotSpec = {
   annotations?: Annotation[];
 };
 
+/** The bulb of the lamp in the pictures of the dashboard, where the change of theme starts. */
+export const LAMP_BULB = { x: 1400 / 1440, y: 20 / 900 };
+
+const WHOLE_PAGE: Region = { x: 0, y: 0, w: 1 };
+
 const shots = {
+  aroundResume: {
+    chapter: "around",
+    beat: 0,
+    file: "help/01-dashboard.png",
+    from: { x: 0.16, y: 0, w: 0.84 },
+    to: { x: 0.17, y: 0.06, w: 0.82 },
+    duration: 240,
+    delay: 8,
+    url: "avalux.pt",
+    annotations: [
+      { x: 0.888, y: 0.218, w: 0.082, h: 0.064, label: "Pick up the open session", delay: 40, fadeOutAt: 145, labelSide: "left" },
+      { x: 0.178, y: 0.355, w: 0.805, h: 0.117, label: "Each opens its page", delay: 160, labelSide: "top" },
+    ],
+  },
+  // The four pages arrive one after the other.
+  aroundTemplates: {
+    chapter: "around",
+    beat: 1,
+    file: "help/13-export.png",
+    from: WHOLE_PAGE,
+    duration: 1,
+    delay: 8,
+    url: "avalux.pt/templates",
+  },
+  aroundSessions: {
+    chapter: "around",
+    beat: 1,
+    file: "help/08-live-evaluator.png",
+    from: WHOLE_PAGE,
+    duration: 1,
+    delay: 26,
+    url: "avalux.pt/sessions",
+  },
+  aroundParticipants: {
+    chapter: "around",
+    beat: 1,
+    file: "help/11-participants.png",
+    from: WHOLE_PAGE,
+    duration: 1,
+    delay: 44,
+    url: "avalux.pt/participants",
+  },
+  aroundAnalytics: {
+    chapter: "around",
+    beat: 1,
+    file: "help/09-analytics-completion.png",
+    from: WHOLE_PAGE,
+    duration: 1,
+    delay: 62,
+    url: "avalux.pt/analytics",
+  },
+  // The ring is gone when the dark page starts to spread, at frame 124.
+  aroundLamp: {
+    chapter: "around",
+    beat: 2,
+    file: "help/01-dashboard.png",
+    dark: "extra/01-dashboard-dark.png",
+    from: { x: 0.17, y: 0, w: 0.83 },
+    duration: 1,
+    delay: 8,
+    url: "avalux.pt",
+    annotations: [
+      { x: 0.956, y: 0, w: 0.032, h: 0.066, label: "The lamp", delay: 20, fadeOutAt: 110, labelSide: "left" },
+    ],
+  },
   templatesTask: {
     chapter: "templates",
     beat: 0,
@@ -113,6 +183,19 @@ const shots = {
       { x: 0.275, y: 0.465, w: 0.299, h: 0.197, label: "Survives a reload", delay: 50, labelAlign: "right" },
     ],
   },
+  liveAnswers: {
+    chapter: "live",
+    beat: 3,
+    file: "help/08-live-evaluator.png",
+    from: { x: 0.2, y: 0, w: 0.8 },
+    to: { x: 0.27, y: 0.02, w: 0.72 },
+    duration: 220,
+    delay: 8,
+    url: "avalux.pt/sessions/live",
+    annotations: [
+      { x: 0.672, y: 0.083, w: 0.21, h: 0.194, label: "Each number as it arrives", delay: 60 },
+    ],
+  },
   resultsSession: {
     chapter: "results",
     beat: 0,
@@ -123,6 +206,21 @@ const shots = {
     delay: 8,
     url: "avalux.pt/sessions/detail",
   },
+  // Starts with whose session each row is, ends close enough to tell the marks apart.
+  resultsTape: {
+    chapter: "results",
+    beat: 1,
+    file: "help/01-dashboard.png",
+    from: { x: 0.15, y: 0.15, w: 0.85 },
+    to: { x: 0.36, y: 0.37, w: 0.62 },
+    duration: 220,
+    delay: 8,
+    url: "avalux.pt",
+    annotations: [
+      { x: 0.572, y: 0.712, w: 0.16, h: 0.054, label: "Start to end", delay: 40, fadeOutAt: 130, labelSide: "left" },
+      { x: 0.792, y: 0.508, w: 0.098, h: 0.042, label: "What each mark means", delay: 140, labelSide: "left" },
+    ],
+  },
   resultsDashboards: {
     chapter: "results",
     beat: 3,
@@ -132,6 +230,20 @@ const shots = {
     duration: 220,
     delay: 8,
     url: "avalux.pt/analytics",
+  },
+  resultsCompare: {
+    chapter: "results",
+    beat: 5,
+    file: "help/27-compare-versions.png",
+    from: { x: 0.12, y: 0.1, w: 0.88 },
+    to: { x: 0.13, y: 0.125, w: 0.87 },
+    duration: 220,
+    delay: 8,
+    url: "avalux.pt/analytics/compare",
+    annotations: [
+      { x: 0.717, y: 0.129, w: 0.26, h: 0.149, label: "Not a clear change", delay: 40, fadeOutAt: 130, labelAlign: "right" },
+      { x: 0.592, y: 0.923, w: 0.212, h: 0.056, label: "A clear change", delay: 140, labelSide: "right" },
+    ],
   },
   // No picture of a report itself exists, so the ring shows where it comes from.
   exportsReport: {
@@ -155,6 +267,20 @@ const shots = {
     delay: 8,
     url: "avalux.pt/participants",
   },
+  inspectionIssue: {
+    chapter: "inspection",
+    beat: 3,
+    file: "help/32-open-issue.png",
+    from: { x: 0.07, y: 0.06, w: 0.86 },
+    to: { x: 0.1, y: 0.1, w: 0.8 },
+    duration: 300,
+    delay: 8,
+    url: "avalux.pt/inspections",
+    annotations: [
+      { x: 0.339, y: 0.319, w: 0.322, h: 0.296, label: "Read the text first", delay: 40, fadeOutAt: 160, labelSide: "right" },
+      { x: 0.337, y: 0.669, w: 0.109, h: 0.047, label: "Opens GitHub", delay: 170, labelSide: "left" },
+    ],
+  },
   reviewRecord: {
     chapter: "review",
     beat: 2,
@@ -164,6 +290,30 @@ const shots = {
     duration: 300,
     delay: 8,
     url: "avalux.pt/sessions/detail",
+  },
+  reviewAnswer: {
+    chapter: "review",
+    beat: 3,
+    file: "help/31-session-review.png",
+    from: { x: 0.15, y: 0.15, w: 0.84 },
+    to: { x: 0.17, y: 0.19, w: 0.8 },
+    duration: 300,
+    delay: 8,
+    url: "avalux.pt/sessions/detail",
+    annotations: [
+      { x: 0.186, y: 0.344, w: 0.65, h: 0.09, label: "A comment on 1 task", delay: 40, fadeOutAt: 160, labelSide: "top", labelAlign: "right" },
+      { x: 0.186, y: 0.491, w: 0.376, h: 0.092, label: "The decision", delay: 170, labelSide: "right" },
+    ],
+  },
+  observingCorate: {
+    chapter: "observing",
+    beat: 1,
+    file: "help/20-corate.png",
+    from: { x: 0.15, y: 0.05, w: 0.85 },
+    to: { x: 0.17, y: 0.07, w: 0.82 },
+    duration: 300,
+    delay: 8,
+    url: "avalux.pt/sessions/corate",
   },
   classModel: {
     chapter: "classAndModel",

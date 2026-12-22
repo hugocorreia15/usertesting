@@ -37,6 +37,7 @@ describe("walkthrough timing", () => {
   it("names each jump link for the chapter it starts", () => {
     const labels = chapterStartSeconds().map(({ key }, i) => [key, TUTORIAL_VIDEO_CHAPTERS[i]?.label]);
     expect(Object.fromEntries(labels)).toEqual({
+      around: "Finding your way around",
       templates: "Templates",
       sessions: "Sessions",
       live: "Live session",
@@ -52,27 +53,18 @@ describe("walkthrough timing", () => {
     });
   });
 
-  // Start times are summed in the order of TUTORIAL; Tutorial.tsx has its own list of scenes.
   it("lists the chapters in the order they are timed and played", () => {
-    const keys = TUTORIAL_CHAPTERS.map((c) => c.key);
-    const inOrder = ["intro", ...keys, "outro"];
-    expect(Object.keys(TUTORIAL)).toEqual(inOrder);
-    const scenes = readFileSync(resolve(__dirname, "../../../video/src/Tutorial.tsx"), "utf8");
-    const played = [...scenes.matchAll(/durationInFrames=\{TUTORIAL\.(\w+)\}/g)].map((m) => m[1]);
-    expect(played).toEqual(inOrder);
+    expect(Object.keys(TUTORIAL)).toEqual(["intro", ...TUTORIAL_CHAPTERS.map((c) => c.key), "outro"]);
   });
 
-  // The order above reads only the slots; this reads what each one shows.
+  // Tutorial.tsx and Root.tsx both play SCENES[key]. Read as text: the scenes load fonts.
   it("shows in each slot the scene of that chapter", () => {
-    const read = (path: string) => readFileSync(resolve(__dirname, "../../../video/src", path), "utf8");
-    const tutorial = read("Tutorial.tsx");
-    const files = new Map(
-      [...tutorial.matchAll(/import \{ (\w+) \} from "\.\/(scenes\/tutorial\/\w+)";/g)].map((m) => [m[1], m[2]]),
-    );
-    const slots = [...tutorial.matchAll(/durationInFrames=\{TUTORIAL\.(\w+)\}[^>]*>\s*<(\w+) \/>/g)];
+    const read = (file: string) =>
+      readFileSync(resolve(__dirname, "../../../video/src/scenes/tutorial", file), "utf8");
+    const slots = [...read("index.ts").matchAll(/^ {2}(\w+): (\w+),$/gm)];
     const shown = slots.map(([, slot, scene]) => {
       if (slot === "intro" || slot === "outro") return [slot, scene];
-      return [slot, read(`${files.get(scene)}.tsx`).match(/chapter="(\w+)"/)?.[1]];
+      return [slot, read(`${scene}.tsx`).match(/chapter="(\w+)"/)?.[1]];
     });
     expect(shown).toEqual([
       ["intro", "Intro"],

@@ -7,7 +7,7 @@ import {
   staticFile,
   useCurrentFrame,
 } from "remotion";
-import type { ShotSpec } from "../shots";
+import type { Region, ShotSpec } from "../shots";
 import { EASE_OUT, theme } from "../theme";
 import { Callout } from "./Callout";
 import { usePart } from "./Frame";
@@ -15,9 +15,28 @@ import { usePart } from "./Frame";
 const ease = Easing.bezier(...EASE_OUT);
 
 /** Source captures are 1440x900. */
-const IMG_W = 1440;
-const IMG_H = 900;
-const ASPECT = IMG_W / IMG_H;
+export const SOURCE = { width: 1440, height: 900 };
+const ASPECT = SOURCE.width / SOURCE.height;
+
+/** How much a picture is enlarged for `region` to fill `width`. */
+export const pictureScale = (region: Region, width: number) => width / (region.w * SOURCE.width);
+
+/** The part of a picture inside `region`, `width` wide. The parent clips the rest. */
+export const Picture: React.FC<{ file: string; region: Region; width: number }> = ({ file, region, width }) => {
+  const scale = pictureScale(region, width);
+  return (
+    <CanvasImage
+      src={staticFile(file)}
+      style={{
+        position: "absolute",
+        width: SOURCE.width * scale,
+        height: SOURCE.height * scale,
+        left: -region.x * SOURCE.width * scale,
+        top: -region.y * SOURCE.height * scale,
+      }}
+    />
+  );
+};
 
 /**
  * A real product screenshot in a browser shell, with a slow move between two
@@ -49,7 +68,6 @@ export const Screenshot: React.FC<{
 
   const shellH = width / ASPECT;
   const chrome = Math.max(34, width * 0.036);
-  const scale = width / (region.w * IMG_W);
 
   return (
     <Interactive.Div
@@ -115,16 +133,7 @@ export const Screenshot: React.FC<{
       </div>
 
       <div style={{ position: "relative", width, height: shellH, overflow: "hidden" }}>
-        <CanvasImage
-          src={staticFile(file)}
-          style={{
-            position: "absolute",
-            width: IMG_W * scale,
-            height: IMG_H * scale,
-            left: -region.x * IMG_W * scale,
-            top: -region.y * IMG_H * scale,
-          }}
-        />
+        <Picture file={file} region={region} width={width} />
         {annotations.map((a, i) => (
           <Callout
             key={a.label ?? i}
