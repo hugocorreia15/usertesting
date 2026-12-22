@@ -164,7 +164,6 @@ export function SynthesisCard({
 }) {
   const { data } = useSynthesis(templateId);
   const { data: sessions } = useSessionsByTemplate(templateId);
-  const participantsRead = useStudyParticipants(templateId);
   const setOutcome = useSetProblemOutcome();
   const toggle = useToggleEvidence();
   const addProblem = useAddTestProblem();
@@ -183,6 +182,15 @@ export function SynthesisCard({
     outcomes: problems.map((p) => p.test_outcome),
     testOnlyCount: testProblems.length,
   });
+  // All the written text an issue can carry.
+  const participantsRead = useStudyParticipants(templateId, [
+    ...problems.map((p) => p.title),
+    ...testProblems.map((t) => t.title),
+    ...findings.map((f) => f.location ?? ""),
+    ...heuristics.map((h) => h.name),
+    ...study.tasks.map((t) => t.name),
+    study.name,
+  ]);
   const names = participantNames(participantsRead);
   const issueContext: IssueContext = {
     studyName: study.name,

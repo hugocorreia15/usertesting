@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     isError: false,
     fetchStatus: "idle" as "idle" | "fetching" | "paused",
     refetch: vi.fn(),
+    written: [] as readonly string[],
   },
   link: vi.fn(),
   linkError: null as { message: string } | null,
@@ -22,7 +23,10 @@ vi.mock("sonner", () => ({ toast: { success: mocks.success, error: mocks.error }
 vi.mock("@/components/help/help-button", () => ({ HelpButton: () => null }));
 vi.mock("@/hooks/use-sessions", () => ({
   useSessionsByTemplate: () => mocks.sessions,
-  useStudyParticipants: () => mocks.read,
+  useStudyParticipants: (_: string, written: readonly string[]) => {
+    mocks.read.written = written;
+    return mocks.read;
+  },
 }));
 vi.mock("@/hooks/use-synthesis", () => {
   const idle = () => ({ mutate: vi.fn(), isPending: false });
@@ -286,6 +290,24 @@ describe("SynthesisCard issues", () => {
     study(SESSIONS, { total });
     renderCard();
     expectNoIssue(HIDDEN);
+  });
+
+  it("asks for names read after everything written that an issue can carry", () => {
+    renderCard({
+      findings: [{ id: "f1", problem_id: "p1", location: "Fare screen" }] as never,
+      heuristics: [{ id: "h1", code: "H1", name: "Visibility" }],
+      study: { name: "Ticket app", repoUrl: null, tasks: [{ name: "Buy a ticket", from_problem_id: "p1" }] },
+    });
+    for (const text of [
+      "The price is hidden",
+      "Inês gave up on the filter",
+      "Fare screen",
+      "Visibility",
+      "Buy a ticket",
+      "Ticket app",
+    ]) {
+      expect(mocks.read.written).toContain(text);
+    }
   });
 
   it("keeps the address on the right problem, of either kind", () => {

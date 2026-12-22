@@ -410,6 +410,14 @@ describe("waiting for the participants", () => {
     expect(preview()).toBeTruthy();
     expect(dialogText()).not.toContain(REASON);
   });
+
+  it("keeps a typed address while the text is away, as on coming back from GitHub", () => {
+    const view = open();
+    fireEvent.change(field(), { target: { value: ISSUE } });
+    view.rerender(element({ disabledReason: REASON }));
+    view.rerender(element({ disabledReason: null }));
+    expect(field().value).toBe(ISSUE);
+  });
 });
 
 it("keeps Close out of the part that scrolls", () => {

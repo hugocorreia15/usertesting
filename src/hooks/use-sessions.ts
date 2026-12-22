@@ -73,10 +73,13 @@ export interface StudyParticipantSession {
  * count of them all comes along: `total` is null when the reader is not told
  * it, or when it moved while the sessions were read. What is held is current
  * only while `fetchStatus` is idle and `isError` false.
+ *
+ * `written` is the text the names are to be kept out of. It is part of the key,
+ * so that new text is never checked against names read before it arrived.
  */
-export function useStudyParticipants(templateId: string) {
+export function useStudyParticipants(templateId: string, written: readonly string[]) {
   return useQuery({
-    queryKey: ["study-participants", templateId],
+    queryKey: ["study-participants", templateId, written],
     staleTime: 0,
     refetchOnMount: "always",
     queryFn: async () => {

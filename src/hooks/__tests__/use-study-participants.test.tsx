@@ -36,7 +36,7 @@ vi.mock("@/lib/supabase", () => ({
 import { useStudyParticipants } from "../use-sessions";
 
 const ROWS = [{ participant_id: "a", participants: { name: "Inês Duarte" } }];
-const KEY = ["study-participants", "tpl"];
+const KEY = ["study-participants", "tpl", []];
 
 afterEach(() => {
   cleanup();
@@ -49,7 +49,10 @@ function setup(seed?: unknown) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useStudyParticipants("tpl"), { wrapper });
+  return renderHook(({ written }) => useStudyParticipants("tpl", written), {
+    wrapper,
+    initialProps: { written: [] as string[] },
+  });
 }
 
 describe("useStudyParticipants", () => {
@@ -88,5 +91,21 @@ describe("useStudyParticipants", () => {
     const { result } = setup({ sessions: [], total: 0 });
     expect(result.current.fetchStatus).toBe("fetching");
     await waitFor(() => expect(result.current.data?.total).toBe(1));
+  });
+
+  it("reads again, once, when what is written changes, and holds nothing from before", async () => {
+    server.counts = [1, 1, 1, 1];
+    server.rows = ROWS;
+    const { result, rerender } = setup();
+    await waitFor(() => expect(result.current.data?.total).toBe(1));
+
+    rerender({ written: ["Marta gave up"] });
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.fetchStatus).toBe("fetching");
+    await waitFor(() => expect(result.current.data?.total).toBe(1));
+
+    rerender({ written: ["Marta gave up"] });
+    expect(result.current.fetchStatus).toBe("idle");
+    expect(server.log).toHaveLength(6);
   });
 });
