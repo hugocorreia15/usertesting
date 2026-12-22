@@ -119,6 +119,24 @@ describe("what is sent", () => {
     expect(dialogText()).toContain("3 details that looked personal were replaced, such as");
   });
 
+  it("shows, copies and sends the same text when lines are dropped to fit in the link", () => {
+    const long = "🎫".repeat(300);
+    open({
+      facts: facts({
+        title: long,
+        locations: [`${long}a`, `${long}b`, `${long}c`],
+        taskName: long,
+        studyName: long,
+        heuristics: ["x", "y", "z"].map((end) => ({ code: null, name: long + end })),
+      }),
+    });
+    expect(preview().textContent).toContain("Shortened to fit in a link");
+    const sent = new URL(screen.getByRole("link", { name: "Open on GitHub" }).getAttribute("href")!).searchParams;
+    expect(preview().textContent).toBe(`${sent.get("title")}\n\n${sent.get("body")}`);
+    fireEvent.click(button("Copy text"));
+    expect(writeText).toHaveBeenCalledWith(preview().textContent);
+  });
+
   it("the preview can be reached and scrolled from the keyboard", () => {
     open();
     expect(preview().tabIndex).toBe(0);
@@ -130,6 +148,8 @@ describe("a repository that cannot be filled in", () => {
     open({ repoUrl: "https://gitlab.com/acme/ticket-app" });
     expect(screen.queryByRole("link", { name: "Open on GitHub" })).toBeNull();
     expect(button("Copy text")).toBeTruthy();
+    expect(dialogText()).toContain("Check the text, then copy it into your tracker.");
+    expect(dialogText()).not.toContain("open it on GitHub");
     expect(dialogText()).toContain(
       "This study's repository isn't on GitHub, so the issue can't be filled in for you. Copy the text and paste it into a new issue there.",
     );
@@ -258,7 +278,83 @@ describe("the issue's address", () => {
     expect(screen.getByRole("link", { name: "Issue" }).getAttribute("href")).toBe(old);
   });
 
-  it.each(["javascript:alert(1)", "http://github.com/acme/ticket-app/issues/12", "nonsense"])(
+  it.each([
+    ["GitHub", REPO],
+    ["another host", "https://gitlab.com/acme/ticket-app"],
+    ["no repository", null],
+  ])("never shows a stored user name, with %s", (_name, repoUrl) => {
+    render(element({ repoUrl, linkedUrl: "https://github.com@evil.example/acme/ticket-app/issues/12" }));
+    expect(screen.getByRole("link", { name: "Issue" }).getAttribute("href")).toBe(
+      "https://evil.example/acme/ticket-app/issues/12",
+    );
+  });
+
+  it("says it is linked to an issue when there is no number", () => {
+    open({ linkedUrl: "https://gitlab.com/acme/ticket-app/-/issues/7" });
+    expect(screen.getByRole("status").textContent).toBe("Linked to an issue.");
+  });
+
+  it("says so when the address is the one already linked", () => {
+    open({ linkedUrl: ISSUE });
+    link(`${REPO}/issues/12#issuecomment-1`);
+    expect(screen.getByRole("alert").textContent).toBe("This problem is already linked to that issue.");
+    expect(onSaveLink).not.toHaveBeenCalled();
+  });
+
+  it("announces the same refusal again", () => {
+    open();
+    link(REPO);
+    const first = screen.getByRole("alert");
+    fireEvent.click(button("Link issue"));
+    const second = screen.getByRole("alert");
+    expect(second.textContent).toBe(first.textContent);
+    expect(second).not.toBe(first);
+  });
+
+  it("saves once when pressed twice before the save shows", () => {
+    open();
+    link(ISSUE);
+    fireEvent.click(button("Link issue"));
+    expect(onSaveLink).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes once when pressed twice before the save shows", () => {
+    open({ linkedUrl: ISSUE });
+    fireEvent.click(button("Remove link"));
+    fireEvent.click(button("Remove link"));
+    expect(onSaveLink).toHaveBeenCalledTimes(1);
+  });
+
+  it("can be tried again after a save that failed", () => {
+    const view = open();
+    link(ISSUE);
+    view.rerender(element({ saving: true }));
+    view.rerender(element());
+    fireEvent.click(button("Link issue"));
+    expect(onSaveLink).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts empty when it is closed and opened again", () => {
+    open();
+    link(REPO);
+    fireEvent.click(button("Close"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(button("Open issue"));
+    expect(field().value).toBe("");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps what is being typed when someone else changes the link", () => {
+    const view = open();
+    fireEvent.change(field(), { target: { value: `${REPO}/iss` } });
+    view.rerender(element({ linkedUrl: ISSUE }));
+    expect(screen.getByRole("status").textContent).toBe("Linked to Issue #12.");
+    expect(field().value).toBe(`${REPO}/iss`);
+    view.rerender(element({ linkedUrl: null }));
+    expect(field().value).toBe(`${REPO}/iss`);
+  });
+
+  it.each(["javascript:alert(1)", "data:text/html,x", "https://", "http://github.com/acme/ticket-app/issues/12", "nonsense"])(
     "shows no link for a stored %s, which can still be removed",
     (stored) => {
       open({ linkedUrl: stored });
@@ -298,6 +394,13 @@ describe("waiting for the participants", () => {
   });
 });
 
+it("keeps Close out of the part that scrolls", () => {
+  open();
+  const scrolls = preview().closest(".overflow-y-auto")!;
+  expect(scrolls.contains(field())).toBe(true);
+  expect(scrolls.contains(button("Close"))).toBe(false);
+});
+
 describe("where the keyboard is", () => {
   // Safari leaves the focus on the page when a button is clicked.
   it("starts at the text, not at the address field, however the dialog was opened", () => {
@@ -326,7 +429,7 @@ describe("where the keyboard is", () => {
     fireEvent.click(button(MANAGE));
     button("Remove link").focus();
     fireEvent.click(button("Remove link"));
-    expect(screen.queryByText(/Linked to/)).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("Link removed.");
     expect(document.activeElement).toBe(field());
 
     fireEvent.click(button("Close"));

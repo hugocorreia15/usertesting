@@ -82,6 +82,8 @@ export function parseIssueLink(raw: string, target: RepoTarget): IssueLinkResult
   if (!isGitHub(url)) {
     // A team whose repository is on GitHub links GitHub issues only.
     if (target.kind === "github") return { ok: false, reason: "not_an_issue" };
+    url.username = "";
+    url.password = "";
     if (url.href.length > MAX_ISSUE_LINK) return { ok: false, reason: "too_long" };
     return { ok: true, url: url.href, label: "Issue" };
   }

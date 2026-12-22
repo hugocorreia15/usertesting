@@ -75,6 +75,19 @@ describe("parseIssueLink", () => {
       ok("https://gitlab.com/acme/ticket-app/-/issues/7", "Issue"),
     ],
     ["http://tracker.example.com/7", gitlab, no("not_https")],
+    // A user name can make one site look like another, so it is never kept.
+    ["https://github.com@evil.example/acme/ticket-app/issues/12", ticketApp, no("not_an_issue")],
+    [
+      "https://github.com@evil.example/acme/ticket-app/issues/12",
+      gitlab,
+      ok("https://evil.example/acme/ticket-app/issues/12", "Issue"),
+    ],
+    [
+      "https://sam:secret@evil.example/acme/ticket-app/issues/12",
+      missing,
+      ok("https://evil.example/acme/ticket-app/issues/12", "Issue"),
+    ],
+    ["data:text/html,x", gitlab, no("not_https")],
     // Short enough as typed, too long once encoded for the database.
     [`https://tracker.example.com/${"é".repeat(100)}`, gitlab, no("too_long")],
     [issue12, missing, ok(issue12, "acme/ticket-app#12")],

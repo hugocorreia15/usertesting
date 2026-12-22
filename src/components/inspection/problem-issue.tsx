@@ -53,16 +53,37 @@ const REFUSED: Record<Extract<IssueLinkResult, { ok: false }>["reason"], string>
   not_https: "Paste the full address, starting with https://.",
   too_long: "That address is too long to be an issue link.",
 };
+const ALREADY_LINKED = "This problem is already linked to that issue.";
+
+type LinkedIssue = { label: string; href: string | null };
+
+function httpsUrl(address: string): URL | null {
+  try {
+    const url = new URL(address);
+    url.username = "";
+    url.password = "";
+    return url.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** GitHub reads owner and repository in any case; other hosts may not. */
+function sameIssue(a: string, b: string): boolean {
+  const gitHub = a.startsWith("https://github.com/");
+  return gitHub ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
 
 /**
  * What to show for a stored address. One that no longer fits the study's
- * repository, which may have changed since, is still a link. One that is not
- * https never is.
+ * repository, which may have changed since, is still a link, without any user
+ * name in it. One that is not https never is.
  */
-function linkedIssue(stored: string, target: RepoTarget): { label: string; href: string | null } {
-  if (!/^https:\/\/\S+$/.test(stored)) return { label: "Issue", href: null };
+function linkedIssue(stored: string, target: RepoTarget): LinkedIssue {
+  const url = httpsUrl(stored);
+  if (!url) return { label: "Issue", href: null };
   const read = parseIssueLink(stored, target);
-  if (!read.ok) return { label: "Issue", href: stored };
+  if (!read.ok) return { label: "Issue", href: url.href };
   // The label is "#12", "acme/design#3", or "Issue" for another tracker.
   return { label: read.label.includes("#") ? `Issue ${read.label}` : read.label, href: read.url };
 }
@@ -123,21 +144,20 @@ export function ProblemIssue({
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Open an issue for this problem</DialogTitle>
-          <DialogDescription>
-            Check the text, then open it on GitHub. You can still edit it there before you submit it.
-          </DialogDescription>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-2">
+        <DialogHeader className="px-6 sm:pl-0">
+          <DialogTitle className="leading-tight">Open an issue for this problem</DialogTitle>
         </DialogHeader>
-        <IssueToSend facts={facts} people={people} target={target} />
-        <IssueAddress
-          target={target}
-          linkedLabel={linked?.label ?? null}
-          linkedUrl={linkedUrl}
-          saving={saving}
-          onSaveLink={onSaveLink}
-        />
+        {/* Only this part scrolls, so Close stays in view. It reaches the dialog's edges. */}
+        <div className="-mx-6 -mb-6 min-h-0 space-y-4 overflow-y-auto px-6 pb-6">
+          <DialogDescription className="text-center sm:text-left">
+            {target.kind === "github"
+              ? "Check the text, then open it on GitHub. You can still edit it there before you submit it."
+              : "Check the text, then copy it into your tracker."}
+          </DialogDescription>
+          <IssueToSend facts={facts} people={people} target={target} />
+          <IssueAddress target={target} linked={linked} linkedUrl={linkedUrl} saving={saving} onSaveLink={onSaveLink} />
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -239,66 +259,86 @@ function IssueToSend({
   );
 }
 
+/** How long a press counts as sent while `saving` has not turned true yet. */
+const PRESS_MS = 1000;
+
 /** Keeps, changes or removes the address of the issue. */
 function IssueAddress({
   target,
-  linkedLabel,
+  linked,
   linkedUrl,
   saving,
   onSaveLink,
 }: Pick<ProblemIssueProps, "linkedUrl" | "saving" | "onSaveLink"> & {
   target: RepoTarget;
-  linkedLabel: string | null;
+  linked: LinkedIssue | null;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [address, setAddress] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  // `attempt` makes the same refusal a new message, so it is announced again.
+  const [error, setError] = useState<{ text: string; attempt: number } | null>(null);
+  const [removed, setRemoved] = useState(false);
 
-  // Once a link is kept or removed, what was typed has done its work.
+  // The address just kept has done its work. Anything else is still being typed.
   const [shownFor, setShownFor] = useState(linkedUrl);
   if (shownFor !== linkedUrl) {
     setShownFor(linkedUrl);
-    setAddress("");
+    setRemoved(!linkedUrl);
     setError(null);
+    const typed = parseIssueLink(address, target);
+    if (typed.ok && linked?.href && sameIssue(typed.url, linked.href)) setAddress("");
   }
 
   // "Remove link" goes away with the link, and would take the focus with it.
   const wasLinked = useRef(false);
   useLayoutEffect(() => {
-    const removed = wasLinked.current && !linkedUrl;
+    const goneNow = wasLinked.current && !linkedUrl;
     wasLinked.current = !!linkedUrl;
-    if (removed && document.activeElement === document.body) input.current?.focus();
+    if (goneNow && document.activeElement === document.body) input.current?.focus();
   }, [linkedUrl]);
+
+  // A second press can come before the caller's `saving` does.
+  const sentAt = useRef(-PRESS_MS);
+  useLayoutEffect(() => {
+    if (!saving) sentAt.current = -PRESS_MS;
+  }, [saving, linkedUrl]);
+  const save = (url: string | null) => {
+    const now = performance.now();
+    if (saving || now - sentAt.current < PRESS_MS) return;
+    sentAt.current = now;
+    onSaveLink(url);
+  };
+
+  const refuse = (text: string) => {
+    setError((last) => ({ text, attempt: (last?.attempt ?? 0) + 1 }));
+    input.current?.focus();
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (saving) return;
     const read = parseIssueLink(address, target);
-    if (read.ok) {
-      setError(null);
-      onSaveLink(read.url);
-    } else {
-      setError(REFUSED[read.reason]);
-      input.current?.focus();
-    }
+    if (!read.ok) return refuse(REFUSED[read.reason]);
+    if (linked?.href && sameIssue(read.url, linked.href)) return refuse(ALREADY_LINKED);
+    setError(null);
+    save(read.url);
   };
 
   return (
     <form onSubmit={submit} className="min-w-0 space-y-2 border-t pt-4 wrap-anywhere">
       <div role="status" className="text-sm">
-        {linkedLabel && <span>Linked to {linkedLabel}.</span>}
+        {linked && `Linked to ${linked.label === "Issue" ? "an issue" : linked.label}.`}
+        {removed && "Link removed."}
       </div>
-      {linkedLabel && (
+      {linked && (
         <Button
           type="button"
           variant="outline"
           size="sm"
           aria-disabled={saving || undefined}
           className={WHILE_WAITING}
-          onClick={() => {
-            if (!saving) onSaveLink(null);
-          }}
+          onClick={() => save(null)}
         >
           Remove link
         </Button>
@@ -325,8 +365,8 @@ function IssueAddress({
         </Button>
       </div>
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
-          {error}
+        <p key={error.attempt} id={`${id}-error`} role="alert" className="text-xs text-destructive">
+          {error.text}
         </p>
       )}
       <p id={`${id}-help`} className="text-xs text-muted-foreground">
