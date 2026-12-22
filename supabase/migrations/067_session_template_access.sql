@@ -63,6 +63,12 @@
 -- as they are, and an active invitation still admits participants to the
 -- template it names, whoever may run that template today.
 
+-- Changing policies and triggers waits for exclusive locks, and everything else
+-- on those tables queues behind that wait. Give up after five seconds and run it again
+-- later. SET LOCAL lasts for the transaction the file is run in; outside one it
+-- only warns, and there is no limit.
+SET LOCAL lock_timeout = '5s';
+
 -- ── 1. who may run a template ────────────────────────────────
 
 CREATE OR REPLACE FUNCTION can_run_template(tid uuid) RETURNS boolean
