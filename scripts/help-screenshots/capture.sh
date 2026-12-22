@@ -6,8 +6,9 @@
 #
 # Starts the demo build (real app, stubbed database, fictional data), drives it
 # with agent-browser at 1440x900, or 375x812 for what a participant sees,
-# writes public/help/NN-name.png, and stops the server it started. Shots that
-# start with v are for the walkthrough video and go to video/public/extra/.
+# writes public/help/NN-name.png, and stops the server it started. 01 (or v01)
+# also takes the dashboard in the dark, for the walkthrough video, into
+# video/public/extra/.
 #
 # `?as=<name>` picks which fictional user is signed in; see fixtures.ts.
 
@@ -100,9 +101,23 @@ want() {
   return 1
 }
 
-if want 01; then
+# Pictures only the walkthrough video uses, not the help page.
+VIDEO_OUT="video/public/extra"
+
+# Both dashboards come from one page load. The shapes behind the cards are placed
+# at random on each, and the video spreads the dark picture over the light one.
+if want 01 || want v01; then
+  mkdir -p "$VIDEO_OUT"
+  lamp="document.querySelector('button[aria-label=\"Light mode\"]').click()"
   visit "/?as=bruno" "Resume"
   shoot 01-dashboard.png
+  $AB eval "$lamp" >/dev/null
+  $AB wait --fn "document.documentElement.classList.contains('dark')" >/dev/null
+  settle
+  $AB screenshot "$VIDEO_OUT/01-dashboard-dark.png" >/dev/null
+  echo "  wrote $VIDEO_OUT/01-dashboard-dark.png"
+  $AB eval "$lamp" >/dev/null
+  $AB wait --fn "!document.documentElement.classList.contains('dark')" >/dev/null
 fi
 
 if want 02; then
@@ -387,19 +402,4 @@ if want 38; then
   open_tab "Questionnaires"
   scroll_to_text "Tasks" 16
   shoot 38-own-questionnaire-result.png
-fi
-
-# Pictures only the walkthrough video uses, not the help page.
-VIDEO_OUT="video/public/extra"
-mkdir -p "$VIDEO_OUT"
-
-if want v01; then
-  $AB eval "localStorage.setItem('theme', 'dark')" >/dev/null
-  $AB set media dark reduced-motion >/dev/null
-  visit "/?as=bruno" "Resume"
-  $AB wait --fn "document.documentElement.classList.contains('dark')" >/dev/null
-  $AB screenshot "$VIDEO_OUT/01-dashboard-dark.png" >/dev/null
-  echo "  wrote $VIDEO_OUT/01-dashboard-dark.png"
-  $AB eval "localStorage.setItem('theme', 'light')" >/dev/null
-  $AB set media light reduced-motion >/dev/null
 fi

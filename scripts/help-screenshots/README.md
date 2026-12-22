@@ -63,12 +63,14 @@ npx tsc -p scripts/help-screenshots/tsconfig.json
 
 ## Pictures for the walkthrough video
 
-Shots whose name starts with `v` are for the walkthrough in `video/` only. They
-go to `video/public/extra/`, not to `public/help/`, and use the same invented
-data. `v01` is the dashboard in the dark theme:
+The dashboard in the dark theme is for the walkthrough in `video/` only. It goes
+to `video/public/extra/`, not to `public/help/`, and uses the same invented data.
+It is always taken together with 01, from the same page load: the shapes behind
+the cards are placed at random on each load, and the video turns one picture into
+the other. `01` and `v01` name the same pair:
 
 ```
-bash scripts/help-screenshots/capture.sh v01
+bash scripts/help-screenshots/capture.sh 01
 ```
 
 The walkthrough video draws rings on 01, 03, 05, 08 and 13. After capturing one
