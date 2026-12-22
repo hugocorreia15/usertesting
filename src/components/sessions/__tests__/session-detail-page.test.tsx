@@ -34,6 +34,7 @@ const { world, q, waited, mutation } = vi.hoisted(() => {
     refetching: [] as Waited[],
     /** The signed-in user is not known yet, as on a reload before the session is read. */
     authLoading: false,
+    orgs: [] as unknown[],
   };
   type Waited = "notes" | "scores" | "reflections" | "moderation";
   /** A query as the page reads it: pending until it has data. */
@@ -140,6 +141,14 @@ vi.mock("@/hooks/use-reflections", () => ({
 vi.mock("@/hooks/use-auto-events", () => ({
   useAutoEvents: () => q(world.autoEvents),
 }));
+// By default nobody is on the team and no session has a post.
+vi.mock("@/hooks/use-session-review", () => ({
+  useSessionReview: (_id: string, enabled: boolean) => q(enabled ? [] : undefined),
+  useSessionReviewCount: (_id: string, enabled: boolean) => q(enabled ? 0 : undefined),
+  useOnSessionTeam: () => q(false),
+  usePostSessionReview: mutation,
+}));
+vi.mock("@/hooks/use-orgs", () => ({ useMyOrgs: () => q(world.orgs) }));
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: world.authLoading ? null : world.user, isLoading: world.authLoading }),
 }));
@@ -375,6 +384,7 @@ beforeEach(() => {
     failing: [],
     refetching: [],
     authLoading: false,
+    orgs: [],
   });
 });
 
@@ -1154,6 +1164,56 @@ describe("the session page", () => {
     expect(headings()).toEqual(around("H3 Task questions", "H3 Interview"));
     openTab("Errors and hesitations");
     expect(headings()).toEqual(around("H3 Create a weekday heating schedule"));
+  });
+
+  /** Marta teaches the class this session belongs to. */
+  const asInstructor = () => {
+    world.user = { id: "u-marta" };
+    world.session = { ...makeSession(), org_id: "o1" };
+    world.orgs = [
+      {
+        id: "o1",
+        organization_members: [
+          { org_id: "o1", user_id: "u-marta", role: "owner", member_email: "marta@example.edu", created_at: AT },
+        ],
+      },
+    ];
+  };
+  const comment = () => screen.getByLabelText("Your comment") as HTMLTextAreaElement;
+
+  it("ends with the Session review of a completed session in an organization", () => {
+    asInstructor();
+    const { rerender } = render(page());
+    expect(headings().slice(-2)).toEqual(["H2 How the session was run", "H2 Session review"]);
+    world.session = { ...world.session, status: "in_progress" };
+    rerender(page());
+    expect(headings()).not.toContain("H2 Session review");
+  });
+
+  it("keeps a half-typed review through a refetch, and starts the next session without it", () => {
+    asInstructor();
+    const { rerender } = render(page());
+    fireEvent.change(comment(), { target: { value: "Half a thought" } });
+    world.session = { ...world.session };
+    world.reflections = [reflectionBy("u-bruno")];
+    rerender(page());
+    expect(comment().value).toBe("Half a thought");
+    world.session = { ...world.session, id: "s2" };
+    rerender(page());
+    expect(comment().value).toBe("");
+  });
+
+  it("says on submitting a reflection that it opens the instructor's review", () => {
+    renderPage();
+    for (const box of screen.getAllByRole("textbox")) {
+      fireEvent.change(box, { target: { value: "On the schedule task she never found Save." } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Submit reflection" }));
+    expect(
+      screen.getByText(
+        "It will be frozen and your instructor will be able to read it. You will then be able to read your instructor's review of this session, and what teammates wrote once they have submitted theirs.",
+      ),
+    ).toBeTruthy();
   });
 
   it("keeps the folded reflection a heading, around its button", () => {

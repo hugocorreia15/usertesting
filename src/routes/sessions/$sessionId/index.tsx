@@ -8,6 +8,7 @@ import { useObserverNotes } from "@/hooks/use-observer-notes";
 import { useRaterScores } from "@/hooks/use-rater-scores";
 import { useAutoEvents } from "@/hooks/use-auto-events";
 import { ReflectionCard } from "@/components/sessions/reflection-card";
+import { SessionReviewCard } from "@/components/sessions/session-review-card";
 import { SessionActions } from "@/components/sessions/detail/session-actions";
 import {
   JoinCodeBanner,
@@ -123,7 +124,8 @@ function SessionDetailPage() {
 /**
  * The page of one session, drawn once everything it waits for has answered.
  * Keyed by session, so the selected tab, the reflection card, typed answers,
- * open dialogs and the scroll to `?show=` never carry from one to the next.
+ * a half-typed review, open dialogs and the scroll to `?show=` never carry from
+ * one to the next.
  */
 function SessionView({
   session,
@@ -290,6 +292,8 @@ function SessionView({
         show={show}
         scroll={!(completed && standing.owed)}
       />
+
+      {completed && <SessionReviewCard session={session} taskResults={taskResults} />}
     </PageWrapper>
   );
 }

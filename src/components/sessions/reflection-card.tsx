@@ -395,7 +395,7 @@ function ReflectionForm({
           open={confirm}
           onOpenChange={setConfirm}
           title="Submit your reflection?"
-          description="It will be frozen, your instructor will be able to read it, and you will be able to read what teammates wrote about this session once they have submitted theirs."
+          description="It will be frozen and your instructor will be able to read it. You will then be able to read your instructor's review of this session, and what teammates wrote once they have submitted theirs."
           confirmLabel="Submit"
           onConfirm={doSubmit}
         />
