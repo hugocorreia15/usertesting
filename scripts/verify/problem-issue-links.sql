@@ -131,10 +131,14 @@ BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_c::text)::text, true);
   -- Row-level security filters the row rather than raising, so read it back as A.
   UPDATE test_problems SET issue_url = 'https://github.com/acme/ticket-app/issues/99' WHERE id = v_tp;
+  UPDATE inspection_problems SET issue_url = 'https://github.com/acme/ticket-app/issues/99' WHERE id = v_p;
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_a::text)::text, true);
   SELECT issue_url INTO u FROM test_problems WHERE id = v_tp;
+  SELECT issue_url INTO u2 FROM inspection_problems WHERE id = v_p;
+  -- Check 8 took the predicted problem's link away.
   INSERT INTO _result VALUES (9, 'someone outside the organization cannot set a link',
-    CASE WHEN u = link THEN 'PASS' ELSE 'FAIL' END, COALESCE(u, 'null'));
+    CASE WHEN u = link AND u2 IS NULL THEN 'PASS' ELSE 'FAIL' END,
+    'test-only=' || COALESCE(u, 'null') || ' predicted=' || COALESCE(u2, 'null'));
 
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_c::text)::text, true);
   SELECT count(*) INTO n FROM test_problems WHERE template_id = v_t;

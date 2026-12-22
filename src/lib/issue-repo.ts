@@ -93,7 +93,7 @@ export function parseIssueLink(raw: string, target: RepoTarget): IssueLinkResult
   const [, , section, number = "", ...rest] = segments;
   if (!found || section !== "issues") return { ok: false, reason: "not_an_issue" };
   if (number === "new") return { ok: false, reason: "new_issue_form" };
-  if (!/^[1-9]\d*$/.test(number) || rest.length > 0) return { ok: false, reason: "not_an_issue" };
+  if (!/^[1-9]\d{0,9}$/.test(number) || rest.length > 0) return { ok: false, reason: "not_an_issue" };
 
   const same =
     target.kind === "github" &&
