@@ -50,7 +50,7 @@ export const Keycap: React.FC<{
           border: `2px solid ${pressed ? theme.color.primary : theme.color.border}`,
           boxShadow: pressed
             ? theme.shadow.glow
-            : `0 5px 0 ${theme.color.border}, 0 10px 22px rgba(30,27,75,0.10)`,
+            : `0 5px 0 ${theme.color.border}, 0 10px 22px rgba(27,26,58,0.10)`,
           translate: `0px ${interpolate(
             since,
             [-1, 0, 6, 14],

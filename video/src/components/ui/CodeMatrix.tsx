@@ -6,10 +6,10 @@ import { Card } from "../Card";
 const ease = Easing.bezier(...EASE_OUT);
 
 const CODES = [
-  { label: "Wayfinding confusion", color: "#ef4444" },
-  { label: "Label misread", color: "#f59e0b" },
-  { label: "Expected undo", color: "#6366f1" },
-  { label: "Praised speed", color: "#14b8a6" },
+  { label: "Wayfinding confusion", color: theme.color.danger },
+  { label: "Label misread", color: theme.color.warning },
+  { label: "Expected undo", color: theme.color.primary },
+  { label: "Praised speed", color: theme.color.markHesitation },
 ];
 
 const COUNTS = [
@@ -42,7 +42,7 @@ export const CodeMatrix: React.FC<{ delay?: number; cell?: number }> = ({
               fontSize: 22,
               fontWeight: 700,
               fontFamily: theme.font.mono,
-              color: theme.color.inkSoft,
+              color: theme.color.inkMuted,
               opacity: interpolate(frame, [delay, delay + 16], [0, 1], {
                 extrapolateLeft: "clamp",
                 extrapolateRight: "clamp",
@@ -113,15 +113,18 @@ export const CodeMatrix: React.FC<{ delay?: number; cell?: number }> = ({
                     width: "100%",
                     height: "100%",
                     borderRadius: theme.radius.sm,
-                    backgroundColor: v === 0 ? theme.color.sidebar : code.color,
-                    opacity: v === 0 ? 1 : 0.22 + v * 0.19,
+                    // The tint stops at 0.6, so that the number in ink reads on every code.
+                    backgroundColor:
+                      v === 0
+                        ? theme.color.ground
+                        : `color-mix(in srgb, ${code.color} ${12 + v * 12}%, ${theme.color.card})`,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
                     fontFamily: theme.font.mono,
                     fontSize: 24,
                     fontWeight: 700,
-                    color: v === 0 ? theme.color.inkSoft : "#ffffff",
+                    color: theme.color.ink,
                   }}
                 >
                   {v === 0 ? "" : v}

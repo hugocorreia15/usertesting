@@ -35,7 +35,7 @@ export const Close: React.FC = () => {
             }),
             height: 7,
             borderRadius: theme.radius.pill,
-            backgroundImage: theme.gradient,
+            backgroundColor: theme.color.primary,
           }}
         />
 

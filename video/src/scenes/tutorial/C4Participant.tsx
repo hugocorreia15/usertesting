@@ -27,8 +27,8 @@ const WithLangToggle: React.FC<{ file: string }> = ({ file }) => (
         <Chip
           delay={58}
           size={26}
-          background={theme.color.accentSoft}
-          color="#0f766e"
+          background={theme.part.participants.soft}
+          color={theme.part.participants.strong}
         >
           Português
         </Chip>

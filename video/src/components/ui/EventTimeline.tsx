@@ -83,7 +83,7 @@ export const EventTimeline: React.FC<{
             width: width * draw,
             height: railH,
             borderRadius: theme.radius.pill,
-            backgroundImage: theme.gradient,
+            backgroundColor: theme.color.primary,
           }}
         />
 
@@ -91,7 +91,7 @@ export const EventTimeline: React.FC<{
           const x = (e.at / durationSeconds) * width;
           const appear = delay + 10 + (e.at / durationSeconds) * 46;
           const isError = e.kind === "error";
-          const color = isError ? theme.color.danger : theme.color.accent;
+          const color = isError ? theme.color.markError : theme.color.markHesitation;
           const pop = interpolate(frame, [appear, appear + 16], [0, 1], {
             extrapolateLeft: "clamp",
             extrapolateRight: "clamp",
@@ -168,7 +168,7 @@ export const EventTimeline: React.FC<{
           justifyContent: "space-between",
           fontSize: theme.size.micro,
           fontFamily: theme.font.mono,
-          color: theme.color.inkSoft,
+          color: theme.color.inkMuted,
           marginTop: 8,
           opacity: draw,
         }}
@@ -201,7 +201,7 @@ export const EventTimeline: React.FC<{
               width: 16,
               height: 16,
               borderRadius: 4,
-              backgroundColor: theme.color.danger,
+              backgroundColor: theme.color.markError,
               rotate: "45deg",
             }}
           />
@@ -213,7 +213,7 @@ export const EventTimeline: React.FC<{
               width: 16,
               height: 16,
               borderRadius: "50%",
-              backgroundColor: theme.color.accent,
+              backgroundColor: theme.color.markHesitation,
             }}
           />
           Hesitation

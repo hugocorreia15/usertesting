@@ -71,8 +71,8 @@ export const AgreementCard: React.FC<{ delay?: number; width?: number }> = ({
                   fontWeight: 700,
                   padding: "6px 14px",
                   borderRadius: theme.radius.pill,
-                  backgroundColor: theme.color.accentSoft,
-                  color: "#0f766e",
+                  backgroundColor: theme.part.participants.soft,
+                  color: theme.part.participants.strong,
                 }}
               >
                 {row.note}

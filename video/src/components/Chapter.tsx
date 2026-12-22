@@ -11,8 +11,10 @@ import {
   beatFrames,
   beatStart,
   CHAPTER_INTRO_FRAMES,
+  CHAPTER_PART,
   chapterNumber,
   type ChapterKey,
+  type Part,
 } from "../chapters";
 import { copy } from "../copy/en";
 import { tutorialStarts } from "../timeline";
@@ -34,7 +36,8 @@ const ChapterIntro: React.FC<{
   title: string;
   lead: string;
   duration: number;
-}> = ({ n, title, lead, duration }) => {
+  part: Part;
+}> = ({ n, title, lead, duration, part }) => {
   const frame = useCurrentFrame();
 
   return (
@@ -56,14 +59,16 @@ const ChapterIntro: React.FC<{
           alignItems: "center",
           gap: 40,
           marginBottom: 34,
+          maxWidth: 1920 - 2 * theme.safe.x,
         }}
       >
         <div
           style={{
             width: 118,
             height: 118,
+            flexShrink: 0,
             borderRadius: theme.radius.xl,
-            backgroundImage: theme.gradient,
+            backgroundColor: theme.part[part].strong,
             color: theme.color.white,
             display: "flex",
             alignItems: "center",
@@ -80,7 +85,7 @@ const ChapterIntro: React.FC<{
         >
           {n}
         </div>
-        <Headline text={title} delay={6} size={theme.size.h1} />
+        <Headline text={title} delay={6} size={title.length > 30 ? 80 : theme.size.h1} />
       </div>
       <SubCaption
         text={lead}
@@ -100,7 +105,8 @@ const Beat: React.FC<{
   index: number;
   count: number;
   duration: number;
-}> = ({ spec, chapterLabel, index, count, duration }) => {
+  part: Part;
+}> = ({ spec, chapterLabel, index, count, duration, part }) => {
   const frame = useCurrentFrame();
 
   const opacity = interpolate(
@@ -148,7 +154,7 @@ const Beat: React.FC<{
                 height: 12,
                 borderRadius: theme.radius.pill,
                 backgroundColor:
-                  i === index ? theme.color.primary : theme.color.border,
+                  i === index ? theme.part[part].strong : theme.color.border,
               }}
             />
           ))}
@@ -158,8 +164,9 @@ const Beat: React.FC<{
       <div
         style={{
           position: "absolute",
-          left: 800,
-          right: 90,
+          // Visuals up to 1020 wide stay inside the side margin.
+          left: 1920 - theme.safe.x - 1020,
+          right: theme.safe.x,
           top: 0,
           bottom: 170,
           display: "flex",
@@ -186,17 +193,18 @@ export const Chapter: React.FC<{
   const { title, lead, beats } = copy.tutorial.chapters[chapter];
   assertVisualCount(chapter, visuals.length);
   const n = chapterNumber(chapter);
+  const part = CHAPTER_PART[chapter];
   const per = beatFrames(chapter);
   const start = tutorialStarts()[chapter];
 
   return (
-    <Frame name={`Chapter ${n}`} seed={`chapter-${n}`}>
+    <Frame name={`Chapter ${n}`} seed={`chapter-${n}`} part={part}>
       <Sequence
         durationInFrames={CHAPTER_INTRO_FRAMES}
         name="Chapter card"
         layout="none"
       >
-        <ChapterIntro n={n} title={title} lead={lead} duration={CHAPTER_INTRO_FRAMES} />
+        <ChapterIntro n={n} title={title} lead={lead} duration={CHAPTER_INTRO_FRAMES} part={part} />
       </Sequence>
 
       {beats.map((beat, i) => (
@@ -213,6 +221,7 @@ export const Chapter: React.FC<{
             index={i}
             count={beats.length}
             duration={per}
+            part={part}
           />
         </Sequence>
       ))}

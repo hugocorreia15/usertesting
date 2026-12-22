@@ -7,6 +7,7 @@ import {
   beatCount,
   beatFrames,
   beatStart,
+  CHAPTER_PART,
   chapterStartSeconds,
 } from "../../../video/src/chapters";
 import { checkFrames } from "../../../video/src/checks";
@@ -77,6 +78,10 @@ describe("walkthrough timing", () => {
       ...TUTORIAL_CHAPTERS.map(({ key }) => [key, key]),
       ["outro", "Outro"],
     ]);
+  });
+
+  it("gives every chapter a part of the app", () => {
+    expect(Object.keys(CHAPTER_PART).sort()).toEqual(TUTORIAL_CHAPTERS.map((c) => c.key).sort());
   });
 
   it("refuses a chapter whose visuals do not match its beats", () => {

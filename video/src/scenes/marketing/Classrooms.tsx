@@ -10,8 +10,8 @@ const ease = Easing.bezier(...EASE_OUT);
 
 const ROLE_COLORS = [
   theme.color.primary,
-  theme.color.violet,
-  theme.color.accent,
+  theme.part.analytics.strong,
+  theme.part.participants.strong,
 ];
 
 /** The classroom story: one organization, sub-teams, scoped student access. */

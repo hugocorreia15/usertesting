@@ -134,7 +134,7 @@ export const OrgDiagram: React.FC<{
               chips={g.projects}
               delay={delay + 34 + i * 12}
               width={420}
-              accent={theme.color.accent}
+              accent={theme.part.participants.strong}
             />
           </div>
         ))}
@@ -158,8 +158,8 @@ export const OrgDiagram: React.FC<{
       >
         {[
           { role: "Owner", note: "runs the organization", color: theme.color.primary },
-          { role: "Member", note: "collaborates across projects", color: theme.color.violet },
-          { role: "Student", note: "sees only assigned projects", color: theme.color.accent },
+          { role: "Member", note: "collaborates across projects", color: theme.part.analytics.strong },
+          { role: "Student", note: "sees only assigned projects", color: theme.part.participants.strong },
         ].map((r) => (
           <span key={r.role} style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span

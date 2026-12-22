@@ -49,7 +49,7 @@ export const Outro: React.FC = () => {
             }),
             height: 7,
             borderRadius: theme.radius.pill,
-            backgroundImage: theme.gradient,
+            backgroundColor: theme.color.primary,
             marginTop: 18,
           }}
         />

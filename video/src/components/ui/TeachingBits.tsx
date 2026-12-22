@@ -22,7 +22,7 @@ export const ReviewFlow: React.FC<{ delay?: number; width?: number }> = ({
   const states = [
     { label: "Draft", note: "the team is writing it", tone: theme.color.inkMuted },
     { label: "Submitted", note: "waiting for the instructor", tone: theme.color.primary },
-    { label: "Approved", note: "join links can be created", tone: theme.color.success },
+    { label: "Approved", note: "join links can be created", tone: theme.part.participants.strong },
   ];
 
   return (
@@ -156,7 +156,7 @@ export const ConsentBuilder: React.FC<{ delay?: number; width?: number }> = ({
               fontWeight: 700,
               textTransform: "uppercase",
               letterSpacing: 1,
-              color: theme.color.inkSoft,
+              color: theme.color.inkMuted,
               marginBottom: 12,
             }}
           >
@@ -228,7 +228,7 @@ export const ReflectionCard: React.FC<{ delay?: number; width?: number }> = ({
 /** One row per project: what each team has actually produced. */
 export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
   delay = 0,
-  width = 1120,
+  width = 1020,
 }) => {
   const frame = useCurrentFrame();
   const cols = ["Inspection", "Protocol", "Review", "Sessions", "Consent", "Reflected"];
@@ -243,7 +243,7 @@ export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
       <div style={{ fontSize: 30, fontWeight: 700, marginBottom: 22 }}>Class overview</div>
 
       <div style={{ display: "flex", gap: 10, paddingBottom: 12, opacity: fadeIn(frame, delay + 12) }}>
-        <div style={{ width: 190, fontSize: 17, fontWeight: 700, color: theme.color.inkSoft }}>
+        <div style={{ width: 190, fontSize: 17, fontWeight: 700, color: theme.color.inkMuted }}>
           PROJECT
         </div>
         {cols.map((c) => (
@@ -253,7 +253,7 @@ export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
               flex: 1,
               fontSize: 17,
               fontWeight: 700,
-              color: theme.color.inkSoft,
+              color: theme.color.inkMuted,
               textTransform: "uppercase",
             }}
           >
@@ -277,7 +277,7 @@ export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
           <div style={{ width: 190 }}>
             <div style={{ fontSize: 22, fontWeight: 600 }}>{r.team}</div>
             {r.flag && (
-              <div style={{ fontSize: 16, color: theme.color.warning, marginTop: 4 }}>
+              <div style={{ fontSize: 16, color: theme.color.warningInk, marginTop: 4 }}>
                 {r.flag}
               </div>
             )}
@@ -290,7 +290,7 @@ export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
                 fontSize: 20,
                 color:
                   cell.includes("warning") || cell === "None" || cell.startsWith("1/4") || cell.startsWith("0/")
-                    ? theme.color.warning
+                    ? theme.color.warningInk
                     : theme.color.ink,
               }}
             >

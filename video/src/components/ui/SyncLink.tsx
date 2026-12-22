@@ -68,7 +68,7 @@ export const SyncLink: React.FC<{
             cx={point.x}
             cy={point.y}
             r={9}
-            fill={theme.color.accent}
+            fill={theme.color.markHesitation}
             opacity={draw * (0.3 + 0.7 * Math.sin(Math.PI * t))}
           />
         );
@@ -79,7 +79,7 @@ export const SyncLink: React.FC<{
           x={width / 2}
           y={height * 0.5 - 26}
           textAnchor="middle"
-          fill={theme.color.accent}
+          fill={theme.part.participants.strong}
           fontSize={24}
           fontWeight={700}
           fontFamily={theme.font.sans}

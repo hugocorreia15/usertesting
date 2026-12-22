@@ -8,6 +8,22 @@ export type Part = "neutral" | "templates" | "sessions" | "participants" | "anal
 /** Length of the title card that opens each chapter. */
 export const CHAPTER_INTRO_FRAMES = 96;
 
+/** The kind of thing each chapter is about, which gives it that page's colour. */
+export const CHAPTER_PART: Record<ChapterKey, Part> = {
+  templates: "templates",
+  sessions: "sessions",
+  live: "sessions",
+  participant: "neutral",
+  results: "analytics",
+  exports: "templates",
+  coding: "participants",
+  orgs: "neutral",
+  inspection: "templates",
+  review: "templates",
+  observing: "sessions",
+  classAndModel: "neutral",
+};
+
 /** 1-based place in play order. */
 export function chapterNumber(key: ChapterKey): number {
   return TUTORIAL_CHAPTERS.findIndex((c) => c.key === key) + 1;

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useContext } from "react";
 import {
   CanvasImage,
   Easing,
@@ -9,6 +9,7 @@ import {
 } from "remotion";
 import { EASE_OUT, theme } from "../theme";
 import { Callout } from "./Callout";
+import { PartContext } from "./Frame";
 
 const ease = Easing.bezier(...EASE_OUT);
 
@@ -76,6 +77,7 @@ export const Screenshot: React.FC<{
 }) => {
   const frame = useCurrentFrame();
   const target = to ?? from;
+  const ring = theme.part[useContext(PartContext)].strong;
 
   const t = interpolate(frame, [delay, delay + duration], [0, 1], {
     extrapolateLeft: "clamp",
@@ -148,7 +150,7 @@ export const Screenshot: React.FC<{
             display: "flex",
             alignItems: "center",
             fontSize: chrome * 0.36,
-            color: theme.color.inkSoft,
+            color: theme.color.inkMuted,
             fontWeight: 500,
           }}
         >
@@ -176,7 +178,7 @@ export const Screenshot: React.FC<{
             h={(a.h / region.w) * 100}
             label={a.label}
             delay={a.delay ?? 0}
-            color={a.color}
+            color={a.color ?? ring}
             labelSide={a.labelSide}
             fadeOutAt={a.fadeOutAt}
           />

@@ -49,7 +49,7 @@ export const ExportCards: React.FC<{
       label: "CSV",
       title: "CSV bundle",
       sub: "One flat file per table",
-      color: theme.color.success,
+      color: theme.color.button.success,
     },
     {
       label: "JSON",

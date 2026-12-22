@@ -59,14 +59,6 @@ export const SusGauge: React.FC<{
   return (
     <div style={{ width: size, height: size * 0.66, position: "relative" }}>
       <svg width={size} height={size * 0.66} viewBox={`0 0 ${size} ${size * 0.66}`}>
-        <defs>
-          <linearGradient id="susGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor={theme.color.primary} />
-            <stop offset="55%" stopColor={theme.color.violet} />
-            <stop offset="100%" stopColor={theme.color.accent} />
-          </linearGradient>
-        </defs>
-
         <path
           d={arcPath(cx, cy, r, 180, 360)}
           fill="none"
@@ -79,7 +71,7 @@ export const SusGauge: React.FC<{
           <path
             d={arcPath(cx, cy, r, toDeg(score - ci), toDeg(score + ci))}
             fill="none"
-            stroke={theme.color.accent}
+            stroke={theme.color.markHesitation}
             strokeWidth={stroke * 1.5}
             strokeLinecap="butt"
             opacity={0.22 * ciIn}
@@ -89,7 +81,7 @@ export const SusGauge: React.FC<{
         <path
           d={arcPath(cx, cy, r, 180, Math.max(180.01, toDeg(shown)))}
           fill="none"
-          stroke="url(#susGrad)"
+          stroke={theme.color.primary}
           strokeWidth={stroke}
           strokeLinecap="round"
         />
@@ -104,7 +96,7 @@ export const SusGauge: React.FC<{
               y1={inner.y}
               x2={outer.x}
               y2={outer.y}
-              stroke={theme.color.accent}
+              stroke={theme.color.markHesitation}
               strokeWidth={4}
               strokeLinecap="round"
               opacity={ciIn}
@@ -147,7 +139,7 @@ export const SusGauge: React.FC<{
           style={{
             fontSize: size * 0.042,
             fontWeight: 700,
-            color: theme.color.accent,
+            color: theme.part.participants.strong,
             marginTop: size * 0.022,
             opacity: ciIn,
           }}

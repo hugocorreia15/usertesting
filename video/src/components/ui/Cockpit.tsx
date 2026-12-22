@@ -207,8 +207,8 @@ export const Cockpit: React.FC<CockpitProps> = ({
         </div>
         <div style={{ display: "flex", gap: 16 * scale, position: "relative" }}>
           {[
-            { label: "Success", bg: theme.color.success },
-            { label: "Partial", bg: theme.color.warning },
+            { label: "Success", bg: theme.color.button.success },
+            { label: "Partial", bg: theme.color.button.partial },
             { label: "Failure", bg: theme.color.danger },
             { label: "Skip", bg: theme.color.card },
           ].map((b) => (
@@ -335,7 +335,7 @@ export const Cockpit: React.FC<CockpitProps> = ({
               fontSize: 23 * scale,
               fontWeight: 600,
               color:
-                fromOptimal > 0 ? theme.color.warning : theme.color.inkMuted,
+                fromOptimal > 0 ? theme.color.warningInk : theme.color.inkMuted,
             }}
           >
             {fromOptimal >= 0 ? "+" : ""}
@@ -383,7 +383,7 @@ export const Cockpit: React.FC<CockpitProps> = ({
                     border: `1px solid ${theme.color.border}`,
                     backgroundColor:
                       flash > 0
-                        ? `rgba(239, 68, 68, ${0.16 * flash})`
+                        ? `rgba(194, 65, 12, ${0.16 * flash})`
                         : theme.color.card,
                     fontSize: 22 * scale,
                     fontWeight: 500,
@@ -410,7 +410,7 @@ export const Cockpit: React.FC<CockpitProps> = ({
                       style={{
                         marginLeft: "auto",
                         fontWeight: 700,
-                        color: theme.color.danger,
+                        color: theme.color.markError,
                         fontFamily: theme.font.mono,
                       }}
                     >
@@ -503,7 +503,7 @@ export const Cockpit: React.FC<CockpitProps> = ({
                       width: 9 * scale,
                       height: 9 * scale,
                       borderRadius: "50%",
-                      backgroundColor: theme.color.accent,
+                      backgroundColor: theme.color.markHesitation,
                     }}
                   />
                   <span style={{ fontFamily: theme.font.mono, fontWeight: 600 }}>

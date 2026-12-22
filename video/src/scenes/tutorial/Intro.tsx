@@ -33,7 +33,6 @@ export const Intro: React.FC = () => {
           delay={22}
           size={theme.size.h1}
           align="center"
-          gradient
         />
 
         <SubCaption

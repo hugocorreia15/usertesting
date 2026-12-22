@@ -27,22 +27,22 @@ export const CodeBook: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
   const codes = [
     {
       label: "Wayfinding confusion",
-      color: "#ef4444",
+      color: theme.color.danger,
       def: "Participant cannot locate the next step",
     },
     {
       label: "Label misread",
-      color: "#f59e0b",
+      color: theme.color.warning,
       def: "A control's wording is read as something else",
     },
     {
       label: "Expected undo",
-      color: "#6366f1",
+      color: theme.color.primary,
       def: "Participant looks for a way to reverse an action",
     },
     {
       label: "Praised speed",
-      color: "#14b8a6",
+      color: theme.color.markHesitation,
       def: "Positive remark about responsiveness",
     },
   ];
@@ -156,12 +156,12 @@ export const RoleCards: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
     },
     {
       role: "Member",
-      color: theme.color.violet,
+      color: theme.part.analytics.strong,
       can: ["Edit shared templates", "Read the org's sessions", "Tag and code answers"],
     },
     {
       role: "Student",
-      color: theme.color.accent,
+      color: theme.part.participants.strong,
       can: ["Full edit on assigned projects", "Read their own sessions", "Nothing else is visible"],
     },
   ];

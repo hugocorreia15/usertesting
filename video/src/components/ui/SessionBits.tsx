@@ -2,6 +2,7 @@ import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
 import { EASE_OUT, theme } from "../../theme";
 import { Card } from "../Card";
+import { DEMO } from "../../demo";
 
 const ease = Easing.bezier(...EASE_OUT);
 
@@ -153,8 +154,8 @@ export const InviteCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
             style={{
               padding: "18px 26px",
               borderRadius: theme.radius.pill,
-              backgroundColor: theme.color.accentSoft,
-              color: "#0f766e",
+              backgroundColor: theme.part.participants.soft,
+              color: theme.part.participants.strong,
               fontSize: 22,
               fontWeight: 700,
               opacity: interpolate(frame, [delay + 30, delay + 48], [0, 1], {
@@ -247,7 +248,7 @@ export const SeqScale: React.FC<{ delay?: number; chosen?: number }> = ({
           marginTop: 16,
           fontSize: 21,
           fontWeight: 600,
-          color: theme.color.inkSoft,
+          color: theme.color.inkMuted,
         }}
       >
         <span>Very difficult</span>
@@ -339,7 +340,7 @@ export const GatingDiagram: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
             Evaluator
           </div>
           <div style={{ fontSize: 22, color: theme.color.inkMuted, fontWeight: 500 }}>
-            Wants to advance to task 3
+            Wants to advance to task {DEMO.liveTask.n + 1}
           </div>
         </Card>
 
@@ -353,8 +354,8 @@ export const GatingDiagram: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
             alignItems: "center",
             justifyContent: "center",
             fontSize: 46,
-            color: theme.color.white,
-            boxShadow: `0 0 ${18 + pulse * 22}px rgba(202,138,4,${0.25 + pulse * 0.3})`,
+            color: theme.color.ink,
+            boxShadow: `0 0 ${18 + pulse * 22}px rgba(245,158,11,${0.25 + pulse * 0.3})`,
             opacity: interpolate(frame, [delay + 18, delay + 36], [0, 1], {
               extrapolateLeft: "clamp",
               extrapolateRight: "clamp",
@@ -371,7 +372,7 @@ export const GatingDiagram: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
             Participant
           </div>
           <div style={{ fontSize: 22, color: theme.color.inkMuted, fontWeight: 500 }}>
-            Still answering task 2
+            Still answering task {DEMO.liveTask.n}
           </div>
         </Card>
       </div>

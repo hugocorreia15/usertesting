@@ -44,7 +44,7 @@ export const TemplateCard: React.FC<{
         <div style={{ fontSize: 36, fontWeight: 700, letterSpacing: -0.6 }}>
           {title}
         </div>
-        <Chip delay={delay + 8} background={theme.color.accentSoft} color="#0f766e">
+        <Chip delay={delay + 8} background={theme.part.participants.soft} color={theme.part.participants.strong}>
           Template
         </Chip>
       </div>
@@ -104,7 +104,7 @@ export const TemplateCard: React.FC<{
                       style={{
                         fontSize: 20,
                         fontWeight: 600,
-                        color: theme.color.inkSoft,
+                        color: theme.color.inkMuted,
                         marginLeft: 12,
                       }}
                     >
@@ -163,8 +163,8 @@ export const TemplateCard: React.FC<{
                 key={e.code}
                 delay={delay + 78 + i * 8}
                 size={22}
-                background="#fef2f2"
-                color="#b91c1c"
+                background={theme.part.sessions.soft}
+                color={theme.color.markError}
               >
                 <span style={{ fontFamily: theme.font.mono }}>{e.code}</span>
                 {e.label}

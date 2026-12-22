@@ -1,5 +1,6 @@
 import React from "react";
 import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from "remotion";
+import { CHAPTER_PART } from "../chapters";
 import { EASE_OUT, theme } from "../theme";
 import {
   TUTORIAL,
@@ -46,7 +47,7 @@ export const ChapterRail: React.FC = () => {
   );
 
   return (
-    <AbsoluteFill style={{ pointerEvents: "none" }}>
+    <AbsoluteFill style={{ pointerEvents: "none", fontFamily: theme.font.sans }}>
       <div
         style={{
           position: "absolute",
@@ -56,16 +57,14 @@ export const ChapterRail: React.FC = () => {
           opacity: visible,
         }}
       >
-        {/* Twelve chapters do not fit at the old size: labels wrapped onto two
-            lines and the last ones ran off the right edge. The row is now told
-            not to wrap, and the numbers carry the sequence so the labels can be
-            small. */}
+        {/* One line, with room for thirteen: the row does not wrap, and the
+            numbers carry the sequence so the labels can stay small. */}
         <div
           style={{
             display: "flex",
-            gap: 18,
+            justifyContent: "space-between",
             marginBottom: 18,
-            fontSize: 19,
+            fontSize: 20,
             fontWeight: 600,
             whiteSpace: "nowrap",
           }}
@@ -79,24 +78,24 @@ export const ChapterRail: React.FC = () => {
                   display: "flex",
                   alignItems: "center",
                   gap: 7,
-                  color: active ? theme.color.primaryInk : theme.color.inkSoft,
-                  opacity: active ? 1 : 0.75,
+                  color: active ? theme.color.ink : theme.color.inkMuted,
+                  fontWeight: active ? 800 : 600,
                 }}
               >
                 <div
                   style={{
-                    width: 20,
-                    height: 20,
+                    width: 24,
+                    height: 24,
                     flexShrink: 0,
                     borderRadius: "50%",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    fontSize: 12,
+                    fontSize: 14,
                     fontWeight: 700,
-                    color: active ? theme.color.white : theme.color.inkSoft,
+                    color: active ? theme.color.white : theme.color.inkMuted,
                     backgroundColor: active
-                      ? theme.color.primary
+                      ? theme.part[CHAPTER_PART[chapter.key]].strong
                       : theme.color.border,
                   }}
                 >
@@ -121,7 +120,7 @@ export const ChapterRail: React.FC = () => {
               height: "100%",
               width: `${progress * 100}%`,
               borderRadius: theme.radius.pill,
-              backgroundImage: theme.gradient,
+              backgroundColor: theme.color.primary,
             }}
           />
         </div>

@@ -1,5 +1,6 @@
 import React from "react";
 import { random, useCurrentFrame } from "remotion";
+import type { Part } from "../chapters";
 import { theme } from "../theme";
 
 type Shape = {
@@ -13,10 +14,8 @@ type Shape = {
   phase: number;
 };
 
-const PALETTE = [theme.color.primary, theme.color.accent, theme.color.violet];
-
 /** Deterministic scatter of the pastel shapes the Avalux UI uses as a backdrop. */
-const buildShapes = (count: number, seed: string): Shape[] =>
+const buildShapes = (count: number, seed: string, palette: readonly string[]): Shape[] =>
   new Array(count).fill(true).map((_, i) => {
     const r = (k: string) => random(`${seed}-${k}-${i}`);
     const kindRoll = r("kind");
@@ -25,7 +24,7 @@ const buildShapes = (count: number, seed: string): Shape[] =>
       x: r("x") * 1920,
       y: r("y") * 1080,
       size: 40 + r("size") * 260,
-      color: PALETTE[Math.floor(r("color") * PALETTE.length)],
+      color: palette[Math.floor(r("color") * palette.length)],
       opacity: 0.028 + r("op") * 0.045,
       drift: 14 + r("drift") * 34,
       phase: r("phase") * Math.PI * 2,
@@ -34,12 +33,16 @@ const buildShapes = (count: number, seed: string): Shape[] =>
 
 const HEX_PATH = "M50 3 L93 27 L93 74 L50 98 L7 74 L7 27 Z";
 
-export const Motif: React.FC<{ seed?: string; count?: number }> = ({
+export const Motif: React.FC<{ seed?: string; count?: number; part?: Part }> = ({
   seed = "avalux",
+  part = "neutral",
   count = 26,
 }) => {
   const frame = useCurrentFrame();
-  const shapes = React.useMemo(() => buildShapes(count, seed), [count, seed]);
+  const shapes = React.useMemo(
+    () => buildShapes(count, seed, theme.part[part].drift),
+    [count, seed, part],
+  );
 
   return (
     <div
