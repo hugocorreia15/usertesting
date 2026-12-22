@@ -42,6 +42,7 @@ const testProblem = (over: Partial<TestProblem> = {}): TestProblem => ({
   heuristic_id: null,
   note: null,
   created_by: null,
+  assisted: false,
   created_at: "2026-01-01T00:00:00Z",
   ...over,
 });

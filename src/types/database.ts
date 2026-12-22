@@ -139,6 +139,8 @@ export interface TestProblem {
   heuristic_id: string | null;
   note: string | null;
   created_by: string | null;
+  /** The wording was a model's suggestion, made from what participants said too (migration 059). */
+  assisted: boolean;
   created_at: string;
   /** Address of its issue in the team's tracker (migration 069). */
   issue_url?: string | null;

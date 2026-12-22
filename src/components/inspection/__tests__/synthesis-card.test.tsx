@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { InspectionProblem } from "@/types";
 import { SynthesisCard } from "../synthesis-card";
 
 const mocks = vi.hoisted(() => ({
-  sessions: { data: undefined as unknown },
+  sessions: { data: undefined as unknown, isError: false, refetch: vi.fn() },
+  synthesis: { loaded: true, assisted: false },
   read: {
     data: undefined as unknown,
     isError: false,
@@ -32,7 +33,9 @@ vi.mock("@/hooks/use-synthesis", () => {
   const idle = () => ({ mutate: vi.fn(), isPending: false });
   return {
     useSynthesis: () => ({
-      data: {
+      isError: false,
+      refetch: vi.fn(),
+      data: !mocks.synthesis.loaded ? undefined : {
         testProblems: [
           {
             id: "t1",
@@ -41,6 +44,7 @@ vi.mock("@/hooks/use-synthesis", () => {
             severity: 3,
             heuristic_id: null,
             issue_url: null,
+            assisted: mocks.synthesis.assisted,
           },
         ],
         evidence: [
@@ -89,12 +93,12 @@ const SESSIONS = [
 /** What the page reads: the sessions for the card, and every name with the study's own count. */
 function study(sessions: unknown[], over: Partial<typeof mocks.read> & { total?: number | null } = {}) {
   const { total = sessions.length, ...read } = over;
-  mocks.sessions = { data: sessions };
+  Object.assign(mocks.sessions, { data: sessions, isError: false });
   Object.assign(mocks.read, { data: { sessions, total }, isError: false, fetchStatus: "idle" }, read);
 }
 /** No answer yet, or none at all. */
 function noRead(over: Partial<typeof mocks.read> = {}) {
-  mocks.sessions = { data: undefined };
+  Object.assign(mocks.sessions, { data: undefined, isError: false });
   Object.assign(mocks.read, { data: undefined, isError: false, fetchStatus: "fetching" }, over);
 }
 
@@ -110,8 +114,8 @@ const predicted = (over: Partial<InspectionProblem> = {}) =>
     ...over,
   }) as InspectionProblem;
 
-function renderCard(props: Partial<Parameters<typeof SynthesisCard>[0]> = {}) {
-  render(
+type CardProps = Partial<Parameters<typeof SynthesisCard>[0]>;
+const card = (props: CardProps = {}) => (
     <SynthesisCard
       inspectionId="i1"
       templateId="tpl"
@@ -122,15 +126,15 @@ function renderCard(props: Partial<Parameters<typeof SynthesisCard>[0]> = {}) {
       evaluatorCount={2}
       study={{ name: "Ticket app", repoUrl: "https://github.com/acme/ticket-app", tasks: [] }}
       {...props}
-    />,
-  );
-}
+    />
+);
+const renderCard = (props?: CardProps) => render(card(props));
 
 const isWaiting = (button: HTMLElement) => button.getAttribute("aria-disabled") === "true";
 const issueButtons = () => screen.queryAllByRole("button", { name: "Open issue" });
-const openTestProblem = () => {
+const openTestProblem = async () => {
   fireEvent.click(issueButtons()[1]);
-  return screen.getByRole("region", { name: "What will be sent" }).textContent ?? "";
+  return (await screen.findByRole("region", { name: "What will be sent" })).textContent ?? "";
 };
 const linkIssue = (number: number) => {
   fireEvent.change(screen.getByLabelText("Issue address"), {
@@ -149,6 +153,7 @@ globalThis.ResizeObserver ??= class {
 beforeEach(() => {
   study(SESSIONS);
   mocks.linkError = null;
+  Object.assign(mocks.synthesis, { loaded: true, assisted: false });
   vi.clearAllMocks();
 });
 // No vitest setup file in this project, so cleanup is explicit.
@@ -166,14 +171,14 @@ describe("SynthesisCard issues", () => {
     expect(issueButtons()[0].closest("li")?.textContent).toContain("gave up on the filter");
   });
 
-  it("counts only completed sessions that are not pilots", () => {
+  it("counts only completed sessions that are not pilots", async () => {
     renderCard();
-    expect(openTestProblem()).toContain("in 1 of 2 sessions");
+    expect(await openTestProblem()).toContain("in 1 of 2 sessions");
   });
 
-  it("hands the study's participant names to the guard", () => {
+  it("hands the study's participant names to the guard", async () => {
     renderCard();
-    const text = openTestProblem();
+    const text = await openTestProblem();
     expect(text).toContain("[name removed] gave up on the filter");
     expect(text).not.toContain("Inês");
   });
@@ -190,7 +195,7 @@ describe("SynthesisCard issues", () => {
     }
     // The issue already linked can still be followed.
     expect(screen.getByRole("link", { name: "Issue #3" })).toBeTruthy();
-    expect(screen.queryByText(/Could not load the study's participants/)).toBeNull();
+    expect(screen.queryByText(/Could not load/)).toBeNull();
 
     fireEvent.focus(openers[0]);
     expect((await screen.findByRole("tooltip")).textContent).toBe("Loading the study's participants...");
@@ -206,11 +211,11 @@ describe("SynthesisCard issues", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     }
     expect(screen.getByRole("alert").textContent).toBe(
-      "Could not load the study's participants, so issues can't be opened yet. Reload the page.",
+      "Could not load the study's sessions and participants, so issues can't be opened yet. Choose Try again.",
     );
   });
 
-  const FAILED = "Could not load the study's participants, so issues can't be opened yet. Reload the page.";
+  const FAILED = "Could not load the study's sessions and participants, so issues can't be opened yet. Choose Try again.";
 
   it("offers no issue when a later read fails, though older names are held, and can try again", () => {
     study(SESSIONS, { isError: true });
@@ -240,17 +245,17 @@ describe("SynthesisCard issues", () => {
   it.each([
     ["a pilot's", { is_pilot: true }],
     ["an unfinished session's", { status: "in_progress" }],
-  ])("keeps %s participant's name out of the text", (_, over) => {
+  ])("keeps %s participant's name out of the text", async (_, over) => {
     study([...SESSIONS, session("s5", { participant_id: "f", participants: { name: "Filter Costa" }, ...over })]);
     renderCard();
-    const text = openTestProblem();
+    const text = await openTestProblem();
     expect(text).not.toContain("filter");
     expect(text).toContain("on the [name removed]");
   });
 
   const HIDDEN =
-    "Some participants of this study are not visible to you, so their names can't be checked. " +
-    "Ask a teammate who ran the sessions, or your instructor, to open the issue.";
+    "Some sessions or participants of this study are not visible to you, so their names can't be checked. " +
+    "Someone who can see them all, such as your instructor, can open the issue.";
   const expectNoIssue = (reason: string) => {
     for (const button of issueButtons()) {
       expect(isWaiting(button)).toBe(true);
@@ -292,6 +297,82 @@ describe("SynthesisCard issues", () => {
     expectNoIssue(HIDDEN);
   });
 
+  it("says so when the study has too many sessions to read them all", () => {
+    study(SESSIONS, { total: 1001 });
+    renderCard();
+    expectNoIssue(
+      "This study has too many sessions to check every participant's name, so issues can't be opened here.",
+    );
+  });
+
+  it.each(["sessions", "evidence"])("offers no issue until the %s its numbers come from are read", (missing) => {
+    if (missing === "sessions") mocks.sessions.data = undefined;
+    else mocks.synthesis.loaded = false;
+    renderCard();
+    expect(issueButtons().length).toBeGreaterThan(0);
+    expect(issueButtons().every(isWaiting)).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reads the sessions again too when it was they that failed", () => {
+    Object.assign(mocks.sessions, { data: undefined, isError: true });
+    renderCard();
+    expect(screen.getByRole("alert").textContent).toBe(FAILED);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(mocks.sessions.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the keyboard on Try again while it reads, and near by once it is done", async () => {
+    let finish = () => {};
+    mocks.read.refetch.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    study(SESSIONS, { isError: true });
+    const view = renderCard();
+    const again = screen.getByRole("button", { name: "Try again" });
+    again.focus();
+    fireEvent.click(again);
+    expect(document.activeElement).toBe(again);
+    expect(isWaiting(again)).toBe(true);
+    fireEvent.click(again);
+    expect(mocks.read.refetch).toHaveBeenCalledTimes(1);
+
+    study(SESSIONS);
+    await act(async () => finish());
+    view.rerender(card());
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(document.activeElement?.textContent).toContain("After testing");
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("reads the names again on opening, and shows no text until they are in", async () => {
+    let finish = () => {};
+    mocks.read.refetch.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    renderCard();
+    fireEvent.click(issueButtons()[1]);
+    const dialog = screen.getByRole("dialog");
+    expect(mocks.read.refetch).toHaveBeenCalledTimes(1);
+    expect(dialog.textContent).toContain("Loading the study's participants...");
+    expect(dialog.textContent).not.toContain("gave up");
+    // Not in the address field, which would open a phone's keyboard.
+    expect(document.activeElement).toBe(dialog);
+
+    study([...SESSIONS, session("s5", { participant_id: "f", participants: { name: "Filter Costa" } })]);
+    await act(async () => finish());
+    expect(screen.getByRole("region", { name: "What will be sent" }).textContent).toContain("on the [name removed]");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it("warns of a wording a model suggested, only where the model read what participants said", async () => {
+    mocks.synthesis.assisted = true;
+    renderCard({ problems: [predicted({ assisted: true })] });
+    await openTestProblem();
+    const warning = /suggested by a model that may have read participants' answers/;
+    expect(screen.getByRole("dialog").textContent).toMatch(warning);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(issueButtons()[0]);
+    await screen.findByRole("region", { name: "What will be sent" });
+    expect(screen.getByRole("dialog").textContent).not.toMatch(warning);
+  });
+
   it("asks for names read after everything written that an issue can carry", () => {
     renderCard({
       findings: [{ id: "f1", problem_id: "p1", location: "Fare screen" }] as never,
@@ -303,6 +384,7 @@ describe("SynthesisCard issues", () => {
       "Inês gave up on the filter",
       "Fare screen",
       "Visibility",
+      "H1",
       "Buy a ticket",
       "Ticket app",
     ]) {
@@ -353,7 +435,7 @@ describe("SynthesisCard issues", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
-  it("does not show one row's save as another's", () => {
+  it("does not show one row's save as another's", async () => {
     renderCard();
     fireEvent.click(issueButtons()[0]);
     linkIssue(12);
@@ -361,6 +443,7 @@ describe("SynthesisCard issues", () => {
     expect(first.getByRole("button", { name: "Link issue" }).getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(first.getByRole("button", { name: "Close" }));
 
+    await waitFor(() => expect(isWaiting(issueButtons()[1])).toBe(false));
     fireEvent.click(issueButtons()[1]);
     expect(screen.getByRole("button", { name: "Link issue" }).getAttribute("aria-disabled")).toBeNull();
     expect((screen.getByLabelText("Issue address") as HTMLInputElement).value).toBe("");

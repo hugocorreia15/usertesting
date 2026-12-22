@@ -92,14 +92,18 @@ describe("what is sent", () => {
     );
   });
 
-  it("shows exactly what will be sent and what never is", () => {
+  const LINE =
+    "The names Avalux recognises are replaced, but not everything can be caught, so read it before you";
+
+  it("shows exactly what will be sent, and promises no more than the guard does", () => {
     open();
     expect(preview().textContent).toBe(issueText(githubIssue(target, facts(), []).draft));
     expect(preview().textContent).toContain("Saving a schedule gives no confirmation");
     expect(preview().textContent).toContain("Seen in testing");
     expect(dialogText()).toContain(
-      "Only the text above leaves Avalux. Participants' names, answers, notes and recordings are never included.",
+      `Only the text above goes to GitHub. ${LINE} open it.`,
     );
+    expect(dialogText()).not.toMatch(/never|before you submit/);
     expect(dialogText()).not.toContain("looked personal");
   });
 
@@ -107,8 +111,23 @@ describe("what is sent", () => {
     open({ facts: facts({ title: "Inês gave up on the filter" }), people: ["Inês Duarte"] });
     expect(preview().textContent).toContain("[name removed] gave up on the filter");
     expect(dialogText()).toContain(
-      "1 detail that looked personal was replaced, such as a name or an email address. Read the text before you submit it.",
+      "1 detail that looked personal was replaced, such as a name or an email address.",
     );
+  });
+
+  it("says when a model may have worded the problem", () => {
+    const warning =
+      "This wording was suggested by a model that may have read participants' answers. Check that it quotes nobody.";
+    const view = open({ assisted: true });
+    expect(dialogText()).toContain(warning);
+    view.rerender(element());
+    expect(dialogText()).not.toContain(warning);
+  });
+
+  it.each([null, "https://gitlab.com/acme/ticket-app"])("speaks of copying when the repository is %s", (repoUrl) => {
+    open({ repoUrl });
+    expect(dialogText()).toContain(`Only the text above is copied. ${LINE} share it.`);
+    expect(dialogText()).not.toContain("goes to GitHub");
   });
 
   it("counts several replaced details in the plural", () => {
@@ -409,6 +428,32 @@ describe("waiting for the participants", () => {
     view.rerender(element({ disabledReason: null }));
     expect(preview()).toBeTruthy();
     expect(dialogText()).not.toContain(REASON);
+  });
+
+  it("asks for the names again each time it opens, and not when it closes", () => {
+    const onOpen = vi.fn();
+    open({ onOpen });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    fireEvent.click(button("Close"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    fireEvent.click(button("Open issue"));
+    expect(onOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it("can try again from inside the dialog, and keeps the button while it does", () => {
+    const run = vi.fn();
+    const view = open();
+    view.rerender(element({ disabledReason: "It failed.", retry: { waiting: false, run } }));
+    const again = button("Try again");
+    again.focus();
+    fireEvent.click(again);
+    expect(run).toHaveBeenCalledTimes(1);
+    view.rerender(element({ disabledReason: REASON, retry: { waiting: true, run } }));
+    expect(document.activeElement).toBe(again);
+    fireEvent.click(again);
+    expect(run).toHaveBeenCalledTimes(1);
+    view.rerender(element());
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("keeps a typed address while the text is away, as on coming back from GitHub", () => {

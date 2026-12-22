@@ -30,10 +30,22 @@ export interface ProblemIssueProps {
    * dialog already open shows it in place of the text.
    */
   disabledReason?: string | null;
+  /** Called when the dialog opens, to read again whatever the text is checked against. */
+  onOpen?: () => void;
+  /** The way out of a `disabledReason` that is a failure. It stays while the new try is awaited. */
+  retry?: Retry | null;
+  /** A model worded the problem, and may have read participants' answers to do so. */
+  assisted?: boolean;
+}
+
+interface Retry {
+  waiting: boolean;
+  run: () => void;
 }
 
 const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" };
-const FOCUS_RING = "outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50";
+const FOCUS_RING =
+  "outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 // Not `disabled` while something is awaited: that would drop the keyboard's place.
 const WHILE_WAITING = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
@@ -57,6 +69,21 @@ const REFUSED: Record<Extract<IssueLinkResult, { ok: false }>["reason"], string>
   too_long: "That address is too long to be an issue link.",
 };
 const ALREADY_LINKED = "This problem is already linked to that issue.";
+
+/** Its focus stays where it is while the new try is awaited. */
+export function TryAgain({ waiting, run }: Retry) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-disabled={waiting || undefined}
+      className={WHILE_WAITING}
+      onClick={() => !waiting && run()}
+    >
+      Try again
+    </Button>
+  );
+}
 
 type LinkedIssue = { label: string; href: string | null };
 
@@ -103,7 +130,11 @@ export function ProblemIssue({
   saving,
   onSaveLink,
   disabledReason,
+  onOpen,
+  retry,
+  assisted = false,
 }: ProblemIssueProps) {
+  const [isOpen, setOpen] = useState(false);
   const target = parseRepoUrl(repoUrl);
   const linked = linkedUrl ? linkedIssue(linkedUrl, target) : null;
   const waiting = { "aria-disabled": disabledReason ? true : undefined, className: WHILE_WAITING };
@@ -112,7 +143,13 @@ export function ProblemIssue({
   };
 
   return (
-    <Dialog>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        setOpen(open);
+        if (open) onOpen?.();
+      }}
+    >
       {linked ? (
         <span className="inline-flex max-w-full items-center gap-1">
           {linked.href && (
@@ -147,19 +184,30 @@ export function ProblemIssue({
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-2">
+      <DialogContent
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-2"
+        onOpenAutoFocus={(event) => {
+          // Without the text, the first thing to focus would be the address field.
+          if (!disabledReason) return;
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
         <DialogHeader className="px-6 sm:pl-0">
           <DialogTitle className="leading-tight">Open an issue for this problem</DialogTitle>
         </DialogHeader>
         {/* Only this part scrolls, so Close stays in view. It reaches the dialog's edges. */}
         <div className="-mx-6 -mb-6 min-h-0 space-y-4 overflow-y-auto px-6 pb-6">
-          <DialogDescription className="text-center sm:text-left">
+          <DialogDescription aria-live="polite" className="text-center sm:text-left">
             {disabledReason ||
               (target.kind === "github"
-                ? "Check the text, then open it on GitHub. You can still edit it there before you submit it."
+                ? "Check the text, then open it on GitHub. You can still edit it there, but GitHub has the text as soon as its form opens."
                 : "Check the text, then copy it into your tracker.")}
           </DialogDescription>
-          {!disabledReason && <IssueToSend facts={facts} people={people} target={target} />}
+          {retry && <TryAgain {...retry} />}
+          {!disabledReason && (
+            <IssueToSend facts={facts} people={people} target={target} assisted={assisted} />
+          )}
           <IssueAddress target={target} linked={linked} linkedUrl={linkedUrl} saving={saving} onSaveLink={onSaveLink} />
         </div>
       </DialogContent>
@@ -200,7 +248,8 @@ function IssueToSend({
   facts,
   people,
   target,
-}: Pick<ProblemIssueProps, "facts" | "people"> & { target: RepoTarget }) {
+  assisted,
+}: Pick<ProblemIssueProps, "facts" | "people"> & { target: RepoTarget; assisted: boolean }) {
   const labelId = useId();
   const { url, draft } =
     target.kind === "github"
@@ -220,6 +269,12 @@ function IssueToSend({
   return (
     <div className="min-w-0 space-y-3 wrap-anywhere">
       <Destination target={target} />
+      {assisted && (
+        <p className="text-sm font-medium">
+          This wording was suggested by a model that may have read participants' answers. Check that it quotes
+          nobody.
+        </p>
+      )}
       <div className="space-y-2">
         <p id={labelId} className="text-sm font-medium">
           What will be sent
@@ -233,15 +288,15 @@ function IssueToSend({
           {text}
         </pre>
         <p className="text-xs text-muted-foreground">
-          Only the text above leaves Avalux. Participants' names, answers, notes and recordings are never
-          included.
+          Only the text above {url ? "goes to GitHub" : "is copied"}. The names Avalux recognises are replaced,
+          but not everything can be caught, so read it before you {url ? "open it" : "share it"}.
         </p>
         {draft.removed > 0 && (
           <p className="text-sm">
             {draft.removed === 1
               ? "1 detail that looked personal was replaced"
               : `${draft.removed} details that looked personal were replaced`}
-            , such as a name or an email address. Read the text before you submit it.
+            , such as a name or an email address.
           </p>
         )}
       </div>

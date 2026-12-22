@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FlaskConical, Plus, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,7 +26,7 @@ import {
   useSynthesis,
   useToggleEvidence,
 } from "@/hooks/use-synthesis";
-import { ProblemIssue, type ProblemIssueProps } from "@/components/inspection/problem-issue";
+import { ProblemIssue, TryAgain, type ProblemIssueProps } from "@/components/inspection/problem-issue";
 import { issueFacts, type IssueContext, type ProblemRef } from "@/lib/issue-draft";
 import { summarizeSynthesis, type TestOutcome } from "@/lib/synthesis";
 import { SEVERITY, severityShort } from "@/components/inspection/severity";
@@ -51,16 +51,22 @@ interface SessionChip {
 }
 
 /** The names an issue must not carry, or why they are not all known. */
-type Names = readonly string[] | "loading" | "failed" | "hidden";
+type Names = readonly string[] | "loading" | "failed" | "hidden" | "tooMany";
 
 /** Why no issue can be opened. All but the first are also a line in the card. */
 const NAMES_UNKNOWN = {
   loading: "Loading the study's participants...",
-  failed: "Could not load the study's participants, so issues can't be opened yet. Reload the page.",
+  failed:
+    "Could not load the study's sessions and participants, so issues can't be opened yet. Choose Try again.",
   hidden:
-    "Some participants of this study are not visible to you, so their names can't be checked. " +
-    "Ask a teammate who ran the sessions, or your instructor, to open the issue.",
+    "Some sessions or participants of this study are not visible to you, so their names can't be checked. " +
+    "Someone who can see them all, such as your instructor, can open the issue.",
+  tooMany:
+    "This study has too many sessions to check every participant's name, so issues can't be opened here.",
 };
+
+/** The database gives at most this many rows at once. */
+const MAX_ROWS = 1000;
 
 /**
  * The names, if what was read is current and complete. Every session counts,
@@ -81,7 +87,7 @@ function participantNames({
   if (!data) return "loading";
   // A session the reader may not see is not in the list at all, and a
   // participant the reader may not see comes back as no participant.
-  if (data.total !== data.sessions.length) return "hidden";
+  if (data.total !== data.sessions.length) return (data.total ?? 0) > MAX_ROWS ? "tooMany" : "hidden";
   if (data.sessions.some((s) => s.participant_id && !s.participants)) return "hidden";
   return data.sessions.flatMap((s) => (s.participants?.name ? [s.participants.name] : []));
 }
@@ -98,6 +104,8 @@ function RowIssue({
   templateId,
   repoUrl,
   names,
+  onOpen,
+  retry,
 }: {
   issueRef: ProblemRef;
   context: IssueContext;
@@ -105,6 +113,8 @@ function RowIssue({
   templateId: string;
   repoUrl: ProblemIssueProps["repoUrl"];
   names: Names;
+  onOpen: ProblemIssueProps["onOpen"];
+  retry: ProblemIssueProps["retry"];
 }) {
   const link = useLinkProblemIssue();
   const linkedUrl = issueRef.problem.issue_url ?? null;
@@ -134,6 +144,10 @@ function RowIssue({
         saving={link.isPending}
         onSaveLink={save}
         disabledReason={typeof names === "string" ? NAMES_UNKNOWN[names] : null}
+        onOpen={onOpen}
+        retry={retry}
+        // The model that words a predicted problem reads only evaluators' findings.
+        assisted={issueRef.kind === "test_only" && issueRef.problem.assisted}
       />
     </div>
   );
@@ -162,8 +176,10 @@ export function SynthesisCard({
   evaluatorCount: number;
   study: { name: string; repoUrl: string | null; tasks: IssueContext["tasks"] };
 }) {
-  const { data } = useSynthesis(templateId);
-  const { data: sessions } = useSessionsByTemplate(templateId);
+  const synthesisRead = useSynthesis(templateId);
+  const { data } = synthesisRead;
+  const sessionsRead = useSessionsByTemplate(templateId);
+  const { data: sessions } = sessionsRead;
   const setOutcome = useSetProblemOutcome();
   const toggle = useToggleEvidence();
   const addProblem = useAddTestProblem();
@@ -187,11 +203,51 @@ export function SynthesisCard({
     ...problems.map((p) => p.title),
     ...testProblems.map((t) => t.title),
     ...findings.map((f) => f.location ?? ""),
-    ...heuristics.map((h) => h.name),
+    ...heuristics.flatMap((h) => [h.code ?? "", h.name]),
     ...study.tasks.map((t) => t.name),
     study.name,
   ]);
-  const names = participantNames(participantsRead);
+  // An issue also says in how many sessions the problem was seen.
+  const numbers = [sessionsRead, synthesisRead].filter((read) => !read.data);
+  const [reading, setReading] = useState(false);
+  const checked = participantNames(participantsRead);
+  const names: Names = reading
+    ? "loading"
+    : typeof checked === "string" || numbers.length === 0
+      ? checked
+      : numbers.some((read) => read.isError)
+        ? "failed"
+        : "loading";
+
+  // Set at once, so that nothing checked against older names is shown meanwhile.
+  const readAgain = async () => {
+    setReading(true);
+    await Promise.all([participantsRead, ...numbers].map((read) => read.refetch()));
+    setReading(false);
+  };
+
+  // A failure stays on the page while it is tried again, and its button with it.
+  const [failed, setFailed] = useState(false);
+  if (names !== "loading" && failed !== (names === "failed")) setFailed(names === "failed");
+  const unknown = failed ? "failed" : typeof names === "string" && names !== "loading" ? names : null;
+  const heading = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+  const retry = failed
+    ? {
+        waiting: names === "loading",
+        run: () => {
+          pressed.current = true;
+          void readAgain();
+        },
+      }
+    : null;
+  // The button goes away once a new try works, and would take the focus with it.
+  useLayoutEffect(() => {
+    if (failed || !pressed.current) return;
+    pressed.current = false;
+    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+  }, [failed]);
+
   const issueContext: IssueContext = {
     studyName: study.name,
     detailsUrl: `${window.location.origin}/inspections/${inspectionId}`,
@@ -210,6 +266,8 @@ export function SynthesisCard({
       templateId={templateId}
       repoUrl={study.repoUrl}
       names={names}
+      onOpen={readAgain}
+      retry={retry}
     />
   );
   const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v * 100)}%`);
@@ -255,7 +313,11 @@ export function SynthesisCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+        <CardTitle
+          ref={heading}
+          tabIndex={-1}
+          className="flex flex-wrap items-center gap-2 rounded-sm text-base outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
           <FlaskConical className="h-4 w-4 text-primary" />
           After testing
           <HelpButton section="inspection" />
@@ -295,16 +357,12 @@ export function SynthesisCard({
           </p>
         </div>
 
-        {typeof names === "string" && names !== "loading" && (
+        {unknown && (
           <div className="flex flex-wrap items-center gap-2">
             <p role="alert" className="text-xs text-destructive">
-              {NAMES_UNKNOWN[names]}
+              {NAMES_UNKNOWN[unknown]}
             </p>
-            {names === "failed" && (
-              <Button variant="outline" size="sm" onClick={() => participantsRead.refetch()}>
-                Try again
-              </Button>
-            )}
+            {retry && <TryAgain {...retry} />}
           </div>
         )}
 
