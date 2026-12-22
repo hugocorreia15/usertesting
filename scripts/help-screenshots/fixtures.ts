@@ -10,6 +10,8 @@
  *
  * Bruno also has a study of his own, outside the class, in transit.ts, and
  * Diogo a second version of it, which only he sees, in transit-v2.ts.
+ * Filipa Nunes is a new account outside the class: she has copied the example
+ * protocol and done nothing else, for the first steps on the dashboard.
  *
  * Where the real app would hide rows from the viewer, the fixtures leave them
  * out, so a screenshot never shows something row-level security would refuse.
@@ -35,6 +37,8 @@ import type {
   TemplateWithRelations,
   TestSessionWithRelations,
 } from "@/types";
+import type { TemplateListRow } from "@/hooks/use-templates";
+import { exampleProtocol } from "@/lib/example-protocol";
 
 import { at, T0, USERS } from "./base";
 import {
@@ -572,6 +576,37 @@ const bikeEvaluators = [
   ev("e3-e", "i3", USERS.eva.id, null),
 ];
 
+// ── a new account ─────────────────────────────────────────────
+
+// Filipa's copy of the example, as the templates list reads it: the counts
+// the database gives for template_tasks(count) and the rest, not the rows.
+const example = exampleProtocol();
+const exampleRow: TemplateListRow = {
+  id: "tpl-example",
+  name: example.name,
+  description: example.description ?? null,
+  user_id: USERS.filipa.id,
+  org_id: null,
+  org_group_id: null,
+  repo_url: null,
+  is_public: false,
+  instruments: example.instruments ?? [],
+  review_mode: "off",
+  review_status: "draft",
+  review_note: null,
+  review_submitted_at: null,
+  reviewed_at: null,
+  reviewed_by: null,
+  approval_invalidated_at: null,
+  consent_text: example.consent_text ?? null,
+  require_inspection: false,
+  created_at: at(100),
+  updated_at: at(100),
+  template_tasks: [{ count: 5 }],
+  test_sessions: [{ count: 0 }],
+  inspections: [{ count: 0 }],
+};
+
 // ── the table store the mock reads ────────────────────────────
 
 /**
@@ -719,3 +754,8 @@ export const DB: Record<string, unknown[]> = {
   answer_codes: [],
   auto_events: [],
 };
+
+// Filipa's copy of the example joins the demo's templates. Its row has the
+// counts the list reads rather than the rows the other templates carry, so it
+// is added here and not through the map above, and it needs no team.
+DB.templates.push(seenBy(exampleRow, "filipa"));

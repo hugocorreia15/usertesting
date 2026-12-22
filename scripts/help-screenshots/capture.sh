@@ -283,3 +283,8 @@ if want 28; then
   settle
   shoot 28-consent-record.png
 fi
+
+if want 29; then
+  visit "/?as=filipa" "First steps"
+  shoot 29-first-steps.png
+fi

@@ -39,11 +39,13 @@ Everything is fictional. `fixtures.ts` holds a class with four projects, and
 for the pictures that need numbers: the dashboard, the analytics, the cockpit
 and the phone. `base.ts` has the people who sign in. `?as=<name>` in a URL
 picks one of them (`ana` the instructor, `bruno` who owns both studies,
-`carla` who co-rated a session).
+`carla` who co-rated a session, `filipa` a new account that has only copied the
+example protocol).
 
 Where the real app would hide rows from the viewer, the fixtures leave them
 out, or name who sees them in `seen_by`, so a screenshot never shows something
-row-level security would refuse.
+row-level security would refuse. A new account (`FRESH` in `base.ts`) sees only
+the rows that name it, not the rows the rest of the demo shares.
 
 A select that asks for `rel(count)` gets `[{ count }]` in place of the related
 rows, as from the database, so the templates list reads real task counts.

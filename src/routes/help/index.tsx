@@ -87,6 +87,11 @@ function HelpPage() {
               <li>a session started;</li>
               <li>a session finished.</li>
             </ul>
+            <HelpScreenshot
+              src="/help/29-first-steps.png"
+              alt="The dashboard of a new account: the protocol written, a session next"
+              caption="The first steps after copying the example."
+            />
             <p>
               The steps go away for good when the first session of your own is
               finished; a pilot session run before approval does not count.

@@ -66,13 +66,14 @@ The study and the people in the pictures are invented.
 
 - Light and dark themes, switched by pulling the cord of the lamp in the corner.
 - Each part of the app has its own colour, from its icon in the sidebar to its buttons and background: orange for sessions, green for participants, purple for analytics.
+- A new account is led from its first template to its first results on the dashboard, with an invented example protocol to copy.
 
 ### Infrastructure
 
 - Private media storage: participant recordings live in a private bucket and render through short-lived signed URLs.
 - Terms, privacy and cookie pages, with the terms accepted before the app opens. Error monitoring and the embedded video stay off until the visitor allows them.
 - Optional error monitoring with Sentry (errors only, no PII, no replays).
-- In-app documentation at `/help`: sixteen sections with screenshots, and a video walkthrough with chapter jump links.
+- In-app documentation at `/help`: seventeen sections with screenshots, and a video walkthrough with chapter jump links.
 
 ## Tech stack
 

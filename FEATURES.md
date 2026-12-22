@@ -172,7 +172,7 @@ Observer Notes card on session overview; observer_notes export table;
 paper: observation moved from Future Work to Section III.
 
 ### P3.4 Organizations help section — SHIPPED
-Help page section 8 "Organizations & Classrooms": roles incl. student,
+Help page section 9 "Organizations & Classrooms": roles incl. student,
 invite codes, project sharing/assignment, repo link, classroom recipe,
 media caveat.
 
@@ -377,7 +377,7 @@ a Consent row per session and the texts at the end. Participant text
 (migration 059) now also requires the kept text, where the session kept one, to
 carry the automated processing clause, so the rule only gets narrower. Sessions
 from before 066 are not backfilled, because nothing proves which text they saw,
-and say the text was not kept. Help section 10 explains it, with picture 28.
+and say the text was not kept. Help section 11 explains it, with picture 28.
 
 ### P3.21 Comparing two versions of a design: SHIPPED
 Backlog item 3. A team that tested v1 and then v2 with the same tasks opens
@@ -524,7 +524,7 @@ several fields at once ("Add step fields", "Meter 1" to "Meter 8"). The session
 page, the PDF report and the CSV export show each answer as a number,
 "Didn't catch it" or blank, and which were given during the task. The
 `session-summary` function leaves out every number answer, also those asked at
-the end; the k6 journey skips the during-task ones and fills in the others. Help section 16
+the end; the k6 journey skips the during-task ones and fills in the others. Help section 17
 explains it.
 
 Migration 065 adds: `question_type = 'number'` and `answer_timing`
@@ -581,6 +581,47 @@ once from the first task's questions and stayed mounted. Both have a test.
 To do before it is live: apply 065 to production, run
 `scripts/verify/during-task-answers.sql`, merge, deploy `session-summary`, and
 try it once on a real tablet.
+
+### P3.22 First steps for a new account (BUILT, not published)
+A new evaluator landed on four zero counters and "No sessions yet", with nothing
+to say that a template comes first or where the results appear. The dashboard
+now shows the way from an empty account to the results of a first session in
+four steps. Each is done because something exists, never because of a click
+(`src/lib/first-steps.ts`):
+
+- **Write a protocol:** a template the user may run, their own or one of an
+  organization they belong to, has at least one task. Another account's public
+  template does not count. A template without tasks gets "Add tasks".
+- **Set up a session:** a session of the user's own, or a link of theirs that
+  is still active and not past its date.
+- **Run it live:** a session of their own is in progress or completed.
+- **Read the results:** a session of their own is completed. At that moment the
+  steps go away for good.
+
+A colleague's session, readable through an organization, and a pilot session
+never complete a step, so every account without a finished session of its own
+sees the steps, also accounts from before this release. "Hide these steps"
+hides them for that account on that browser (`avalux-first-steps-hidden-<id>`
+in localStorage, listed in the cookie policy), and help's "Show the first steps
+again" brings them back.
+
+"Copy the example" makes a private copy of "Example: a recipe app"
+(`src/lib/example-protocol.ts`): an invented study with a practice task and
+four measured tasks, error types, questions, SUS and a consent text built from
+the recommended clauses. It passes the protocol review with no warning. It is
+client code rather than a seeded row, because a public template would show in
+every account's list. English only for now.
+
+A student starts from the project their instructor gave them ("Wait for your
+project" until there is one). When the project's review is required, getting
+the protocol approved is a step of its own, which says that a session run while
+it waits is recorded as a pilot.
+
+The empty Templates, Sessions and Participants lists say what to do next with
+the same actions, and New session offers "Add a participant" when there is
+nobody to pick. Help section 1, "First Steps", explains it, with picture 29; the
+other sections moved down one. No migration: the steps are worked out from the
+templates, sessions, links and organizations the user already reads.
 
 ## Backlog (candidate features, ranked 2026-07-15)
 

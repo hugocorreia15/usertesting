@@ -14,6 +14,7 @@
  * Writes succeed and change nothing.
  */
 
+import { FRESH } from "./base";
 import { DB, userFor } from "./fixtures";
 
 /**
@@ -25,9 +26,13 @@ const DEMO_LEGAL_ACCEPTED = true;
 type Row = Record<string, unknown>;
 type Result = { data: unknown; error: null; count?: number };
 
-/** Whether the signed-in person would be given the row: one that names no one is seen by everyone. */
+/**
+ * Whether the signed-in person would be given the row: one that names no one
+ * is seen by everyone, except by a new account (FRESH), which has only its own.
+ */
 function isSeen(r: Row): boolean {
-  return !Array.isArray(r.seen_by) || r.seen_by.includes(user.id);
+  if (!Array.isArray(r.seen_by)) return !FRESH.has(user.id);
+  return r.seen_by.includes(user.id);
 }
 
 const isCountShape = (v: unknown) =>
