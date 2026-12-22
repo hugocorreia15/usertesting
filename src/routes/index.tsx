@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { FirstStepsCard } from "@/components/dashboard/first-steps-card";
@@ -83,9 +83,13 @@ function Dashboard() {
   const { data: tapes } = useSessionTapes(shown);
 
   // The dashboard alone holds Hide and Show; the list pages only read the plan.
-  const { plan, hidden, hide, show } = useFirstSteps();
+  const { plan, loading: stepsLoading, hidden, hide, show } = useFirstSteps();
   const stepsShown = !!plan && !hidden;
+  // The focused Hide button leaves with the card: focus goes to the totals,
+  // which are on the page before and after, so the next Tab carries on there.
+  const totals = useRef<HTMLDivElement>(null);
   const hideSteps = () => {
+    totals.current?.focus();
     hide();
     toast("First steps hidden", {
       description: "Help, under First Steps, shows them again.",
@@ -135,7 +139,7 @@ function Dashboard() {
 
       {stepsShown && <FirstStepsCard plan={plan} onHide={hideSteps} />}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div ref={totals} tabIndex={-1} className="grid grid-cols-2 gap-4 outline-none lg:grid-cols-4">
         <Stat label="Templates" to="/templates" ready={!!templates.data}>
           {templates.data?.length}
         </Stat>
@@ -188,7 +192,8 @@ function Dashboard() {
               </div>
             )}
           </div>
-          {sessionsQuery.isPending ? (
+          {/* While the first steps are worked out, an empty list may be about to give way to them. */}
+          {sessionsQuery.isPending || (stepsLoading && !hidden && recent.length === 0) ? (
             <SessionRowsLoading />
           ) : sessionsQuery.isError ? (
             <p className="px-6 py-8 text-center text-muted-foreground">

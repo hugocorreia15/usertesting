@@ -309,3 +309,58 @@ describe("useFirstSteps", () => {
     expect(localStorage.length).toBe(0);
   });
 });
+
+// Fix round 1: the dashboard keeps its sessions card loading, not empty, while
+// the steps are still being worked out, and only then.
+describe("useFirstSteps loading", () => {
+  const reading = { data: undefined, isPending: true, isLoading: true, isError: false };
+
+  it("is loading while an enabled link query loads, and not once it resolves", () => {
+    state.invitations = reading;
+    const { result, rerender } = renderHook(useFirstSteps);
+    expect([result.current.loading, result.current.plan]).toEqual([true, undefined]);
+    state.invitations = loaded([]);
+    rerender();
+    expect(result.current.loading).toBe(false);
+    expect(result.current.plan).toBeTruthy();
+  });
+
+  it("is loading while the organizations, the templates or the sessions load", () => {
+    state.orgs = reading;
+    expect(renderHook(useFirstSteps).result.current.loading).toBe(true);
+    cleanup();
+    state.orgs = loaded([]);
+    state.templates = reading;
+    expect(renderHook(useFirstSteps).result.current.loading).toBe(true);
+    cleanup();
+    state.templates = loaded([]);
+    state.sessions = reading;
+    expect(renderHook(useFirstSteps).result.current.loading).toBe(true);
+  });
+
+  it("is not loading after a failed link read, nor after a failed sessions read", () => {
+    state.invitations = { data: undefined, isPending: false, isLoading: false, isError: true };
+    expect(renderHook(useFirstSteps).result.current.loading).toBe(false);
+    cleanup();
+    state.invitations = loaded([]);
+    state.sessions = { data: undefined, isPending: false, isLoading: false, isError: true };
+    const { result } = renderHook(useFirstSteps);
+    expect([result.current.loading, result.current.plan]).toEqual([false, undefined]);
+  });
+
+  // A disabled query is pending for good: read as pending, the sessions card
+  // of an account whose steps are over would never stop loading.
+  it("is not loading once a session of one's own is completed and links are no longer read", () => {
+    state.sessions = loaded([completedOwn]);
+    const { result } = renderHook(useFirstSteps);
+    expect(useMyInvitations).toHaveBeenLastCalledWith({ enabled: false });
+    expect([result.current.loading, result.current.plan]).toEqual([false, null]);
+  });
+
+  it("is not loading for a signed-out visitor", () => {
+    state.user = null;
+    state.templates = reading;
+    state.sessions = reading;
+    expect(renderHook(useFirstSteps).result.current.loading).toBe(false);
+  });
+});

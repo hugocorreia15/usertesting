@@ -28,6 +28,13 @@ import type { SessionInvitation, TestSession } from "@/types";
 export interface FirstSteps {
   /** Undefined while sessions or templates are loading; null once an own session is completed. */
   plan: FirstStepsPlan | null | undefined;
+  /**
+   * The plan is still on its way: for a signed-in user, the templates or the
+   * sessions are pending, or an enabled links or organizations read is loading.
+   * False once a read fails, so a page waiting on it reaches its error or empty
+   * state instead of waiting for good.
+   */
+  loading: boolean;
   /** Hidden on the dashboard by this account, on this browser. The list pages ignore it. */
   hidden: boolean;
   hide: () => void;
@@ -169,5 +176,11 @@ export function useFirstSteps(): FirstSteps {
     } catch {}
   }, [userId]);
 
-  return { plan, hidden, hide, show };
+  // isLoading is false for a disabled query, so links and organizations no
+  // longer count once the steps are over.
+  const loading =
+    userId !== undefined &&
+    (templates.isPending || sessions.isPending || invitations.isLoading || orgs.isLoading);
+
+  return { plan, loading, hidden, hide, show };
 }
