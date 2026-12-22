@@ -1,6 +1,7 @@
 // Thin PostgREST helpers over k6/http. Every request carries a `name`
 // tag so per-endpoint latency shows up in the summary without exploding
-// URL cardinality (PostgREST URLs embed UUIDs).
+// URL cardinality (PostgREST URLs embed UUIDs). Where a helper takes
+// `extra`, it is more request headers, e.g. the participant's codes.
 
 import http from "k6/http";
 import { check, fail } from "k6";
@@ -26,9 +27,9 @@ function parse(res, name) {
 }
 
 // GET returning an array of rows
-export function select(query, name, token) {
+export function select(query, name, token, extra) {
   const res = http.get(`${REST}/${query}`, {
-    headers: headers({}, token),
+    headers: headers(extra, token),
     tags: { name },
   });
   check(res, { [`${name} 200`]: (r) => r.status === 200 }) ||
@@ -37,9 +38,12 @@ export function select(query, name, token) {
 }
 
 // POST one row, returning the created row
-export function insertOne(table, row, name, token) {
+export function insertOne(table, row, name, token, extra) {
   const res = http.post(`${REST}/${table}`, JSON.stringify(row), {
-    headers: headers({ Prefer: "return=representation" }, token),
+    headers: headers(
+      Object.assign({ Prefer: "return=representation" }, extra),
+      token,
+    ),
     tags: { name },
   });
   check(res, { [`${name} 201`]: (r) => r.status === 201 }) ||
@@ -48,9 +52,12 @@ export function insertOne(table, row, name, token) {
 }
 
 // POST many rows, no representation needed
-export function insertMany(table, rows, name, token) {
+export function insertMany(table, rows, name, token, extra) {
   const res = http.post(`${REST}/${table}`, JSON.stringify(rows), {
-    headers: headers({ Prefer: "return=minimal" }, token),
+    headers: headers(
+      Object.assign({ Prefer: "return=minimal" }, extra),
+      token,
+    ),
     tags: { name },
   });
   check(res, { [`${name} 201`]: (r) => r.status === 201 }) ||
@@ -86,9 +93,9 @@ export function update(query, patch, name, token) {
 }
 
 // POST /rpc/<fn>; returns the raw JSON result (may be null)
-export function rpc(fn, args, name, token) {
+export function rpc(fn, args, name, token, extra) {
   const res = http.post(`${REST}/rpc/${fn}`, JSON.stringify(args), {
-    headers: headers({}, token),
+    headers: headers(extra, token),
     tags: { name },
   });
   check(res, { [`${name} 200`]: (r) => r.status === 200 }) ||

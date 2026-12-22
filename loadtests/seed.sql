@@ -2,10 +2,12 @@
 -- Load-test seed — run in the Supabase SQL editor before testing
 -- ============================================================
 -- Creates a clearly-namespaced synthetic template ('[LOADTEST] …'),
--- three tasks (one practice), task/interview questions, and two shared
--- invitations:
+-- three tasks (one practice), task/interview questions, one participant
+-- field, and three shared invitations:
 --   loadtest1  — uncapped, shuffled order  (participant-journey)
 --   loadspike1 — max_responses = 25, fixed (join-spike atomicity test)
+--   loadscreen1: asks how often you take the bus; accepts Every day (no
+--                limit) and Never (limit 4) (join-spike, screened)
 --
 -- Idempotent: re-running wipes previous load-test data first (only
 -- rows namespaced [LOADTEST]/LT- — real study data is never touched).
@@ -18,6 +20,8 @@ DECLARE
   t_warm   uuid;
   t_find   uuid;
   t_pay    uuid;
+  f_bus    uuid;
+  inv_scr  uuid;
 BEGIN
   SELECT id INTO owner_id FROM auth.users WHERE email = 'you@example.com';
   IF owner_id IS NULL THEN
@@ -79,5 +83,25 @@ BEGIN
     ('loadspike1', tpl_id, owner_id, 'LOADTEST', ARRAY[t_warm, t_find, t_pay],
      '{name}', 'fixed', 25);
 
-  RAISE NOTICE 'Load-test data seeded: template %, codes loadtest1 / loadspike1', tpl_id;
+  -- ── The screened invitation ──
+  INSERT INTO template_participant_fields
+    (template_id, sort_order, label, field_type, options)
+  VALUES (tpl_id, 0, '[LOADTEST] How often do you take the bus', 'select',
+          '["Every day", "Every week", "Never"]')
+  RETURNING id INTO f_bus;
+
+  -- The questions go in with the link itself (migration 071).
+  INSERT INTO session_invitations
+    (code, template_id, user_id, evaluator_name, selected_task_ids,
+     collected_fields, task_order_strategy, max_responses, screening_field_ids)
+  VALUES
+    ('loadscreen1', tpl_id, owner_id, 'LOADTEST', ARRAY[t_warm, t_find, t_pay],
+     '{name}', 'fixed', NULL, ARRAY[f_bus])
+  RETURNING id INTO inv_scr;
+
+  INSERT INTO invitation_accepted_answers (invitation_id, field_id, answer, cap)
+  VALUES (inv_scr, f_bus, 'Every day', NULL),
+         (inv_scr, f_bus, 'Never', 4);
+
+  RAISE NOTICE 'Load-test data seeded: template %, codes loadtest1 / loadspike1 / loadscreen1', tpl_id;
 END $$;

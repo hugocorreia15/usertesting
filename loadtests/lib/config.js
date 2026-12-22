@@ -38,6 +38,7 @@ export const AUTH = `${SUPABASE_URL}/auth/v1`;
 // Invitation codes created by loadtests/seed.sql
 export const INVITE_CODE = __ENV.INVITE_CODE || "loadtest1";
 export const SPIKE_CODE = __ENV.SPIKE_CODE || "loadspike1";
+export const SCREEN_CODE = __ENV.SCREEN_CODE || "loadscreen1";
 
 export function randomSuffix() {
   return Math.random().toString(36).slice(2, 10);

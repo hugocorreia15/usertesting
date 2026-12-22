@@ -27,14 +27,16 @@ curl -sL "$(curl -s https://api.github.com/repos/grafana/k6/releases/latest \
 
 1. **Seed synthetic data**: paste `loadtests/seed.sql` into the Supabase
    SQL editor and run it. It creates a `[LOADTEST]` template (3 tasks,
-   one of them a practice task), and two shared invitation codes:
-   `loadtest1` (uncapped) and `loadspike1` (capped at 25 responses).
+   one of them a practice task), and three shared invitation codes:
+   `loadtest1` (uncapped), `loadspike1` (capped at 25 responses) and
+   `loadscreen1` (one screening question, with a limit on one answer).
+   The last one needs migration 071.
 2. **Credentials**: the scripts auto-read `VITE_SUPABASE_URL` /
    `VITE_SUPABASE_ANON_KEY` from the repo's `.env.local`; override with
    `-e SUPABASE_URL=… -e SUPABASE_ANON_KEY=…` to point elsewhere.
 
-Between runs use `reset.sql` (clears synthetic sessions, re-arms both
-codes); when finished, `cleanup.sql` removes everything. All synthetic
+Between runs use `reset.sql` (clears synthetic sessions, re-arms all
+three codes); when finished, `cleanup.sql` removes everything. All synthetic
 rows are namespaced (`[LOADTEST]` template, `LT-` participants), so
 real study data is never touched — but see the safety notes below.
 
@@ -56,18 +58,43 @@ k6 run -e VUS=30 -e PLATEAU=5m loadtests/scenarios/participant-journey.js
 Thresholds: <2% failed requests, p95 request <1.2 s, p95 whole join
 flow <6 s, >99% checks passing.
 
-### 2. `join-spike.js` — atomicity under a simultaneous burst
+### 2. `join-spike.js`: limits under a simultaneous burst
 
-Every VU joins the **same capacity-limited invitation at the same
-instant** — the exact race that motivated the `consume_invitation`
-SECURITY DEFINER RPC (migration 035). Hard threshold: accepted joins
-must never exceed `max_responses` (25); one oversubscription fails the
-run. Run `reset.sql` between spikes (the code deactivates at cap).
+Every VU joins the **same limited invitation at the same instant**. Two
+scenarios run side by side, both on links that take their place first
+(`screen_invitation`, migration 071), with the request order of
+`useJoinSession`. Run `reset.sql` between runs: the places stay taken.
+
+**`spike`** (40 VUs, `loadspike1`, 25 places). The thresholds
+`join_accepted` and `join_sessions_created` must each be at most 25, and
+at least 25 (or `SPIKE_VUS`, if that is smaller).
+
+**`screened`** (40 VUs, `loadscreen1`). Half of the VUs answer Never
+(limited to 4), a quarter Every day (no limit) and a quarter Every week
+(not accepted). Four thresholds:
+
+| Counter | Must be |
+|---|---|
+| `screen_admitted_never` | exactly 4 |
+| `screen_admitted_daily` | exactly 10 |
+| `screen_admitted_weekly` | 0 |
+| `screen_sessions_created` | exactly 14 |
+
+The lower bounds matter as much as the limits: without them a run in
+which every request is refused passes. `SCREEN_VUS` must be a multiple
+of 4, and the thresholds above are for the default of 40.
 
 ```bash
 npm run loadtest:spike
 k6 run -e SPIKE_VUS=60 loadtests/scenarios/join-spike.js
 ```
+
+> **Before this change** the spike sent neither `x-invite-code` nor
+> `x-join-code`. Since migration 048 it could not read the invitation, so
+> it passed with zero joins.
+
+> **Still to repair:** `participant-journey.js` sends no codes either and
+> needs the same change.
 
 ### 3. `dashboard-reads.js` — concurrent evaluators
 
@@ -100,7 +127,7 @@ k6 run -e RT_VUS=100 -e RT_HOLD=60 loadtests/scenarios/realtime-subscribe.js
 k6 prints a summary at the end: per-endpoint latency (each request is
 tagged with a readable `name`), threshold pass/fail (✓/✗), and the
 custom metrics (`join_flow_duration`, `join_accepted`,
-`realtime_time_to_subscribed`). A run **exits non-zero when any
+`screen_admitted_never`, `realtime_time_to_subscribed`). A run **exits non-zero when any
 threshold fails**, so these can gate CI if ever needed. For dashboards,
 stream results to InfluxDB/Grafana with `k6 run --out …`.
 
