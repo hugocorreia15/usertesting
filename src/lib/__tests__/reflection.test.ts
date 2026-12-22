@@ -187,7 +187,6 @@ describe("reflectionEvidence", () => {
   });
 });
 
-
 const reflection = (user_id: string, submitted: boolean): SessionReflection => ({
   id: `r-${user_id}`,
   session_id: "s1",

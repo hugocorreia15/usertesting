@@ -818,8 +818,8 @@ function HelpPage() {
             <p>
               Under the results, <strong>How the session was run</strong> sums
               up each part in one line: the corrections made while logging,
-              notes from observers, agreement with co-raters and events the
-              page captured. Open a line to see it in full.{" "}
+              notes from observers, agreement with co-raters and events captured
+              from the system under test. Open a line to see it in full.{" "}
               <em>Corrections</em> opens by itself when a task was reset or
               marked successful with nothing counted, and the reset task's row
               is marked <em>reset</em>. Opened from the co-rate page, the page
