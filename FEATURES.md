@@ -385,8 +385,9 @@ Backlog item 3. A team that tested v1 and then v2 with the same tasks opens
 Analytics or "Compare with another version" on a template's Overview tab. It
 shows the SUS difference with its 95% interval, NASA-TLX and UEQ-S where both
 versions asked them, and per task the change in completion, time, errors,
-actions and ease, as a dumbbell chart and a table. "Download table (CSV)"
-writes every row. No migration and no server code. The pure functions are in
+actions and ease, as a dumbbell chart and a table. "Download table" writes
+every row, as a comma CSV with decimal points or, for Excel with Portuguese
+settings, with semicolons and decimal commas (`-excel-pt.csv`). No migration and no server code. The pure functions are in
 `src/lib/compare-versions.ts` and `src/lib/stats.ts`.
 
 Decisions:

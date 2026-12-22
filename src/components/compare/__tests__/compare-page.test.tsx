@@ -438,6 +438,15 @@ describe("the tasks of two versions", () => {
 
   beforeEach(() => vi.mocked(downloadBlob).mockClear());
 
+  const COMMAS = /^CSV\s*Commas, decimal points\. For R, SPSS and English Excel\.$/;
+  const PORTUGUESE = /^CSV for Excel in Portuguese\s*Semicolons, decimal commas\.$/;
+  const downloadButton = () => screen.getByRole("button", { name: "Download table" }) as HTMLButtonElement;
+  /** Opens the menu from the keyboard, which jsdom can do, and picks a file. */
+  function choose(item: RegExp) {
+    fireEvent.keyDown(downloadButton(), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: item }));
+  }
+
   it("pairs tasks of the same names and lists none to pair", () => {
     show();
     expect(screen.getByText("5 tasks paired by name.")).toBeTruthy();
@@ -596,9 +605,8 @@ describe("the tasks of two versions", () => {
 
   it("downloads every row as a CSV named after both versions", async () => {
     show();
-    const button = screen.getByRole("button", { name: "Download table (CSV)" }) as HTMLButtonElement;
-    expect(button.disabled).toBe(false);
-    fireEvent.click(button);
+    expect(downloadButton().disabled).toBe(false);
+    choose(COMMAS);
     expect(downloadBlob).toHaveBeenCalledTimes(1);
     const [blob, filename] = vi.mocked(downloadBlob).mock.calls[0];
     expect(filename).toBe("compare-transit-ticket-app-vs-transit-ticket-app-v2.csv");
@@ -612,8 +620,8 @@ describe("the tasks of two versions", () => {
   });
 
   /** The downloaded file as it is on disk, a byte order mark included. */
-  async function downloaded(): Promise<{ bytes: Uint8Array; text: string }> {
-    fireEvent.click(screen.getByRole("button", { name: "Download table (CSV)" }));
+  async function downloaded(item = COMMAS): Promise<{ bytes: Uint8Array; text: string }> {
+    choose(item);
     expect(downloadBlob).toHaveBeenCalledTimes(1);
     const [blob] = vi.mocked(downloadBlob).mock.calls[0];
     const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -686,14 +694,45 @@ describe("the tasks of two versions", () => {
     }
   });
 
+  it("offers the same table for Excel in Portuguese, with semicolons and decimal commas", async () => {
+    const name = "Open v1.5; then pay";
+    const names = [name, ...NAMES.slice(1)];
+    state.sides[BEFORE] = taskSide(BEFORE, "Transit ticket app", tasksOf("b", names), 5, "before");
+    state.sides[AFTER] = taskSide(AFTER, "Transit ticket app v2", tasksOf("a", names), 4, "after");
+    state.search = { before: BEFORE, after: AFTER };
+    render(<Page />);
+    const { bytes, text } = await downloaded(PORTUGUESE);
+    expect(vi.mocked(downloadBlob).mock.calls[0][1]).toBe(
+      "compare-transit-ticket-app-vs-transit-ticket-app-v2-excel-pt.csv",
+    );
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(text.startsWith("\uFEFF\uFEFF")).toBe(false);
+    const lines = text.slice(1).trim().split("\n");
+    expect(lines[0]).toBe(
+      "section;measure;task_before;task_after;paired_by;unit;n_before;before;n_after;after;change;ci_low;ci_high;reading;method",
+    );
+    expect(lines).toHaveLength(1 + 1 + 5 * 5);
+    // A semicolon in a name is quoted, and its "1.5" stays as written.
+    expect(lines.filter((l) => l.includes(`;"${name}";"${name}";name;`))).toHaveLength(5);
+
+    vi.mocked(downloadBlob).mockClear();
+    const comma = await downloaded();
+    const commaLines = comma.text.slice(1).trim().split("\n");
+    // Line for line the same table: only the separator and the decimal mark differ.
+    const time = (all: string[]) => all.find((l) => l.startsWith("task") && l.includes("s (change in %)"))!;
+    expect(time(commaLines)).toMatch(/,\d+\.\d,/);
+    expect(time(lines)).toMatch(/;\d+,\d;/);
+    expect(time(lines)).not.toMatch(/;-?\d+\.\d+(;|$)/);
+  });
+
   it("keeps the download off until both sides are loaded", () => {
     state.sides[BEFORE] = taskSide(BEFORE, "Transit ticket app", tasksOf("b", NAMES), 5, "before");
     state.search = { before: BEFORE, after: AFTER };
     state.loading.add(AFTER);
     render(<Page />);
-    const button = screen.getByRole("button", { name: "Download table (CSV)" }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    fireEvent.click(button);
+    expect(downloadButton().disabled).toBe(true);
+    fireEvent.keyDown(downloadButton(), { key: "Enter" });
+    expect(screen.queryByRole("menu")).toBeNull();
     expect(downloadBlob).not.toHaveBeenCalled();
   });
 });

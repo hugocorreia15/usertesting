@@ -50,6 +50,20 @@ export function toCsv(table: ExportTable): string {
 }
 
 /**
+ * The same table as Excel with Portuguese settings reads it: semicolons between
+ * cells and a comma in decimals. Only numbers change their mark, so a task
+ * named "v1.5" stays as written.
+ */
+export function toPortugueseExcelCsv(table: ExportTable): string {
+  const cell = (value: Cell) => {
+    if (typeof value === "number") return String(value).replace(".", ",");
+    const s = value ?? "";
+    return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return [table.headers, ...table.rows].map((row) => row.map(cell).join(";")).join("\n") + "\n";
+}
+
+/**
  * Everything beyond the template and its sessions is optional, and passed as
  * one object: the list grew past the point where positional arguments could be
  * read at a call site.

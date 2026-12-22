@@ -3,6 +3,12 @@ import { Download } from "lucide-react";
 import { useMemo } from "react";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,7 +27,7 @@ import {
   type ComparisonSide,
   type TaskMatch,
 } from "@/lib/compare-versions";
-import { downloadBlob, slug, toCsv } from "@/lib/export-data";
+import { downloadBlob, slug, toCsv, toPortugueseExcelCsv } from "@/lib/export-data";
 
 /**
  * Both sides and the tasks paired by hand live in the URL, so a reload or a
@@ -144,14 +150,14 @@ function ComparePage() {
   const unpair = (beforeId: string) =>
     go(searchOf(before, after, pairs?.filter(([b]) => b !== beforeId)));
 
-  const download = () => {
+  const download = (write: typeof toCsv, ending: string) => {
     if (!readyBefore || !readyAfter || !match) return;
-    const csv = toCsv(comparisonTable(readyBefore, readyAfter, match));
+    const csv = write(comparisonTable(readyBefore, readyAfter, match));
     // A byte order mark tells Excel the file is UTF-8, so accented task names
     // stay whole. Only here: the R and SPSS zip shares toCsv and goes without.
     downloadBlob(
       new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }),
-      `compare-${slug(readyBefore.template.name)}-vs-${slug(readyAfter.template.name)}.csv`,
+      `compare-${slug(readyBefore.template.name)}-vs-${slug(readyAfter.template.name)}${ending}.csv`,
     );
   };
 
@@ -161,15 +167,33 @@ function ComparePage() {
       title="Compare versions"
       description="Two versions of a design, tested with the same tasks."
       actions={
-        <Button
-          variant="outline"
-          tooltip="Every row of this page, questionnaires and tasks on each measure, as a CSV file"
-          disabled={!match}
-          onClick={download}
-        >
-          <Download className="mr-2 h-4 w-4" />
-          Download table (CSV)
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild disabled={!match}>
+            <Button
+              variant="outline"
+              tooltip="Every row of this page, questionnaires and tasks on each measure, as a CSV file"
+              disabled={!match}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              Download table
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem className="flex-col items-start gap-0.5" onClick={() => download(toCsv, "")}>
+              CSV
+              <span className="text-xs text-muted-foreground">
+                Commas, decimal points. For R, SPSS and English Excel.
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="flex-col items-start gap-0.5"
+              onClick={() => download(toPortugueseExcelCsv, "-excel-pt")}
+            >
+              CSV for Excel in Portuguese
+              <span className="text-xs text-muted-foreground">Semicolons, decimal commas.</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       }
     >
       <VersionPicker

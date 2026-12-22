@@ -390,7 +390,10 @@ function HelpPage() {
                 compares SUS, and NASA-TLX and UEQ-S where both versions asked
                 them, then each task on completion, time, errors, actions and
                 ease (SEQ), with a 95% interval for every change.{" "}
-                <em>Download table (CSV)</em> saves every row of the page.
+                <em>Download table</em> saves every row of the page, as{" "}
+                <em>CSV</em> (commas and decimal points, for R, SPSS and English
+                Excel) or as <em>CSV for Excel in Portuguese</em> (semicolons and
+                decimal commas).
               </p>
               <ul>
                 <li>

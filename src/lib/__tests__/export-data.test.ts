@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { csvEscape, toCsv, buildExportTables } from "../export-data";
+import { csvEscape, toCsv, toPortugueseExcelCsv, buildExportTables } from "../export-data";
 import { calculateSusScore } from "../sus";
 import type {
   TemplateWithRelations,
@@ -31,6 +31,29 @@ describe("toCsv", () => {
       ],
     });
     expect(csv).toBe('a,b\nx,1\n"y,z",\n');
+  });
+});
+
+describe("toPortugueseExcelCsv", () => {
+  it("separates with semicolons and writes numbers with a decimal comma", () => {
+    expect(
+      toPortugueseExcelCsv({ headers: ["a", "b", "c", "d"], rows: [[45.2, -0.25, 12, null]] }),
+    ).toBe("a;b;c;d\n45,2;-0,25;12;\n");
+  });
+
+  it("leaves the digits inside text as they are", () => {
+    expect(
+      toPortugueseExcelCsv({ headers: ["task", "unit", "code"], rows: [["v1.5", "-3 to +3", "1.5"]] }),
+    ).toBe("task;unit;code\nv1.5;-3 to +3;1.5\n");
+  });
+
+  it("quotes for the semicolon, quotes and line breaks, not for commas", () => {
+    expect(
+      toPortugueseExcelCsv({
+        headers: ["a;b", "c", "d", "e"],
+        rows: [["x; y", 'say "hi"', "one\ntwo", "yes, no"]],
+      }),
+    ).toBe('"a;b";c;d;e\n"x; y";"say ""hi""";"one\ntwo";yes, no\n');
   });
 });
 
