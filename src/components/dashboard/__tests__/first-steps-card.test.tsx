@@ -114,6 +114,12 @@ describe("FirstStepsCard", () => {
     expect(document.querySelector('[aria-current="step"]')!.textContent).toContain("Set up a session");
   });
 
+  // With list-style none, Safari's VoiceOver drops a list that has no explicit role.
+  it("keeps the steps a list for assistive technology", () => {
+    render(<FirstStepsCard plan={afterExample} onHide={vi.fn()} />);
+    expect(screen.getByRole("list").getAttribute("role")).toBe("list");
+  });
+
   it("says in words which steps are done", () => {
     render(<FirstStepsCard plan={afterExample} onHide={vi.fn()} />);
     const done = screen.getAllByRole("listitem")[0].textContent!;

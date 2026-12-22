@@ -233,7 +233,7 @@ export function FirstStepsCard({ plan, onHide }: { plan: FirstStepsPlan; onHide:
       <p className="text-sm text-muted-foreground">
         {COUNT[plan.steps.length] ?? plan.steps.length} steps to the results of your first session.
       </p>
-      <ol className="mt-5">
+      <ol role="list" className="mt-5">
         {plan.steps.map((step, i) => (
           <StepRow key={step.id} step={step} plan={plan} last={i === plan.steps.length - 1} />
         ))}
