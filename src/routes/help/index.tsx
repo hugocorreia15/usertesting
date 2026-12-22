@@ -942,9 +942,9 @@ function HelpPage() {
               whoever ran the session.
             </p>
             <p>
-              Anonymizing changes the participant's record. A name typed in a
-              note, a reflection or a session review stays as it was written, so
-              leave names out of them.
+              Anonymizing changes the participant's record. A name typed in an
+              observer note, a reflection or a session review stays as it was
+              written, so leave names out of them.
             </p>
           </HelpSection>
 

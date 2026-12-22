@@ -104,6 +104,7 @@ function Card() {
     <ReflectionCard
       sessionId="s1"
       sessionOwnerId="u1"
+      inOrganization
       standing={{ tookPart: true, mine: (data[0] as SessionReflection) ?? null, others: [], owed: !data[0]?.submitted_at }}
       taskResults={[]}
       observerNotes={[]}
