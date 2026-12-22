@@ -23,6 +23,26 @@ describe("basic statistics", () => {
     expect(tCritical95(30)).toBeCloseTo(2.042);
     expect(tCritical95(200)).toBeCloseTo(1.96);
   });
+
+  it("has the rows for df 40, 60 and 120 of the standard table", () => {
+    expect(tCritical95(40)).toBe(2.021);
+    expect(tCritical95(60)).toBe(2.0);
+    expect(tCritical95(120)).toBe(1.98);
+  });
+
+  it("between rows takes the nearest df at or below, the wider and conservative side", () => {
+    expect(tCritical95(31)).toBe(2.042);
+    expect(tCritical95(35)).toBe(2.042);
+    expect(tCritical95(39)).toBe(2.042);
+    expect(tCritical95(50)).toBe(2.021);
+    expect(tCritical95(59)).toBe(2.021);
+    expect(tCritical95(119)).toBe(2.0);
+  });
+
+  it("uses z = 1.96 only past the row for df 120", () => {
+    expect(tCritical95(121)).toBe(1.96);
+    expect(tCritical95(200)).toBe(1.96);
+  });
 });
 
 describe("confidenceInterval95", () => {
@@ -67,6 +87,17 @@ describe("welchDifference95", () => {
     expect(equal.change).toBe(20);
     expect(equal.low).toBeCloseTo(8.47, 2); // se 5, df 8, t 2.306
     expect(equal.high).toBeCloseTo(31.53, 2);
+  });
+
+  it("uses t, not z, with twenty values a side (df 38)", () => {
+    const a = Array.from({ length: 20 }, (_, i) => i);
+    const b = a.map((v) => v + 10);
+    const d = welchDifference95(a, b)!;
+    // Both variances 35, so se = √3.5 and df = 38, read at the row for df 30.
+    const se = Math.sqrt(3.5);
+    expect(d.change).toBe(10);
+    expect(d.low).toBeCloseTo(10 - 2.042 * se, 9);
+    expect(d.high).toBeCloseTo(10 + 2.042 * se, 9);
   });
 
   it("rounds a fractional df down for unequal groups", () => {

@@ -21,10 +21,21 @@ const T_95: number[] = [
   2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045, 2.042,
 ];
 
+// The rows of the standard table past df 30. A df between two rows reads the
+// row at or below it, whose t is larger: the wider, conservative interval.
+const T_95_LARGE: [df: number, t: number][] = [
+  [120, 1.98],
+  [60, 2.0],
+  [40, 2.021],
+];
+
 export function tCritical95(df: number): number {
   if (df < 1) return NaN;
   if (df <= T_95.length) return T_95[df - 1];
-  return 1.96;
+  // Past the last row, t is within 0.02 of z.
+  if (df > 120) return 1.96;
+  for (const [rowDf, t] of T_95_LARGE) if (df >= rowDf) return t;
+  return T_95[T_95.length - 1];
 }
 
 export interface ConfidenceInterval {
