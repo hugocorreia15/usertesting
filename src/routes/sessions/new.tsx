@@ -282,7 +282,7 @@ function NewSessionPage() {
                     ))}
                   </SelectContent>
                 </Select>
-                {nobodyToPick && <NoParticipantsHint templateId={templateId || undefined} />}
+                {nobodyToPick && <NoParticipantsHint templateId={templateId || undefined} linksAllowed={linksAllowed} />}
               </div>
 
               {willBePilot && (

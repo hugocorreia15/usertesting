@@ -7,6 +7,8 @@ const h = vi.hoisted(() => ({
   search: {} as { templateId?: string; participantId?: string },
   participants: undefined as { id: string; name: string }[] | undefined,
   fetching: false,
+  template: {} as object,
+  orgs: [] as object[],
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -23,17 +25,17 @@ vi.mock("@/components/layout/page-wrapper", () => ({
 }));
 vi.mock("@/components/sessions/task-selector", () => ({ TaskSelector: () => null }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1", email: "eva@example.test" } }) }));
-vi.mock("@/hooks/use-orgs", () => ({ useMyOrgs: () => ({ data: [] }) }));
+vi.mock("@/hooks/use-orgs", () => ({ useMyOrgs: () => ({ data: h.orgs }) }));
 vi.mock("@/hooks/use-participants", () => ({
   useParticipants: () => ({ data: h.participants, isFetching: h.fetching }),
 }));
 vi.mock("@/hooks/use-sessions", () => ({ useCreateSession: () => ({ isPending: false }) }));
 vi.mock("@/hooks/use-invitations", () => ({ useCreateInvitation: () => ({ isPending: false }) }));
 vi.mock("@/hooks/use-templates", () => {
-  const template = { id: "t1", name: "Ticket app", org_id: null, template_tasks: [{ id: "k1" }] };
+  // One object per test, so the page's "template changed" effect settles.
   return {
-    useTemplates: () => ({ data: [template] }),
-    useTemplate: (id?: string) => ({ data: id ? template : undefined }),
+    useTemplates: () => ({ data: [h.template] }),
+    useTemplate: (id?: string) => ({ data: id ? h.template : undefined }),
   };
 });
 
@@ -49,6 +51,8 @@ beforeEach(() => {
   h.search = { templateId: "t1", participantId: "p1" };
   h.participants = [{ id: "p1", name: "Sam Invented" }];
   h.fetching = false;
+  h.template = { id: "t1", name: "Ticket app", org_id: null, template_tasks: [{ id: "k1" }] };
+  h.orgs = [];
 });
 afterEach(cleanup);
 
@@ -83,6 +87,23 @@ describe("New session with a participant in the URL", () => {
     render(<NewSession />);
     expect(start().disabled).toBe(true);
     expect(screen.queryByRole("link", { name: "Add a participant" })).toBeNull();
+  });
+
+  it("does not suggest a link to a student whose project waits for approval", () => {
+    h.search = { templateId: "t1" };
+    h.participants = [];
+    h.template = {
+      id: "t1",
+      name: "Ticket app",
+      org_id: "o1",
+      review_mode: "required",
+      review_status: "draft",
+      template_tasks: [{ id: "k1" }],
+    };
+    h.orgs = [{ id: "o1", organization_members: [{ user_id: "u1", role: "student" }] }];
+    render(<NewSession />);
+    const hint = screen.getByRole("link", { name: "Add a participant" }).closest("p")!;
+    expect(hint.textContent).toBe("No participants yet. Add a participant");
   });
 
   it("points to adding a participant when there is none, keeping the template", () => {

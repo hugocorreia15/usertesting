@@ -65,7 +65,36 @@ describe("SessionsEmpty for a student", () => {
   });
 });
 
+describe("SessionsEmpty while a project waits for approval", () => {
+  const gated = { id: "p1", review_mode: "required" as const, review_status: "submitted" as const };
+
+  it("says links wait for approval, and still offers New session", () => {
+    render(<SessionsEmpty ready={gated} student={{ project: { id: "p1" } }} />);
+    expect(
+      screen.getByText(/Until your project is approved, links cannot be sent and sessions you run are recorded as pilots\./),
+    ).toBeTruthy();
+    expect(screen.queryByText(/send a link/)).toBeNull();
+    expect(screen.getByRole("link", { name: "New session" })).toBeTruthy();
+  });
+
+  it("offers a link once the project is approved", () => {
+    render(<SessionsEmpty ready={{ ...gated, review_status: "approved" }} student={{ project: { id: "p1" } }} />);
+    expect(screen.getByText(/send a link/)).toBeTruthy();
+  });
+
+  it("does not apply to someone who is not a student", () => {
+    render(<SessionsEmpty ready={gated} />);
+    expect(screen.getByText(/send a link/)).toBeTruthy();
+  });
+});
+
 describe("NoParticipantsHint", () => {
+  it("does not suggest a link while links are not allowed", () => {
+    render(<NoParticipantsHint templateId="t1" linksAllowed={false} />);
+    const hint = screen.getByRole("link", { name: "Add a participant" }).closest("p")!;
+    expect(hint.textContent).toBe("No participants yet. Add a participant");
+  });
+
   it("comes back to New session after adding a participant", () => {
     render(<NoParticipantsHint templateId="t1" />);
     const a = screen.getByRole("link", { name: "Add a participant" });
