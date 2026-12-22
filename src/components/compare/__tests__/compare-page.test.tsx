@@ -206,6 +206,7 @@ describe("the compare page", () => {
     render(<Page />);
     expect(screen.getByText("Before and After are the same template. Pick two different ones.")).toBeTruthy();
     expect(screen.queryByText("SUS before")).toBeNull();
+    expect(sideCalls().every((id) => id === undefined)).toBe(true);
   });
 
   it("says a template that reads as no row is not available, and names it nowhere", () => {

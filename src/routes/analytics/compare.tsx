@@ -105,8 +105,10 @@ function ComparePage() {
 
   const beforeCheck = before ? checkId(before, templates) : undefined;
   const afterCheck = after ? checkId(after, templates) : undefined;
-  const beforeQuery = useComparisonSide(beforeCheck === "read" ? before : undefined);
-  const afterQuery = useComparisonSide(afterCheck === "read" ? after : undefined);
+  // The same template on both sides compares nothing, so neither side is read.
+  const same = !!before && before === after;
+  const beforeQuery = useComparisonSide(!same && beforeCheck === "read" ? before : undefined);
+  const afterQuery = useComparisonSide(!same && afterCheck === "read" ? after : undefined);
 
   const go = (search: CompareSearch) => navigate({ to: "/analytics/compare", search, replace: true });
 
