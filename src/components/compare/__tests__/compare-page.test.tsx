@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentType, ReactElement, ReactNode } from "react";
-import type { ComparableSession, ComparisonRow } from "@/lib/compare-versions";
+import type { ComparableResult, ComparableSession, ComparableTask, ComparisonRow } from "@/lib/compare-versions";
 import type { LoadedSide } from "@/hooks/use-version-comparison";
 
 /**
@@ -24,6 +24,11 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+// The CSV is written by the real helpers; only the download itself is caught.
+vi.mock("@/lib/export-data", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/export-data")>()),
+  downloadBlob: vi.fn(),
+}));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: object) => ({ options, useSearch: () => state.search }),
   useNavigate: () => state.navigate,
@@ -34,15 +39,31 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 vi.mock("@/components/layout/page-wrapper", () => ({
-  PageWrapper: ({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) => (
+  PageWrapper: ({
+    title,
+    description,
+    actions,
+    children,
+  }: {
+    title: string;
+    description?: ReactNode;
+    actions?: ReactNode;
+    children: ReactNode;
+  }) => (
     <main>
       <h1>{title}</h1>
       <p>{description}</p>
+      {actions}
       {children}
     </main>
   ),
 }));
-vi.mock("@/components/compare/version-dumbbell", () => ({ VersionDumbbell: () => null }));
+// A marker that tells which rows the chart was given.
+vi.mock("@/components/compare/version-dumbbell", () => ({
+  VersionDumbbell: ({ rows, measure }: { rows: { measure: string }[]; measure: string }) => (
+    <div data-testid="dumbbell" data-measure={measure} data-measures={rows.map((r) => r.measure).join(",")} />
+  ),
+}));
 vi.mock("@/components/charts/exportable-chart", () => ({ ExportableChart: () => null }));
 vi.mock("@/hooks/use-templates", () => ({ useTemplates: () => state.templates }));
 vi.mock("@/hooks/use-analytics", () => ({ useTemplateAnalytics: () => ({ data: state.analytics, isLoading: false }) }));
@@ -89,6 +110,7 @@ vi.mock("@/components/ui/select", async () => {
 });
 
 import { useComparisonSide } from "@/hooks/use-version-comparison";
+import { downloadBlob } from "@/lib/export-data";
 import { parseCompareSearch, Route } from "@/routes/analytics/compare";
 import { Route as AnalyticsRoute } from "@/routes/analytics/index";
 import { QuestionnaireComparison } from "@/components/compare/questionnaire-comparison";
@@ -316,6 +338,245 @@ describe("the compare page", () => {
         ["a-plan", "b-route"],
       ],
     });
+  });
+});
+
+describe("the tasks of two versions", () => {
+  const NAMES = [
+    "Buy a single ticket to the airport",
+    "Add a monthly pass",
+    "Read the next departures",
+    "Show the ticket to an inspector",
+    "Ask for a refund",
+  ];
+  const LAST_LINE =
+    "An interval that includes no change means these sessions cannot tell the versions apart on that measure. It does not show they are the same.";
+
+  const tasksOf = (prefix: string, names: string[]): ComparableTask[] =>
+    names.map((name, i) => ({ id: `${prefix}-t${i + 1}`, name, sort_order: i, is_practice: false }));
+
+  /**
+   * Before: five sessions with times, means and rates that do not come out
+   * round. After: four sessions, faster, and on its fifth task only the
+   * first session ran it, so that task has one value on the After side.
+   */
+  function results(prefix: string, s: number, side: "before" | "after"): ComparableResult[] {
+    return [0, 1, 2, 3, 4].map((t) => {
+      const task_id = `${prefix}-t${t + 1}`;
+      if (side === "after" && t === 4 && s > 0) {
+        return { task_id, completion_status: "skipped", time_seconds: null, action_count: null, error_count: 0, seq_rating: null };
+      }
+      return side === "before"
+        ? {
+            task_id,
+            completion_status: s === 1 ? "partial" : s === 3 ? "failure" : "success",
+            time_seconds: 50 + 13.7 * s + 4.1 * t,
+            action_count: 6 + ((s * 2 + t) % 5),
+            error_count: (s + t) % 3,
+            seq_rating: 3 + ((s + t) % 4),
+          }
+        : {
+            task_id,
+            completion_status: "success",
+            time_seconds: 30 + 9.3 * s + 3.7 * t,
+            action_count: 5 + ((s + t) % 3),
+            error_count: (s + t) % 2,
+            seq_rating: 5 + ((s + t) % 3),
+          };
+    });
+  }
+
+  function taskSide(id: string, name: string, tasks: ComparableTask[], count: number, which: "before" | "after", pilotCount = 0): LoadedSide {
+    return {
+      template: { id, name, instruments: ["sus"], template_tasks: tasks },
+      sessions: Array.from({ length: count }, (_, s) => ({
+        ...session(`${id}-s${s}`, `${id}-p${s}`, which === "before" ? SUS_BEFORE[s] : SUS_AFTER[s]),
+        task_results: results(which === "before" ? "b" : "a", s, which),
+      })),
+      pilotCount,
+    };
+  }
+
+  /** After with its first task renamed and a task of its own at the end. */
+  const RENAMED = ["Buy a ticket to the airport", ...NAMES.slice(1), "Plan a trip with a change"];
+
+  function show(afterNames: string[] = NAMES, pairs?: [string, string][]) {
+    state.sides[BEFORE] = taskSide(BEFORE, "Transit ticket app", tasksOf("b", NAMES), 5, "before");
+    state.sides[AFTER] = taskSide(AFTER, "Transit ticket app v2", tasksOf("a", afterNames), 4, "after");
+    state.search = { before: BEFORE, after: AFTER, ...(pairs && { pairs }) };
+    return render(<Page />);
+  }
+
+  const taskTable = () => screen.getAllByRole("table").find((t) => within(t).queryByText("Reading") && within(t).queryByText("Task"))!;
+  const bodyRows = () => within(taskTable()).getAllByRole("row").slice(1);
+  const rowOf = (name: string) => bodyRows().find((r) => r.textContent!.includes(name))!;
+  /** The cells of a row, by the names of the columns. */
+  const cellsOf = (row: HTMLElement) => {
+    const [task, before, after, change, reading, n] = within(row).getAllByRole("cell");
+    return { task, before, after, change, reading, n };
+  };
+  const measure = (label: string) =>
+    fireEvent.click(within(screen.getByRole("group", { name: "Measure" })).getByRole("button", { name: label }));
+  const options = (select: HTMLSelectElement) =>
+    [...select.options].map((o) => o.textContent ?? "").filter((t) => t !== "");
+  const handRow = (name: string) =>
+    screen
+      .getAllByText("Paired by hand")
+      .map((e) => e.closest("li")!)
+      .find((li) => li.textContent!.includes(name))!;
+
+  beforeEach(() => vi.mocked(downloadBlob).mockClear());
+
+  it("pairs tasks of the same names and lists none to pair", () => {
+    show();
+    expect(screen.getByText("5 tasks paired by name.")).toBeTruthy();
+    expect(screen.queryByText("Only in Before")).toBeNull();
+    expect(screen.queryByText("Only in After")).toBeNull();
+    expect(screen.queryByText("Paired by hand")).toBeNull();
+    expect(bodyRows().map((r) => cellsOf(r).task.textContent)).toEqual(NAMES);
+  });
+
+  it("lists a renamed task under Only in Before, with the After tasks left and Leave out", () => {
+    show(RENAMED);
+    expect(screen.getByText("4 tasks paired by name.")).toBeTruthy();
+    expect(screen.getByText("Only in Before")).toBeTruthy();
+    expect(screen.getByText("Only in After")).toBeTruthy();
+    const picker = screen.getByLabelText(NAMES[0]) as HTMLSelectElement;
+    expect(options(picker)).toEqual(["Leave out", "Buy a ticket to the airport", "Plan a trip with a change"]);
+    // Left out until someone pairs it, so it has no row in the table.
+    expect(picker.selectedOptions[0].textContent).toBe("Leave out");
+    expect(bodyRows().some((r) => r.textContent!.includes(NAMES[0]))).toBe(false);
+
+    fireEvent.change(picker, { target: { value: "a-t1" } });
+    expect(state.navigate).toHaveBeenCalledTimes(1);
+    expect(state.navigate.mock.calls[0][0]).toMatchObject({ to: "/analytics/compare", replace: true });
+    expect(lastSearch()).toEqual({ before: BEFORE, after: AFTER, pairs: [["b-t1", "a-t1"]] });
+  });
+
+  it("keeps the pairs that are already made when it adds one", () => {
+    const after = ["Buy a ticket to the airport", ...NAMES.slice(1, 4), "Get my money back"];
+    show(after, [["b-t5", "a-t5"]]);
+    fireEvent.change(screen.getByLabelText(NAMES[0]), { target: { value: "a-t1" } });
+    expect(lastSearch().pairs).toEqual([
+      ["b-t5", "a-t5"],
+      ["b-t1", "a-t1"],
+    ]);
+  });
+
+  it("shows a pair made by hand from the URL with both names, and Unpair removes just that pair", () => {
+    const after = ["Buy a ticket to the airport", ...NAMES.slice(1, 4), "Get my money back"];
+    show(after, [
+      ["b-t1", "a-t1"],
+      ["b-t5", "a-t5"],
+    ]);
+    expect(screen.getByText("3 tasks paired by name, 2 by hand.")).toBeTruthy();
+    expect(screen.queryByText("Only in Before")).toBeNull();
+    const row = handRow(NAMES[0]);
+    expect(row.textContent).toContain("Buy a ticket to the airport");
+    // The table names both tasks of a pair made by hand.
+    expect(cellsOf(rowOf(NAMES[0])).task.textContent).toContain("Buy a ticket to the airport");
+
+    fireEvent.click(within(row).getByRole("button", { name: "Unpair" }));
+    expect(state.navigate.mock.calls[0][0]).toMatchObject({ replace: true });
+    expect(lastSearch()).toEqual({ before: BEFORE, after: AFTER, pairs: [["b-t5", "a-t5"]] });
+  });
+
+  it("drops pairs from the URL when the last one is unpaired", () => {
+    show(RENAMED, [["b-t1", "a-t1"]]);
+    fireEvent.click(within(handRow(NAMES[0])).getByRole("button", { name: "Unpair" }));
+    expect(lastSearch()).toEqual({ before: BEFORE, after: AFTER });
+  });
+
+  it("switches between five measures; Time shows the typical time and each change in percent", () => {
+    show();
+    const group = screen.getByRole("group", { name: "Measure" });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Completion",
+      "Time",
+      "Errors",
+      "Actions",
+      "Ease",
+    ]);
+    expect(within(group).getByRole("button", { name: "Completion" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("dumbbell").dataset.measures).toBe("completion,completion,completion,completion,completion");
+
+    measure("Time");
+    expect(screen.getByText("Typical time (geometric mean)")).toBeTruthy();
+    // The chart gets the rows of the chosen measure only.
+    expect(screen.getByTestId("dumbbell").dataset.measure).toBe("time");
+    expect(screen.getByTestId("dumbbell").dataset.measures).toBe("time,time,time,time,time");
+    const shown = bodyRows().filter((r) => cellsOf(r).reading.textContent !== "Too few to tell");
+    expect(shown).toHaveLength(4);
+    for (const row of shown) {
+      expect(cellsOf(row).change.textContent).toMatch(/^[+\u2212]\d+%.*%$/);
+      expect(cellsOf(row).before.textContent).toMatch(/^\d+\.\ds$/);
+    }
+    expect(cellsOf(rowOf(NAMES[0])).n.textContent).toBe("5 / 4");
+  });
+
+  it("reads a task with one value on a side as Too few to tell, with no interval", () => {
+    show();
+    measure("Time");
+    const cells = cellsOf(rowOf("Ask for a refund"));
+    expect(cells.reading.textContent).toBe("Too few to tell");
+    expect(cells.change.textContent).toBe("");
+    expect(cells.n.textContent).toBe("5 / 1");
+  });
+
+  it("ends the table with what an interval that includes no change means", () => {
+    show();
+    const line = screen.getByText(LAST_LINE);
+    expect(taskTable().compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("writes every number of the task table rounded, never as a raw float", () => {
+    show();
+    for (const label of ["Completion", "Time", "Errors", "Actions", "Ease"]) {
+      measure(label);
+      // Cell by cell: the text of two cells run together would look like a long float.
+      for (const cell of within(taskTable()).getAllByRole("cell")) {
+        expect(cell.textContent).not.toMatch(/\d\.\d{3,}/);
+      }
+    }
+  });
+
+  it("draws no chart when a side has no sessions, since the notice says so", () => {
+    state.sides[BEFORE] = taskSide(BEFORE, "Transit ticket app", tasksOf("b", NAMES), 5, "before");
+    state.sides[AFTER] = taskSide(AFTER, "Transit ticket app v2", tasksOf("a", NAMES), 0, "after", 7);
+    state.search = { before: BEFORE, after: AFTER };
+    render(<Page />);
+    expect(screen.getByText("No completed sessions in After yet.")).toBeTruthy();
+    expect(screen.queryByTestId("dumbbell")).toBeNull();
+    expect(screen.queryByText("No task has a value in both versions for this measure.")).toBeNull();
+    expect(bodyRows()).toHaveLength(5);
+  });
+
+  it("downloads every row as a CSV named after both versions", async () => {
+    show();
+    const button = screen.getByRole("button", { name: "Download table (CSV)" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(downloadBlob).toHaveBeenCalledTimes(1);
+    const [blob, filename] = vi.mocked(downloadBlob).mock.calls[0];
+    expect(filename).toBe("compare-transit-ticket-app-vs-transit-ticket-app-v2.csv");
+    expect(blob.type.split(";")[0]).toBe("text/csv");
+    const lines = (await blob.text()).trim().split("\n");
+    expect(lines[0]).toBe(
+      "section,measure,task_before,task_after,paired_by,unit,n_before,before,n_after,after,change,ci_low,ci_high,reading,method",
+    );
+    // SUS, then five tasks on five measures.
+    expect(lines).toHaveLength(1 + 1 + 5 * 5);
+  });
+
+  it("keeps the download off until both sides are loaded", () => {
+    state.sides[BEFORE] = taskSide(BEFORE, "Transit ticket app", tasksOf("b", NAMES), 5, "before");
+    state.search = { before: BEFORE, after: AFTER };
+    state.loading.add(AFTER);
+    render(<Page />);
+    const button = screen.getByRole("button", { name: "Download table (CSV)" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(downloadBlob).not.toHaveBeenCalled();
   });
 });
 

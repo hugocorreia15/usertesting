@@ -8,7 +8,8 @@
  *   Carla Mendes   student who observed S1 and co-rated it
  *   Diogo Rocha, Eva Martins   students who joined the inspection
  *
- * Bruno also has a study of his own, outside the class, in transit.ts.
+ * Bruno also has a study of his own, outside the class, in transit.ts, and
+ * Diogo a second version of it, which only he sees, in transit-v2.ts.
  *
  * Where the real app would hide rows from the viewer, the fixtures leave them
  * out, so a screenshot never shows something row-level security would refuse.
@@ -44,6 +45,7 @@ import {
   transitSessions,
   transitTemplate,
 } from "./transit";
+import { transitV2Sessions, transitV2Template } from "./transit-v2";
 
 export { userFor } from "./base";
 
@@ -585,21 +587,23 @@ const TEAMS: Record<string, (keyof typeof USERS)[]> = {
   "tpl-library": ["ana", "carla", "eva"],
   "tpl-bike": ["ana", "diogo"],
   "tpl-museum": ["ana", "carla", "eva"],
-  "tpl-transit": ["bruno"],
+  // Diogo made a second version of Bruno's transit study, which only he sees.
+  "tpl-transit": ["bruno", "diogo"],
+  "tpl-transit-v2": ["diogo"],
 };
 
 export const DB: Record<string, unknown[]> = {
   organizations,
   org_groups: groups,
   // The organization page also reads each project's members and a session count.
-  templates: [transitTemplate, template, library, bike, museum].map((t) =>
+  templates: [transitTemplate, template, library, bike, museum, transitV2Template].map((t) =>
     seenBy(
       {
         ...t,
         template_members: templateMembers.filter((m) => m.template_id === t.id),
         test_sessions: [
           {
-            count: [session, ...otherSessions, ...transitSessions].filter((x) => x.template_id === t.id).length,
+            count: [session, ...otherSessions, ...transitSessions, ...transitV2Sessions].filter((x) => x.template_id === t.id).length,
           },
         ],
       },
@@ -608,7 +612,7 @@ export const DB: Record<string, unknown[]> = {
   ),
   template_members: templateMembers,
   test_sessions: [
-    ...[session, ...otherSessions, ...transitSessions].map((x) => seenBy(x, ...TEAMS[x.template_id])),
+    ...[session, ...otherSessions, ...transitSessions, ...transitV2Sessions].map((x) => seenBy(x, ...TEAMS[x.template_id])),
     ...transitPhoneSessions.map((x) => seenBy(x)),
   ],
   // Flat copy for queries that read task results directly rather than nested.

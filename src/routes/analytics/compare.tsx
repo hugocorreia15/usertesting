@@ -1,19 +1,27 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Download } from "lucide-react";
 import { useMemo } from "react";
 import { PageWrapper } from "@/components/layout/page-wrapper";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QuestionnaireComparison } from "@/components/compare/questionnaire-comparison";
+import { TaskComparison } from "@/components/compare/task-comparison";
+import { TaskPairing } from "@/components/compare/task-pairing";
 import { VersionPicker } from "@/components/compare/version-picker";
 import { useTemplates } from "@/hooks/use-templates";
 import { useComparisonSide, type LoadedSide } from "@/hooks/use-version-comparison";
 import {
   compareQuestionnaires,
   comparisonNotes,
+  comparisonTable,
+  matchTasks,
   noticeLines,
   type ComparisonSide,
+  type TaskMatch,
 } from "@/lib/compare-versions";
+import { downloadBlob, slug, toCsv } from "@/lib/export-data";
 
 /**
  * Both sides and the tasks paired by hand live in the URL, so a reload or a
@@ -112,8 +120,55 @@ function ComparePage() {
 
   const go = (search: CompareSearch) => navigate({ to: "/analytics/compare", search, replace: true });
 
+  const beforeView = sideView(before, beforeCheck, beforeQuery);
+  const afterView = sideView(after, afterCheck, afterQuery);
+  const readyBefore = beforeView.kind === "ready" ? beforeView.side : undefined;
+  const readyAfter = afterView.kind === "ready" ? afterView.side : undefined;
+  const match = useMemo(
+    () =>
+      readyBefore && readyAfter
+        ? matchTasks(readyBefore.template.template_tasks, readyAfter.template.template_tasks, pairs)
+        : undefined,
+    [readyBefore, readyAfter, pairs],
+  );
+
+  // A task is in one pair at most, so a new pair replaces any that held either task.
+  const pair = (beforeId: string, afterId: string) =>
+    go(
+      searchOf(before, after, [
+        ...(pairs ?? []).filter(([b, a]) => b !== beforeId && a !== afterId),
+        [beforeId, afterId],
+      ]),
+    );
+  const unpair = (beforeId: string) =>
+    go(searchOf(before, after, pairs?.filter(([b]) => b !== beforeId)));
+
+  const download = () => {
+    if (!readyBefore || !readyAfter || !match) return;
+    const csv = toCsv(comparisonTable(readyBefore, readyAfter, match));
+    downloadBlob(
+      new Blob([csv], { type: "text/csv;charset=utf-8" }),
+      `compare-${slug(readyBefore.template.name)}-vs-${slug(readyAfter.template.name)}.csv`,
+    );
+  };
+
   return (
-    <PageWrapper help="analytics" title="Compare versions" description="Two versions of a design, tested with the same tasks.">
+    <PageWrapper
+      help="analytics"
+      title="Compare versions"
+      description="Two versions of a design, tested with the same tasks."
+      actions={
+        <Button
+          variant="outline"
+          tooltip="Every row of this page, questionnaires and tasks on each measure, as a CSV file"
+          disabled={!match}
+          onClick={download}
+        >
+          <Download className="mr-2 h-4 w-4" />
+          Download table (CSV)
+        </Button>
+      }
+    >
       <VersionPicker
         templates={templates.data ?? []}
         before={before}
@@ -125,8 +180,11 @@ function ComparePage() {
       <CompareBody
         before={before}
         after={after}
-        beforeView={sideView(before, beforeCheck, beforeQuery)}
-        afterView={sideView(after, afterCheck, afterQuery)}
+        beforeView={beforeView}
+        afterView={afterView}
+        match={match}
+        onPair={pair}
+        onUnpair={unpair}
       />
     </PageWrapper>
   );
@@ -147,11 +205,17 @@ function CompareBody({
   after,
   beforeView,
   afterView,
+  match,
+  onPair,
+  onUnpair,
 }: {
   before?: string;
   after?: string;
   beforeView: SideView;
   afterView: SideView;
+  match?: TaskMatch;
+  onPair: (beforeId: string, afterId: string) => void;
+  onUnpair: (beforeId: string) => void;
 }) {
   const pickTwo = (
     <EmptyState
@@ -187,7 +251,7 @@ function CompareBody({
   if (!after) return <Line>Now pick the version to compare it with as After.</Line>;
   if (!before) return pickTwo;
 
-  if (beforeView.kind !== "ready" || afterView.kind !== "ready") {
+  if (beforeView.kind !== "ready" || afterView.kind !== "ready" || !match) {
     return (
       <div className="grid gap-4 sm:grid-cols-3">
         {Array.from({ length: 3 }).map((_, i) => (
@@ -197,10 +261,24 @@ function CompareBody({
     );
   }
 
-  return <Results before={beforeView.side} after={afterView.side} />;
+  return (
+    <Results before={beforeView.side} after={afterView.side} match={match} onPair={onPair} onUnpair={onUnpair} />
+  );
 }
 
-function Results({ before, after }: { before: ComparisonSide; after: ComparisonSide }) {
+function Results({
+  before,
+  after,
+  match,
+  onPair,
+  onUnpair,
+}: {
+  before: ComparisonSide;
+  after: ComparisonSide;
+  match: TaskMatch;
+  onPair: (beforeId: string, afterId: string) => void;
+  onUnpair: (beforeId: string) => void;
+}) {
   const { lines, rows } = useMemo(() => {
     const questionnaires = compareQuestionnaires(before, after);
     return {
@@ -224,6 +302,13 @@ function Results({ before, after }: { before: ComparisonSide; after: ComparisonS
       )}
       {/* A side with no sessions keeps its rows, read Too few to tell; a notice says why. */}
       <QuestionnaireComparison rows={rows} />
+      <section aria-labelledby="compare-tasks" className="space-y-4">
+        <h2 id="compare-tasks" className="text-lg font-bold">
+          Tasks
+        </h2>
+        <TaskPairing match={match} onPair={onPair} onUnpair={onUnpair} />
+        <TaskComparison match={match} before={before} after={after} />
+      </section>
     </>
   );
 }
