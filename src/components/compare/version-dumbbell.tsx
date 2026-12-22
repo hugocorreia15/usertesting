@@ -254,7 +254,9 @@ export function VersionDumbbell({
             allowDuplicatedCategory={false}
             tick={taskTick}
           />
-          <Tooltip {...CHART_TOOLTIP_PROPS} content={tooltip} />
+          {/* No cursor: in a scatter chart it is a crosshair through the
+              other rows, and the hovered dots already show the row. */}
+          <Tooltip {...CHART_TOOLTIP_PROPS} cursor={false} content={tooltip} />
           {/* Before, then After, not in the order of the alphabet. */}
           <Legend {...TOP_LEGEND_PROPS} itemSorter={null} />
           {data.map((d) => (

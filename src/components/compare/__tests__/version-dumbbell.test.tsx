@@ -323,6 +323,15 @@ describe("VersionDumbbell", () => {
     expect(tooltip?.textContent).not.toMatch(/59\.9/);
   });
 
+  it("draws no cursor across the other rows on hover", () => {
+    const { container } = chart();
+    fireEvent.mouseEnter(container.querySelector(".recharts-scatter-symbol")!);
+    // The tooltip opens, and nothing is drawn through the rest of the plot.
+    expect(container.querySelector(".recharts-tooltip-wrapper")?.textContent).toContain("Check the timetable");
+    expect(container.querySelector(".recharts-tooltip-cursor")).toBeNull();
+  });
+
+
   it("says so, with no chart, when no task has a value on both sides", () => {
     const { container } = chart([row(TOP_UP, null, 100)]);
     expect(container.querySelector("svg.recharts-surface")).toBeNull();
