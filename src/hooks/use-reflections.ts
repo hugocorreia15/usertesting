@@ -7,11 +7,13 @@ import type { SessionReflection } from "@/types";
  * Session reflections (migration 053).
  *
  * The list this returns is whatever row-level security lets the viewer see:
- * always their own; a teammate's only after submitting their own; and, for the
- * owner of the organization the session is in, the submitted ones written while
- * it was in that organization, or in none (migration 070). The hook does not
- * filter, because filtering here would suggest the rule lives in the client. It
- * does not.
+ * always their own; a teammate's only after submitting their own; and, for an
+ * organization owner, submitted ones, never drafts (migration 070). A submitted
+ * reflection is read while the session is in the organization where it was
+ * first saved. One first saved while the session was in no organization, or in
+ * one since deleted, is read by the owner of the organization the session is in
+ * now. The hook does not filter, because filtering here would suggest the rule
+ * lives in the client. It does not.
  */
 
 const key = (sessionId: string) => ["reflections", sessionId] as const;
@@ -59,7 +61,8 @@ export function useSaveReflection() {
       });
       if (error) throw error;
     },
-    onSuccess: (_, v) => qc.invalidateQueries({ queryKey: key(v.sessionId) }),
+    // On failure too: the write may have landed and only its answer been lost.
+    onSettled: (_data, _error, v) => qc.invalidateQueries({ queryKey: key(v.sessionId) }),
   });
 }
 
@@ -73,7 +76,8 @@ export function useSubmitReflection() {
       });
       if (error) throw error;
     },
-    onSuccess: (_, sessionId) => qc.invalidateQueries({ queryKey: key(sessionId) }),
+    onSettled: (_data, _error, sessionId) =>
+      qc.invalidateQueries({ queryKey: key(sessionId) }),
   });
 }
 

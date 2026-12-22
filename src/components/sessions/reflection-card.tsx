@@ -47,8 +47,9 @@ const EMPTY: ReflectionAnswers = { surprised: "", protocol_change: "", may_have_
  * The header is one child slot and `CollapsibleContent` the next, in every
  * state, so the form never changes place in the tree: a refetch of the
  * reflections never remounts it and never loses what is being typed. A newer
- * stored draft fills only the fields with no unsaved edit, and the fields are
- * locked while a submission is on its way.
+ * stored draft fills only the fields with no unsaved edit, and none while a
+ * submission is on its way, when the fields are locked. A form that was shown
+ * stays after a submission, to show text that did not get into it.
  */
 export function ReflectionCard({
   sessionId,
@@ -84,6 +85,9 @@ export function ReflectionCard({
   // Set during render rather than in an effect: React redraws at once, before
   // anything is shown, and no frame is drawn with the two out of step.
   if (forced && !open) setOpen(true);
+  // Another tab can submit while this one holds unsaved text.
+  const [formShown, setFormShown] = useState(false);
+  if (showForm && !formShown) setFormShown(true);
 
   return (
     <Card>
@@ -101,7 +105,7 @@ export function ReflectionCard({
           <CardHeader className="flex items-center gap-1">
             {/* The heading goes around the button: inside one, it would be lost. */}
             <h2 className="flex min-w-0 flex-1">
-              <CollapsibleTrigger className="group flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md text-left text-base outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50">
+              <CollapsibleTrigger className="group flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md text-left text-base outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
                 <MessageSquareQuote className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <span className="shrink-0 leading-none font-semibold">Reflection</span>{" "}
                 <span className="min-w-0 flex-1 text-sm text-muted-foreground">
@@ -117,7 +121,7 @@ export function ReflectionCard({
           {/* pb-1 leaves room for the focus ring of the form's buttons, which
               the content's overflow-hidden would otherwise cut at the bottom. */}
           <CardContent className="space-y-5 pt-4 pb-1 text-sm">
-            {showForm && user && (
+            {(showForm || formShown) && user && (
               <ReflectionForm
                 sessionId={sessionId}
                 userId={user.id}
@@ -214,6 +218,8 @@ function ReflectionForm({
   const synced = useRef<ReflectionAnswers>(EMPTY);
   const sent = useRef<ReflectionAnswers | null>(null);
   useEffect(() => {
+    // What is being submitted stays as it is. If that fails, this runs again.
+    if (submitting) return;
     if (!existing || loadedVersion.current === existing.updated_at) return;
     loadedVersion.current = existing.updated_at;
     const before = synced.current;
@@ -233,7 +239,7 @@ function ReflectionForm({
       }
       return next;
     });
-  }, [existing]);
+  }, [existing, submitting]);
 
   const evidence = useMemo(
     () =>
@@ -292,10 +298,30 @@ function ReflectionForm({
           toast.error(e instanceof Error ? e.message : "Could not submit");
         },
       });
-    // Submission reads what is stored, so an unsaved edit must land first.
-    if (dirty) saveDraft(send);
-    else send();
+    // Submission reads what is stored and is final, so what is on screen is
+    // saved first even when it looks unchanged: another tab may have written.
+    saveDraft(send);
   };
+
+  if (existing?.submitted_at) {
+    const unsaved = REFLECTION_PROMPTS.filter(
+      ({ key }) => answers[key].trim() !== "" && answers[key] !== existing[key],
+    );
+    if (unsaved.length === 0) return null;
+    return (
+      <div className="space-y-3 rounded-md border p-3">
+        <p role="status">
+          This reflection was already submitted, so the text below was not saved.
+        </p>
+        {unsaved.map((p) => (
+          <div key={p.key} className="space-y-1.5">
+            <Label htmlFor={`unsaved-${p.key}`}>{p.question}</Label>
+            <Textarea id={`unsaved-${p.key}`} rows={3} value={answers[p.key]} readOnly />
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">

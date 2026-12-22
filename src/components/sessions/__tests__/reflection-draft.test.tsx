@@ -28,13 +28,27 @@ const db = vi.hoisted(() => ({
       updated_at: `2026-03-02T10:00:${String(db.version).padStart(2, "0")}Z`,
     };
   },
-  held(run: () => void) {
+  /**
+   * A write or submission, answered when the test says so. "lost" is one the
+   * database carried out and whose answer never arrived.
+   */
+  held(run: () => string | void) {
     return new Promise<Outcome>((resolve) => {
       db.waiting.push((fail) => {
-        if (!fail) run();
-        resolve({ error: fail ? { message: fail } : null });
+        const refused = !fail || fail === "lost" ? run() : undefined;
+        const message = fail ?? refused;
+        resolve({ error: message ? { message } : null });
       });
     });
+  },
+  /** What the table refuses, as 053 does. */
+  insert(values: Record<string, unknown>) {
+    if (db.row) return "duplicate key value violates unique constraint";
+    db.write(values);
+  },
+  update(values: Record<string, unknown>) {
+    if (db.row?.submitted_at) return "this reflection was submitted and is frozen";
+    db.write(values);
   },
 }));
 
@@ -46,9 +60,9 @@ vi.mock("@/lib/supabase", () => ({
           order: async () => ({ data: db.row ? [{ ...db.row }] : [], error: null }),
         }),
       }),
-      insert: (values: Record<string, unknown>) => db.held(() => db.write(values)),
+      insert: (values: Record<string, unknown>) => db.held(() => db.insert(values)),
       update: (values: Record<string, unknown>) => ({
-        eq: () => db.held(() => db.write(values)),
+        eq: () => db.held(() => db.update(values)),
       }),
     }),
     rpc: () =>
@@ -263,6 +277,7 @@ describe("submitting a reflection", () => {
     db.write(STORED);
     await open();
     await submit();
+    await answer(); // the draft
     expect(field(SURPRISED).readOnly).toBe(true);
     await answer("Offline");
 
@@ -304,5 +319,99 @@ describe("submitting a reflection", () => {
     await click("Save draft");
 
     expect(field(SURPRISED).readOnly).toBe(false);
+  });
+});
+
+const OTHER = "Written in another tab, at some length.";
+const SUBMITTED_ELSEWHERE = "This reflection was already submitted, so the text below was not saved.";
+
+const submitHere = async () => {
+  await click("Submit reflection");
+  await click("Submit");
+};
+
+describe("a reflection and what happens elsewhere", () => {
+  it("submits what is on screen, also when the form does not look changed", async () => {
+    db.write(STORED);
+    await open();
+    db.write({ surprised: OTHER }); // stored by another tab, not read here yet
+    await submitHere();
+    await answer();
+    await answer();
+
+    expect(db.submitted).toMatchObject(STORED);
+  });
+
+  it("updates the draft after a first save whose answer was lost", async () => {
+    await open();
+    type(SURPRISED, "Buying a ticket took four tries.");
+    await click("Save draft");
+    type(CHANGE, "Name the zone in the task.");
+    await answer("lost");
+
+    expect(field(CHANGE).value).toBe("Name the zone in the task.");
+    await click("Save draft");
+    await answer();
+
+    expect(db.row).toMatchObject({ protocol_change: "Name the zone in the task." });
+    expect(button("Save draft").disabled).toBe(true);
+  });
+
+  it("shows a reflection as submitted when the answer to the submission was lost", async () => {
+    db.write(STORED);
+    await open();
+    await submitHere();
+    await answer();
+    await answer("lost");
+
+    expect(screen.getByText(/^You, submitted/)).toBeTruthy();
+    expect(screen.queryByText(SUBMITTED_ELSEWHERE)).toBeNull();
+  });
+
+  it("does not fill the fields with a newer stored version while submitting", async () => {
+    db.write(STORED);
+    await open();
+    await submitHere();
+    await refetch({ surprised: OTHER });
+    expect(field(SURPRISED).value).toBe(STORED.surprised);
+    await answer(); // the draft
+    await refetch({ surprised: OTHER });
+
+    expect(field(SURPRISED).value).toBe(STORED.surprised);
+  });
+
+  it("keeps unsaved text in view when another tab submitted", async () => {
+    db.write(STORED);
+    await open();
+    type(SURPRISED, "Typed here and never saved.");
+    await refetch({ surprised: OTHER, submitted_at: "2026-03-02T11:00:00Z" });
+
+    expect(screen.getByText(SUBMITTED_ELSEWHERE)).toBeTruthy();
+    expect(field(SURPRISED).value).toBe("Typed here and never saved.");
+    expect(field(SURPRISED).readOnly).toBe(true);
+    // Only what differs from what was submitted.
+    expect(screen.queryByLabelText(CHANGE)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
+    expect(screen.getByText(OTHER)).toBeTruthy();
+  });
+
+  it("keeps it when the save is refused because of that", async () => {
+    await open();
+    type(SURPRISED, "Typed here and never saved.");
+    await click("Save draft");
+    db.write({ ...STORED, submitted_at: "2026-03-02T11:00:00Z" });
+    await answer();
+
+    expect(screen.getByText(SUBMITTED_ELSEWHERE)).toBeTruthy();
+    expect(field(SURPRISED).value).toBe("Typed here and never saved.");
+  });
+
+  it("says nothing of it when this tab had nothing unsaved", async () => {
+    db.write(STORED);
+    await open();
+    await refetch({ surprised: OTHER, submitted_at: "2026-03-02T11:00:00Z" });
+
+    expect(screen.queryByText(SUBMITTED_ELSEWHERE)).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 });
