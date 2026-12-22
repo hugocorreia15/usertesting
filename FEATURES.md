@@ -404,8 +404,8 @@ Decisions:
   intervals for means, the adjusted Wald interval for completion, and for time
   a geometric mean ("typical time") with the change as a percentage, from a
   Welch interval on the logs. Each change reads Better after, Worse after, No
-  clear difference or Too few to tell. Fewer than two values on a side, or no
-  spread on either side, never reads better or worse.
+  clear difference or Too few to tell. Fewer than two values on a side, or,
+  for means and times, no spread on either side, never reads better or worse.
 - **The same sessions as Analytics (D5):** completed, not pilots, no practice
   tasks. Pilots left out are counted in a notice.
 - **People in both versions are counted, not modelled (D6).** The intervals

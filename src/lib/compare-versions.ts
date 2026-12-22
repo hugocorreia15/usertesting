@@ -346,12 +346,14 @@ function resultsOf(
 }
 
 /**
- * The values of a measure, one for each result that counts for it, by the
- * same rules as the Analytics page:
- * - time: only what `hasMeasuredTime` accepts, so no zero and no skipped task;
+ * The values of a measure, one for each result that counts for it:
+ * - time: only what `hasMeasuredTime` accepts, so no zero and no skipped
+ *   task, as on the Analytics page;
  * - errors: results of a task that ran, so not skipped and not without a
- *   status (a task never run has an error count of 0 that means nothing);
- * - actions and ease: every result that holds one.
+ *   status (a task never run has an error count of 0 that means nothing).
+ *   The Analytics page differs here: its error total counts every result;
+ * - actions and ease: every result that holds one, as the action averages
+ *   of the Analytics page do.
  */
 function valuesOf(
   results: ComparableResult[],

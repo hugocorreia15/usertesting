@@ -312,7 +312,7 @@ function HelpPage() {
               <ul>
                 <li><strong>SEQ</strong> (1–7, per task): 7 = very easy. Values ≥ 5 are good; ≤ 3 signal friction.</li>
                 <li><strong>SUS</strong> (0–100, per session): 68 is the industry average; ≥ 80.3 is “Excellent”, ≤ 51 “Poor”. Computed from the 10 standard items.</li>
-                <li><strong>Time / Action efficiency</strong>: actual vs the optimal you set in the template. Skipped tasks are excluded so they can’t distort averages.</li>
+                <li><strong>Time / Action efficiency</strong>: actual vs the optimal you set in the template. Skipped tasks are left out of time, so they can’t distort it; action averages keep them.</li>
                 <li>Hover any truncated task name on a chart axis to see the full name.</li>
               </ul>
             </div>
@@ -339,8 +339,9 @@ function HelpPage() {
                   <strong>Making the second version.</strong> Open the
                   template, press <em>Duplicate</em> and rename the copy, for
                   example to “Ticket app v2”. If the new design changed the
-                  optimal times and actions, change them too. Then run its
-                  sessions. Tasks are paired by name, so a copy pairs
+                  optimal times and actions, change them before you ask for
+                  approval, because changing tasks afterwards withdraws it.
+                  Then run its sessions. Tasks are paired by name, so a copy pairs
                   completely. A task renamed or added in the new version can be
                   paired by hand or left out.
                 </li>
@@ -358,9 +359,9 @@ function HelpPage() {
                   NASA-TLX. <em>No clear difference</em>: the interval includes
                   no change, so these sessions cannot tell the versions apart.
                   It does not show they are the same. <em>Too few to tell</em>:
-                  fewer than two values on a side, or every value the same on
-                  each side but different between them, so there is no interval
-                  to read.
+                  fewer than two values on a side, so there is no interval to
+                  read. On any measure but completion, the same happens when no
+                  value varies on either side and the two sides differ.
                 </li>
                 <li>
                   <strong>Time</strong> is a typical time, the geometric mean,
@@ -370,15 +371,18 @@ function HelpPage() {
                 </li>
                 <li>
                   <strong>What counts.</strong> Completed sessions that are not
-                  pilots, without practice tasks, as on Analytics. On this
-                  page, errors leave out tasks that were skipped. Actions and
-                  ease keep them, as the action averages on Analytics do.
+                  pilots, without practice tasks, as on Analytics. A skipped
+                  task counts as not completed, and its time is left out, both
+                  as on Analytics. On this page its errors are left out too,
+                  though <em>Errors in all</em> on Analytics counts them. Its
+                  actions and ease are kept, as the action averages on
+                  Analytics keep them.
                 </li>
                 <li>
                   <strong>The same person in both.</strong> The intervals
-                  assume different people tested each version. If someone took
-                  part in both, the page says how many, because they had seen
-                  the tasks before.
+                  assume different people tested each version. If the same
+                  participant was recorded in both versions, the page says how
+                  many, because they had seen the tasks before.
                 </li>
               </ul>
             </div>
