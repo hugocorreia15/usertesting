@@ -143,7 +143,7 @@ const shots = {
     duration: 180,
     delay: 8,
     url: "avalux.pt/templates/detail",
-    annotations: [{ x: 0.783, y: 0.122, w: 0.103, h: 0.053, label: "The PDF report", delay: 40, labelSide: "top" }],
+    annotations: [{ x: 0.783, y: 0.122, w: 0.103, h: 0.053, label: "Makes the PDF report", delay: 40, labelSide: "top" }],
   },
   codingRecord: {
     chapter: "coding",

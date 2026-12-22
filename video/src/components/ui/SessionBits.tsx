@@ -26,12 +26,12 @@ export const QuestionTypes: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
   const part = usePart();
 
   const items = [
-    { label: "Rating", glyph: "★", note: "1 to 5 or 1 to 7" },
-    { label: "Open text", glyph: "¶", note: "Free response" },
-    { label: "Choice", glyph: "◉", note: "Single or multiple" },
+    { label: "Rating", glyph: "★", note: "On a scale you set" },
+    { label: "Open text", glyph: "¶", note: "In their own words" },
+    { label: "Choice", glyph: "◉", note: "1 answer or several" },
     { label: "Audio", glyph: "◎", note: "Recorded in browser" },
-    { label: "Video", glyph: "▣", note: "Front or rear camera" },
-    { label: "Photo", glyph: "◐", note: "Downscaled on device" },
+    { label: "Video", glyph: "▣", note: "Recorded in browser" },
+    { label: "Photo", glyph: "◐", note: "Taken on their device" },
   ];
 
   return (
@@ -88,16 +88,13 @@ export const QuestionTypes: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
   );
 };
 
-/** Personal invitation against a shared join link. */
+/** The two kinds of link, named as the app names them. */
 export const InviteCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
-  const frame = useCurrentFrame();
-  const part = usePart();
-
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 28, width: 880 }}>
-      <Card delay={delay} name="Personal invitation" style={{ padding: 36 }}>
+      <Card delay={delay} name="Personal link" style={{ padding: 36 }}>
         <div style={{ fontSize: 30, fontWeight: 700, marginBottom: 10 }}>
-          Personal invitation
+          Personal link
         </div>
         <div
           style={{
@@ -107,7 +104,7 @@ export const InviteCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
             fontWeight: 500,
           }}
         >
-          One link, one participant, consumed on first use
+          For 1 participant, and it works once
         </div>
         <div
           style={{
@@ -120,13 +117,13 @@ export const InviteCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
             color: theme.color.ink,
           }}
         >
-          avalux.pt/join/7QF2-N4KD
+          avalux.pt/join/9f3a61d8
         </div>
       </Card>
 
       <Card delay={delay + 16} name="Shared link" style={{ padding: 36 }}>
         <div style={{ fontSize: 30, fontWeight: 700, marginBottom: 10 }}>
-          Shared join code
+          Shared link
         </div>
         <div
           style={{
@@ -136,47 +133,27 @@ export const InviteCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
             fontWeight: 500,
           }}
         >
-          One code, many participants, capped by max responses
+          For many participants, each in their own session
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
-          <div
-            style={{
-              flex: 1,
-              padding: "20px 26px",
-              borderRadius: theme.radius.md,
-              backgroundColor: theme.color.sidebar,
-              border: `1px solid ${theme.color.border}`,
-              fontFamily: theme.font.mono,
-              fontSize: 24,
-              color: theme.color.ink,
-            }}
-          >
-            STUDY-2026
-          </div>
-          <div
-            style={{
-              padding: "18px 26px",
-              borderRadius: theme.radius.pill,
-              backgroundColor: part.soft,
-              color: part.ink,
-              fontSize: 22,
-              fontWeight: 700,
-              opacity: interpolate(frame, [delay + 30, delay + 48], [0, 1], {
-                extrapolateLeft: "clamp",
-                extrapolateRight: "clamp",
-                easing: ease,
-              }),
-            }}
-          >
-            14 / 20 used
-          </div>
+        <div
+          style={{
+            padding: "20px 26px",
+            borderRadius: theme.radius.md,
+            backgroundColor: theme.color.sidebar,
+            border: `1px solid ${theme.color.border}`,
+            fontFamily: theme.font.mono,
+            fontSize: 24,
+            color: theme.color.ink,
+          }}
+        >
+          avalux.pt/join/4b7e02c9
         </div>
       </Card>
     </div>
   );
 };
 
-/** The Single Ease Question, as the participant sees it. */
+/** The Single Ease Question, as the evaluator records it. */
 export const SeqScale: React.FC<{ delay?: number; chosen?: number }> = ({
   delay = 0,
   chosen = 6,
@@ -197,7 +174,7 @@ export const SeqScale: React.FC<{ delay?: number; chosen?: number }> = ({
           marginBottom: 34,
         }}
       >
-        Overall, how difficult or easy was this task to complete?
+        Overall, how easy or difficult was this task?
       </div>
 
       <div style={{ display: "flex", gap: 14 }}>
@@ -268,7 +245,7 @@ export const ShortcutLegend: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
 
   const rows = [
     { keys: ["A"], what: "Log an action" },
-    { keys: ["1", "…", "9"], what: "Log a typed error" },
+    { keys: ["1", "…", "9"], what: "Log an error" },
     { keys: ["H"], what: "Log a hesitation" },
     { keys: ["Z"], what: "Undo the last entry" },
   ];
@@ -325,13 +302,13 @@ export const ShortcutLegend: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
           ...fadeUp(frame, delay + 70),
         }}
       >
-        Suppressed while typing or while a dialog is open.
+        They pause while you type or a dialog is open.
       </div>
     </Card>
   );
 };
 
-/** Two-way gating: neither side advances alone. */
+/** The next task stays open until the participant has answered the previous one. */
 export const GatingDiagram: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
   const frame = useCurrentFrame();
   const pulse = 0.5 + 0.5 * Math.sin((frame - delay) / 9);
@@ -344,7 +321,7 @@ export const GatingDiagram: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
             Evaluator
           </div>
           <div style={{ fontSize: 22, color: theme.color.inkMuted, fontWeight: 500 }}>
-            Wants to advance to task {DEMO.liveTask.n + 1}
+            Can&apos;t close task {DEMO.liveTask.n + 1} yet
           </div>
         </Card>
 
@@ -394,7 +371,7 @@ export const GatingDiagram: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
           ...fadeUp(frame, delay + 40),
         }}
       >
-        The session holds until both sides are ready.
+        A message tells you when the participant is ready.
       </div>
     </div>
   );

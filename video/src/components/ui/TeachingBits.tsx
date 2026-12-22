@@ -23,14 +23,14 @@ export const ReviewFlow: React.FC<{ delay?: number; width?: number }> = ({
   const part = usePart();
   const states = [
     { label: "Draft", note: "the team is writing it", tone: theme.color.inkMuted },
-    { label: "Submitted", note: "waiting for the instructor", tone: part.strong },
+    { label: "Awaiting review", note: "the instructor reads it", tone: part.strong },
     { label: "Approved", note: "join links can be created", tone: theme.part.participants.strong },
   ];
 
   return (
     <Card name="Review" delay={delay} style={{ width, padding: 40 }}>
       <div style={{ fontSize: 30, fontWeight: 700, marginBottom: 26 }}>
-        A protocol is reviewed before it runs
+        From draft to approved
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -77,9 +77,8 @@ export const ReviewFlow: React.FC<{ delay?: number; width?: number }> = ({
           opacity: fadeIn(frame, delay + 74),
         }}
       >
-        Editing an approved protocol sends it back to draft, so what was
-        approved is what runs. Sessions run before approval are marked
-        <strong> Pilot</strong> and left out of the results.
+        Sessions run before approval are marked <strong>Pilot</strong> and left
+        out of the results.
       </div>
     </Card>
   );
@@ -102,10 +101,10 @@ export const ConsentBuilder: React.FC<{ delay?: number; width?: number }> = ({
   return (
     <Card name="Consent" delay={delay} style={{ width, padding: 40 }}>
       <div style={{ fontSize: 30, fontWeight: 700, marginBottom: 6 }}>
-        Consent, from a checklist
+        The parts of a consent text
       </div>
       <div style={{ fontSize: 21, color: theme.color.inkMuted, marginBottom: 24 }}>
-        Most of it is the same in every study. Only the purpose changes.
+        Most of it is the same in every study
       </div>
 
       <div style={{ display: "flex", gap: 26 }}>
@@ -163,7 +162,7 @@ export const ConsentBuilder: React.FC<{ delay?: number; width?: number }> = ({
               marginBottom: 12,
             }}
           >
-            What a participant reads
+            What a participant will read
           </div>
           <div style={{ fontSize: 20, lineHeight: 1.5, color: theme.color.ink }}>
             {DEMO.consentPurpose} Taking part is
@@ -176,26 +175,25 @@ export const ConsentBuilder: React.FC<{ delay?: number; width?: number }> = ({
   );
 };
 
-/** Three questions, answered before the team sees anyone else's answers. */
+/** The three questions, in the app's own words. */
 export const ReflectionCard: React.FC<{ delay?: number; width?: number }> = ({
   delay = 0,
   width = 900,
 }) => {
   const frame = useCurrentFrame();
   const prompts = [
-    "What surprised you?",
-    "What would you change in the protocol?",
-    "Where might you have led the participant?",
+    "What happened that you did not expect?",
+    "What would you change in the protocol before the next session?",
+    "What did you say or do that may have led the participant?",
   ];
 
   return (
     <Card name="Reflection" delay={delay} style={{ width, padding: 40 }}>
       <div style={{ fontSize: 30, fontWeight: 700, marginBottom: 6 }}>
-        After the session, before the answers
+        Reflection
       </div>
       <div style={{ fontSize: 21, color: theme.color.inkMuted, marginBottom: 26 }}>
-        Written alone, and visible to teammates only once they have written
-        their own
+        A private draft until you submit it
       </div>
       {prompts.map((p, i) => (
         <div
@@ -213,17 +211,6 @@ export const ReflectionCard: React.FC<{ delay?: number; width?: number }> = ({
           {p}
         </div>
       ))}
-      <div
-        style={{
-          marginTop: 14,
-          fontSize: 20,
-          color: theme.color.inkMuted,
-          opacity: fadeIn(frame, delay + 74),
-        }}
-      >
-        The third question is the one that makes a leading task visible to the
-        person who wrote it.
-      </div>
     </Card>
   );
 };
@@ -304,28 +291,16 @@ export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
         </div>
       ))}
 
-      <div
-        style={{
-          marginTop: 20,
-          fontSize: 19,
-          color: theme.color.inkMuted,
-          opacity: fadeIn(frame, delay + 80),
-        }}
-      >
-        Each column is the evidence a learning objective asks for, where the
-        platform records it.
-      </div>
     </Card>
   );
 };
 
-/** A proposal, and the two things that make it safe to offer. */
+/** What a model proposed, each with the button that accepts it. */
 export const SuggestionCard: React.FC<{ delay?: number; width?: number }> = ({
   delay = 0,
   width = 1000,
 }) => {
   const frame = useCurrentFrame();
-  const part = usePart();
   const groups = [
     { title: DEMO.suggestions[0], meta: "3 sessions, H2, severity 3" },
     { title: DEMO.suggestions[1], meta: "2 sessions, H6, severity 2" },
@@ -340,8 +315,7 @@ export const SuggestionCard: React.FC<{ delay?: number; width?: number }> = ({
         </Chip>
       </div>
       <div style={{ fontSize: 21, color: theme.color.inkMuted, marginBottom: 24 }}>
-        Off by default, and refused until your team has written a problem of its
-        own
+        Each one shows how many sessions it draws on
       </div>
 
       {groups.map((g, i) => (
@@ -380,22 +354,6 @@ export const SuggestionCard: React.FC<{ delay?: number; width?: number }> = ({
           </div>
         </div>
       ))}
-
-      <div
-        style={{
-          marginTop: 16,
-          padding: "18px 22px",
-          borderRadius: theme.radius.md,
-          backgroundColor: part.soft,
-          fontSize: 20,
-          color: part.ink,
-          opacity: fadeIn(frame, delay + 72),
-        }}
-      >
-        Nothing is applied on its own. Accepting writes the problem you would
-        have written by hand, marked <strong>assisted</strong>, so a report can
-        say which work was your own.
-      </div>
     </Card>
   );
 };

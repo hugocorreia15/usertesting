@@ -7,11 +7,11 @@ const ease = Easing.bezier(...EASE_OUT);
 
 const STRATEGIES: { name: string; order: number[]; note: string }[] = [
   { name: "Fixed", order: [1, 2, 3, 4, 5], note: "Same order for everyone" },
-  { name: "Shuffled", order: [4, 1, 5, 2, 3], note: "Random per session" },
+  { name: "Shuffled", order: [4, 1, 5, 2, 3], note: "A random order for each session" },
   {
     name: "Latin square",
     order: [3, 4, 5, 1, 2],
-    note: "Rotated position per participant",
+    note: "Participant 3 starts at task 3",
   },
 ];
 

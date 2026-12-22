@@ -63,254 +63,254 @@ export const copy = {
   tutorial: {
     intro: {
       title: "The complete walkthrough",
-      sub: "Every feature, in the order you will use them.",
+      sub: "The main features, in the order you use them.",
     },
     outro: {
-      title: "All of this is documented in the app",
-      sub: "Open Help from the sidebar for the written version of this video.",
+      title: "Read more in the app",
+      sub: "Open Help in the sidebar and read at your own pace.",
     },
     chapters: {
       templates: {
         title: "Templates",
-        lead: "A template is a reusable test protocol you run with many participants.",
+        lead: "A template is a test you write once and reuse.",
         beats: [
           {
-            heading: "Tasks with an optimal path",
-            body: "Each task carries a target time and an expected action count, so the cockpit can score efficiency against a baseline.",
+            heading: "Tasks with an optimal time",
+            body: "Set the time and the number of actions you expect. The results are compared with them.",
           },
           {
             heading: "Groups and practice tasks",
-            body: "Organize tasks into your own groups. Practice tasks always run first and are excluded from every metric.",
+            body: "Groups keep related tasks together. Practice tasks run first and never count in the results.",
           },
           {
-            heading: "A typed error taxonomy",
-            body: "Define the errors this study cares about. During the session each becomes a button with its short code.",
+            heading: "Your own error types",
+            body: "List the errors you expect, each with a short code. In a session, each one is a button.",
           },
           {
-            heading: "Questions, media, and interviews",
-            body: "Attach per-task questions, capture audio, video, or photos from the participant's device, and script a semi-structured interview.",
+            heading: "Questions after a task",
+            body: "Ask for text, a choice, a rating, audio, video or a photo. Interview questions wait for the end.",
           },
           {
-            heading: "Study-specific participant fields",
-            body: "Collect the attributes this study needs at session creation, without touching the global participant record.",
+            heading: "Extra participant fields",
+            body: "Ask what this study needs to know, such as the participant's phone. The answers stay on their page.",
           },
         ],
       },
       sessions: {
         title: "Sessions",
-        lead: "A session is one participant running one template, once.",
+        lead: "A session is 1 participant running 1 template.",
         beats: [
           {
-            heading: "Create and invite",
-            body: "Pick the template and the participant, fill the template's custom fields, and the session is ready to run.",
+            heading: "Set up a session",
+            body: "Pick the template, then tick the tasks you want to run. Add a participant and you can start.",
           },
           {
-            heading: "Personal invitations or a shared link",
-            body: "Send a one-time personal link, or publish a shared join code with a response cap for unmoderated recruitment.",
+            heading: "Or send a link",
+            body: "A personal link works once, for 1 participant. A shared link works for many, and each person gets their own session.",
           },
           {
-            heading: "Task order strategy",
-            body: "Choose fixed order, a shuffle, or a Latin-square position to counterbalance learning effects across participants.",
+            heading: "Task order",
+            body: "Keep it fixed, shuffle it, or use a Latin square. The square starts each new participant 1 task later, so no task always comes last.",
           },
         ],
       },
       live: {
         title: "Running a live session",
-        lead: "The evaluator cockpit is built to be driven with one hand while you watch the participant.",
+        lead: "Watch the participant and log what happens.",
         beats: [
           {
-            heading: "A timer that survives a crash",
-            body: "Timer state persists per session and task. Reload the tab mid-task and it rehydrates, still running.",
+            heading: "A timer that keeps running",
+            body: "Reload the page in the middle of a task and the time is still right.",
           },
           {
-            heading: "Actions against the optimal path",
-            body: "Count each action the participant takes. The cockpit shows the live distance from the task's optimal count.",
+            heading: "Count the actions",
+            body: "Add 1 for each action the participant takes. Below, you see the distance from the optimal number.",
           },
           {
-            heading: "One-tap errors and hesitations",
-            body: "Your typed errors are buttons. Hesitations are a single tap. Every entry is timestamped for the event timeline.",
+            heading: "Log errors and hesitations",
+            body: "Each error type is a button, and hesitations have their own. Each press saves the time.",
           },
           {
-            heading: "Outcome and perceived difficulty",
-            body: "Close each task as success, partial, or failure, skip it, and record the Single Ease Question rating.",
+            heading: "Close the task",
+            body: "Press success, partial or failure, then record how easy it felt, the SEQ. Or skip the task.",
           },
           {
-            heading: "Keyboard shortcuts and undo",
-            body: "A logs an action, 1 to 9 log typed errors, H logs a hesitation, Z undoes the last entry. Every tap is undoable.",
+            heading: "Log from the keyboard",
+            body: "A logs an action, 1 to 9 an error, H a hesitation. Z undoes the last one.",
           },
           {
-            heading: "Two-way gating",
-            body: "The session cannot advance while the participant is still answering, so the two devices never fall out of step.",
+            heading: "The next task waits",
+            body: "You can't close it until the participant answers the questions about the previous one.",
           },
         ],
       },
       participant: {
         title: "The participant experience",
-        lead: "Participants join on their own phone or laptop. Nothing to install.",
+        lead: "On their own phone or computer, with nothing to install.",
         beats: [
           {
-            heading: "Join by link or code",
-            body: "A personal invitation or a shared join code opens the client, in English or Portuguese.",
+            heading: "Join with a link",
+            body: "The link opens in the browser, in English or Portuguese. If there is a consent text, the participant accepts it first.",
           },
           {
-            heading: "Tasks and questions",
-            body: "The participant sees the current task and answers its questions, including audio, video, and photo capture.",
+            heading: "Read the task, then answer",
+            body: "The task stays on screen while it runs. When you close it, its questions appear.",
           },
           {
-            heading: "Post-session instruments",
-            body: "SUS, NASA-TLX, and UEQ-S are presented on the participant's device and scored automatically.",
+            heading: "Questionnaires after the session",
+            body: "Choose from SUS for usability, NASA-TLX for effort and UEQ-S for the experience. The answers are scored for you.",
           },
         ],
       },
       results: {
         title: "Results and analytics",
-        lead: "Every logged event turns into a metric the moment the session ends.",
+        lead: "What you logged becomes results you can read.",
         beats: [
           {
-            heading: "Per-task results",
-            body: "Time on task, actions against optimal, outcome, errors, hesitations, and the SEQ rating, task by task.",
+            heading: "A session at a glance",
+            body: "Totals come first, then each task with its outcome, time, actions, errors, hesitations and SEQ.",
           },
           {
-            heading: "Event timelines",
-            body: "Errors and hesitations plotted at their real offsets within each task, in the app and in the PDF.",
+            heading: "When each thing happened",
+            body: "Each task has a line with its errors and hesitations, placed at the moment they happened.",
           },
           {
-            heading: "Scored instruments",
-            body: "SUS with a 95% confidence interval, so a small sample reports its own uncertainty.",
+            heading: "The SUS score",
+            body: "The System Usability Scale goes up to 100. The 95% interval shows how sure the average is.",
           },
           {
-            heading: "Cross-session dashboards",
-            body: "Completion, time on task, efficiency, and questionnaire scores aggregated across a template's sessions.",
+            heading: "All sessions together",
+            body: "Analytics joins a template's completed sessions. You see completion, task time, errors and SUS.",
           },
           {
-            heading: "Inter-rater agreement",
-            body: "A second rater scores the same session independently. Avalux reports Cohen's kappa and per-count agreement.",
+            heading: "Agreement between 2 raters",
+            body: "A second person scores the same session. Cohen's kappa shows how far you agree on completion.",
           },
         ],
       },
       exports: {
         title: "Exports and reporting",
-        lead: "Nothing is locked in.",
+        lead: "Take your results and your data with you.",
         beats: [
           {
-            heading: "Self-contained PDF report",
-            body: "Session or template level, with task tables, charts, timelines, and instrument scores.",
+            heading: "The PDF report",
+            body: "Export Report puts the template's sessions in 1 file, with tables, charts and scores.",
           },
           {
-            heading: "Raw data export",
-            body: "Sessions, task results, error and hesitation logs, answers, instrument items, and codes as flat CSVs or one JSON.",
+            heading: "The raw data",
+            body: "Export Data saves a CSV file per table, or everything in 1 JSON file.",
           },
           {
-            heading: "Figure-ready charts",
-            body: "Every titled chart exports as a 3x PNG or an SVG, sized for a paper figure.",
+            heading: "Charts for your paper",
+            body: "Point at a chart to save it as a PNG or SVG image.",
           },
         ],
       },
       coding: {
         title: "Participants and coding",
-        lead: "The qualitative half of a usability study lives here.",
+        lead: "Who took part, and what they told you.",
         beats: [
           {
-            heading: "Participant records",
-            body: "Demographics, session history, and study-specific fields, with retroactive anonymization on request.",
+            heading: "The participant's page",
+            body: "Their details are at the top, with this study's own fields below.",
           },
           {
-            heading: "A code book per template",
-            body: "Define codes with colors and definitions, then tag open answers and interview responses.",
+            heading: "A code book",
+            body: "Define codes for a template, then tag its open and interview answers.",
           },
           {
-            heading: "Frequency matrix",
-            body: "Codes against sessions, so a pattern across participants becomes visible and exportable.",
+            heading: "Codes by session",
+            body: "The table counts each code per session, so repeated themes stand out.",
           },
         ],
       },
       orgs: {
         title: "Organizations and classrooms",
-        lead: "Built for a research team, or for a class running parallel projects.",
+        lead: "For a research team, or a class with projects.",
         beats: [
           {
-            heading: "Roles",
-            body: "Owners run the organization, members collaborate across projects, students see only the projects assigned to them.",
+            heading: "Who sees what",
+            body: "Members see all shared templates. Students see only the projects an owner gives them.",
           },
           {
-            heading: "Groups and projects",
-            body: "Group members into sub-teams, each holding its own project templates and sessions.",
+            heading: "A group for each team",
+            body: "Put members in groups, and give each group its own projects.",
           },
           {
-            heading: "Observers",
-            body: "Anyone with read access can watch a running session and take timestamped observer notes.",
+            heading: "Watch a live session",
+            body: "Anyone who can open the session can watch it and take notes.",
           },
         ],
       },
       inspection: {
         title: "Heuristic inspection",
-        lead: "Predict the problems before testing, then find out which ones were real.",
+        lead: "Look for problems before you test with people.",
         beats: [
           {
-            heading: "Everyone evaluates alone",
-            body: "Each evaluator records findings against a heuristic set without seeing anyone else's. Nobody can read another pass until every pass is submitted, because an inspection read early is one evaluator's opinion repeated.",
+            heading: "Everyone inspects alone",
+            body: "Nobody sees your findings until you submit them, and you don't see theirs. A list read too early would shape what you look for.",
           },
           {
-            heading: "Then the findings merge",
-            body: "The same problem arrives in four different sentences. Merging them into one problem list is the slow step, and the agreement figure tells a team whether their passes were really independent.",
+            heading: "Merge the findings",
+            body: "People describe the same problem in different words. Tick the findings that match and agree on 1 wording.",
           },
           {
-            heading: "Testing decides",
-            body: "After the sessions, each prediction is marked hit or not observed, and problems only testing found are added. Not observed never means wrong: a few sessions can miss a real problem.",
+            heading: "Compare with testing",
+            body: "Mark each predicted problem as hit or not observed. Not observed doesn't mean wrong, because a few sessions can miss a real problem.",
           },
         ],
       },
       review: {
         title: "Instructor review and consent",
-        lead: "A protocol is reviewed before it runs, and participants are told what will happen.",
+        lead: "Check the test first, and tell participants what happens.",
         beats: [
           {
-            heading: "Draft, submitted, approved",
-            body: "An owner can require approval before join links exist. Editing an approved protocol sends it back to draft, so what was approved is what runs, and rehearsal sessions are marked as pilots and left out of the results.",
+            heading: "Approval before recruiting",
+            body: "An owner can require approval before a team creates a join link. Changing the tasks afterwards sends the template back to draft.",
           },
           {
-            heading: "Consent from a checklist",
-            body: "Most of a consent text is the same in every study. Tick the standard clauses, write what your study is about, and read the result as a participant would. The field warns when the right to stop is missing.",
+            heading: "Build the consent text",
+            body: "Tick the standard sentences and write what your study is about. Beside them is the text a participant will read.",
           },
           {
-            heading: "A record, not a claim",
-            body: "Acceptance is timestamped on the session, and every review decision is kept with the protocol exactly as it was submitted, so two submissions show what a team changed in between.",
+            heading: "What the participant agreed to",
+            body: "The session keeps the exact text the participant accepted, and when. Later changes to the template's text don't touch it.",
           },
         ],
       },
       observing: {
         title: "Observing, co-rating and reflection",
-        lead: "Three ways of finding out that what you recorded is not simply what you expected.",
+        lead: "3 ways to see what you missed.",
         beats: [
           {
-            heading: "A second pair of eyes",
-            body: "An observer takes timestamped notes while somebody else moderates, and the moderator's own corrections, an undo or a restarted task, are recorded as they happen.",
+            heading: "An observer takes notes",
+            body: "A teammate follows along and writes down what you may not notice, such as a hint you gave. Their notes never change the session's data.",
           },
           {
-            heading: "Two raters, one session",
-            body: "A second evaluator scores the same session without seeing the first scores. The agreement that comes back is a measurement of the instrument, not a mark for the student.",
+            heading: "A second rater",
+            body: "Someone else scores the finished session on their own. Where you differ, the score depends on who logged it.",
           },
           {
-            heading: "Reflection while it is fresh",
-            body: "Three questions after each session, answered alone and visible to teammates only once they have written their own. The last one asks where you might have led the participant.",
+            heading: "Reflect while it's fresh",
+            body: "The team answers 3 questions after the session. You read your teammates' answers only after you submit yours.",
           },
         ],
       },
       classAndModel: {
-        title: "Class overview and model assistance",
-        lead: "Seeing a whole class at once, and where a model is allowed to help.",
+        title: "Class overview and model help",
+        lead: "See every team, and let a model suggest problems.",
         beats: [
           {
-            heading: "One row per team",
-            body: "Every column is the evidence a learning objective asks for: the inspection, protocol warnings, review, sessions, consent, co-rating, reflection. Teams waiting on you come first.",
+            heading: "A row for each project",
+            body: "You see how far each one has come, from inspection to reflection. The projects waiting for you come first.",
           },
           {
-            heading: "A model may propose",
-            body: "It groups findings across evaluators, or observations across sessions, into candidate problems. It is off by default and refused until the team has written a problem of its own, so it helps with what you might have missed and never with looking.",
+            heading: "A model can suggest problems",
+            body: "It groups what several sessions have in common. It's off by default, and your team must write a problem of its own first.",
           },
           {
-            heading: "And a person decides",
-            body: "Nothing is applied automatically. Accepting writes the problem you would have written by hand, marked assisted, so a report can say which work was your own. Participant answers are sent only where the consent text said so.",
+            heading: "You decide what to keep",
+            body: "Nothing is added until you accept it. What you accept is marked as assisted, so everyone can tell it from your own work.",
           },
         ],
       },

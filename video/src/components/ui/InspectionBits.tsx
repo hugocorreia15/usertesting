@@ -30,10 +30,10 @@ export const MergeDiagram: React.FC<{ delay?: number; width?: number }> = ({
   return (
     <Card name="Merge" delay={delay} style={{ width, padding: 38 }}>
       <div style={{ fontSize: 30, fontWeight: 700, marginBottom: 6 }}>
-        Four passes, one problem
+        4 passes, 1 problem
       </div>
       <div style={{ fontSize: 21, color: theme.color.inkMuted, marginBottom: 26 }}>
-        Each evaluator worked alone, so the same problem arrives four times
+        Each evaluator worked alone, so the same problem arrives 4 times
       </div>
 
       <div style={{ display: "grid", gap: 10 }}>
@@ -49,12 +49,6 @@ export const MergeDiagram: React.FC<{ delay?: number; width?: number }> = ({
               border: `1px solid ${theme.color.border}`,
               backgroundColor: theme.color.ground,
               opacity: fadeIn(frame, delay + 14 + i * 10),
-              translate: `${interpolate(
-                frame,
-                [delay + 70, delay + 100],
-                [0, 26],
-                { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: ease },
-              )}px 0px`,
             }}
           >
             <Chip delay={delay + 14 + i * 10} size={17}>
@@ -97,9 +91,8 @@ export const MergeDiagram: React.FC<{ delay?: number; width?: number }> = ({
 };
 
 /**
- * What the passes showed once merged. The agreement figure is the one worth
- * putting on screen, because a number far above the published range is how a
- * team finds out its passes were not independent.
+ * What came of working alone: how many looked, what they wrote, and how little
+ * of it two of them share.
  */
 export const InspectionStats: React.FC<{ delay?: number; width?: number }> = ({
   delay = 0,
@@ -108,15 +101,15 @@ export const InspectionStats: React.FC<{ delay?: number; width?: number }> = ({
   const frame = useCurrentFrame();
   const part = usePart();
   const stats = [
-    { value: "23", label: "problems", note: "from 41 findings" },
-    { value: "31%", label: "any-two agreement", note: "within the 5 to 65% range" },
     { value: "4", label: "evaluators", note: "each working alone" },
+    { value: "41", label: "findings", note: "23 problems once merged" },
+    { value: "31%", label: "any-two agreement", note: "studies report 5% to 65%" },
   ];
 
   return (
     <Card name="Inspection stats" delay={delay} style={{ width, padding: 40 }}>
       <div style={{ fontSize: 30, fontWeight: 700, marginBottom: 28 }}>
-        What the passes showed
+        What working alone finds
       </div>
       <div style={{ display: "flex", gap: 20 }}>
         {stats.map((s, i) => (
@@ -140,17 +133,6 @@ export const InspectionStats: React.FC<{ delay?: number; width?: number }> = ({
             </div>
           </div>
         ))}
-      </div>
-      <div
-        style={{
-          marginTop: 24,
-          fontSize: 20,
-          color: theme.color.inkMuted,
-          opacity: fadeIn(frame, delay + 70),
-        }}
-      >
-        Two evaluators typically agree on a third of what they find, so the
-        fifth evaluator is still finding new problems.
       </div>
     </Card>
   );
@@ -192,16 +174,6 @@ export const SynthesisCard: React.FC<{ delay?: number; width?: number }> = ({
           <span style={{ fontSize: 20, fontWeight: 700, color: r.tone, whiteSpace: "nowrap" }}>{r.outcome}</span>
         </div>
       ))}
-      <div
-        style={{
-          marginTop: 22,
-          fontSize: 20,
-          color: theme.color.inkMuted,
-          opacity: fadeIn(frame, delay + 78),
-        }}
-      >
-        Not observed never means wrong. A few sessions can miss a real problem.
-      </div>
     </Card>
   );
 };

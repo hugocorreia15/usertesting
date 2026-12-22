@@ -5,11 +5,12 @@ import { Card } from "../Card";
 
 const ease = Easing.bezier(...EASE_OUT);
 
+/** The figures the app shows, for 5 shared tasks: kappa, then exact matches and the mean difference. */
 const ROWS = [
-  { metric: "Completion status", value: "κ = 0.78", note: "Substantial" },
-  { metric: "Action counts", value: "r = 0.94", note: "MAD 0.8" },
-  { metric: "Error counts", value: "r = 0.89", note: "MAD 0.5" },
-  { metric: "SEQ rating", value: "r = 0.86", note: "MAD 0.4" },
+  { metric: "Completion, kappa", value: "κ = 0.78", note: "Substantial" },
+  { metric: "Actions, exact match", value: "60%", note: "MAD 0.6" },
+  { metric: "Errors, exact match", value: "80%", note: "MAD 0.2" },
+  { metric: "SEQ, exact match", value: "60%", note: "MAD 0.4" },
 ];
 
 /** Two raters, scored independently, compared. */
@@ -32,7 +33,7 @@ export const AgreementCard: React.FC<{ delay?: number; width?: number }> = ({
           marginBottom: 28,
         }}
       >
-        Primary evaluator vs. co-rater, same session
+        The evaluator and a co-rater, same session
       </div>
 
       {ROWS.map((row, i) => {

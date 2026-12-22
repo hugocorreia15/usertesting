@@ -11,6 +11,7 @@ vi.mock("@/lib/tutorial-video", async (importOriginal) => {
 });
 
 import { HelpVideo } from "../help-video";
+import { TUTORIAL_VIDEO_CHAPTERS } from "@/lib/tutorial-video";
 import { acceptAll, rejectAll, writeConsent } from "@/lib/consent-preferences";
 
 // This project has no vitest setup file, so testing-library's automatic
@@ -66,7 +67,8 @@ describe("HelpVideo", () => {
     writeConsent(acceptAll());
     render(<HelpVideo />);
     fireEvent.click(screen.getByRole("button", { name: "Results" }));
-    expect(iframe()?.getAttribute("src")).toContain("start=187");
+    const { at } = TUTORIAL_VIDEO_CHAPTERS.find((c) => c.label === "Results")!;
+    expect(iframe()?.getAttribute("src")).toMatch(new RegExp(`[?&]start=${at}$`));
   });
 
   it("links out to the canonical watch page", () => {

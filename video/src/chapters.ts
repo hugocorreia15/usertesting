@@ -6,7 +6,7 @@ export type ChapterKey = (typeof TUTORIAL_CHAPTERS)[number]["key"];
 export type Part = "neutral" | "templates" | "sessions" | "participants" | "analytics";
 
 /** Length of the title card that opens each chapter. */
-export const CHAPTER_INTRO_FRAMES = 96;
+export const CHAPTER_INTRO_FRAMES = 120;
 
 /** The kind of thing each chapter is about, which gives it that page's colour. */
 export const CHAPTER_PART: Record<ChapterKey, Part> = {
