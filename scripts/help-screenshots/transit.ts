@@ -320,7 +320,7 @@ const live = transitSession("tr-live", 5, 220, [...finished[2].slice(0, 2), unde
 });
 live.task_results[2].task_question_answers = [7, 14].map((value, n) => ({
   id: `live-a${n}`, task_result_id: live.task_results[2].id, question_id: `tt3-q${n}`,
-  answer_text: null, selected_options: null, rating_value: null, media_url: null, number_value: value,
+  answer_text: String(value), selected_options: null, rating_value: null, media_url: null, number_value: value,
   not_understood: false, first_answered_at: at(220.2), last_changed_at: at(220.2), received_at: at(220.2),
   corrected_at: null, created_at: at(220.2),
 }));

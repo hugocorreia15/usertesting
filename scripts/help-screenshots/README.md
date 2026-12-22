@@ -10,7 +10,7 @@ bash scripts/help-screenshots/capture.sh 18 21    # only these
 ```
 
 Needs `agent-browser` on the PATH. Output is 1440x900, or 375x812 for the
-four pictures of a participant's phone (14 to 16, and 35). The script asks the pages
+pictures of a participant's phone (14 to 16, 33 and 35). The script asks the pages
 for reduced motion and answers the cookie notice, so that nothing is caught
 halfway or covered.
 
@@ -59,6 +59,16 @@ The fixtures are type-checked against the app's types:
 
 ```
 npx tsc -p scripts/help-screenshots/tsconfig.json
+```
+
+## Pictures for the walkthrough video
+
+Shots whose name starts with `v` are for the walkthrough in `video/` only. They
+go to `video/public/extra/`, not to `public/help/`, and use the same invented
+data. `v01` is the dashboard in the dark theme:
+
+```
+bash scripts/help-screenshots/capture.sh v01
 ```
 
 ## Adding a shot

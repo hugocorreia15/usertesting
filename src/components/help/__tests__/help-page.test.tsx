@@ -60,6 +60,11 @@ describe("the section on numbers entered during a task", () => {
     expect(section()).toContain("Reset Task asks for confirmation first");
   });
 
+  it("shows the fields and keypad on a participant's phone", () => {
+    render(<Page />);
+    expect(document.querySelector('#during-task img[src="/help/33-during-task-mobile.png"]')).not.toBeNull();
+  });
+
   it("quotes what the panel says while the fields are not on the participant's screen", () => {
     render(<DuringAnswersPanel questions={[]} answers={[]} notOnScreen />);
     const said = document.querySelector("p")!.textContent!;

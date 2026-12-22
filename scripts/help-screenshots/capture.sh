@@ -6,7 +6,8 @@
 #
 # Starts the demo build (real app, stubbed database, fictional data), drives it
 # with agent-browser at 1440x900, or 375x812 for what a participant sees,
-# writes public/help/NN-name.png, and stops the server it started.
+# writes public/help/NN-name.png, and stops the server it started. Shots that
+# start with v are for the walkthrough video and go to video/public/extra/.
 #
 # `?as=<name>` picks which fictional user is signed in; see fixtures.ts.
 
@@ -318,6 +319,13 @@ if want 32; then
   shoot 32-open-issue.png
 fi
 
+if want 33; then
+  phone
+  visit "/join/live0001?as=bruno&lang=en" "I didn't catch it"
+  shoot 33-during-task-mobile.png
+  desktop
+fi
+
 if want 34; then
   visit "/sessions/new?as=bruno&templateId=tpl-transit" "Shared Link"
   open_tab "Shared Link"
@@ -378,4 +386,19 @@ if want 38; then
   open_tab "Questionnaires"
   scroll_to_text "Tasks" 16
   shoot 38-own-questionnaire-result.png
+fi
+
+# Pictures only the walkthrough video uses, not the help page.
+VIDEO_OUT="video/public/extra"
+mkdir -p "$VIDEO_OUT"
+
+if want v01; then
+  $AB eval "localStorage.setItem('theme', 'dark')" >/dev/null
+  $AB set media dark reduced-motion >/dev/null
+  visit "/?as=bruno" "Resume"
+  $AB wait --fn "document.documentElement.classList.contains('dark')" >/dev/null
+  $AB screenshot "$VIDEO_OUT/01-dashboard-dark.png" >/dev/null
+  echo "  wrote $VIDEO_OUT/01-dashboard-dark.png"
+  $AB eval "localStorage.setItem('theme', 'light')" >/dev/null
+  $AB set media light reduced-motion >/dev/null
 fi

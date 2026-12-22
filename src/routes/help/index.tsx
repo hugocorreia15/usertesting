@@ -1227,6 +1227,13 @@ function HelpPage() {
                 evaluator records the ease rating (SEQ) or skips the task, so the
                 participant has time to finish the last step.
               </p>
+              <HelpScreenshot
+                src="/help/33-during-task-mobile.png"
+                width={375}
+                height={812}
+                alt="A participant's phone with three number fields and a keypad"
+                caption="The fields and the keypad on the participant's phone, while the task runs."
+              />
             </div>
             <div>
               <p className="font-medium">What the evaluator sees</p>
