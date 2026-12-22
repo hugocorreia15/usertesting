@@ -61,6 +61,47 @@ export function useSessionsByTemplate(templateId: string | undefined) {
   });
 }
 
+/** A session as far as its participant's name goes. */
+export interface StudyParticipantSession {
+  participant_id: string | null;
+  participants: { name: string | null } | null;
+}
+
+/**
+ * Every session's participant, to keep their names out of text that leaves
+ * Avalux. Row security may hide sessions without saying so, so the database's
+ * count of them all comes along: `total` is null when the reader is not told
+ * it, or when it moved while the sessions were read. What is held is current
+ * only while `fetchStatus` is idle and `isError` false.
+ */
+export function useStudyParticipants(templateId: string) {
+  return useQuery({
+    queryKey: ["study-participants", templateId],
+    staleTime: 0,
+    refetchOnMount: "always",
+    queryFn: async () => {
+      const count = async () => {
+        const { data, error } = await supabase.rpc("study_session_count", { tid: templateId });
+        if (error) throw error;
+        return data as number | null;
+      };
+      // Counted on both sides, so that a session created or deleted meanwhile
+      // cannot make up for one that is hidden.
+      const before = await count();
+      const { data, error } = await supabase
+        .from("test_sessions")
+        .select("participant_id, participants(name)")
+        .eq("template_id", templateId);
+      if (error) throw error;
+      const after = await count();
+      return {
+        sessions: data as unknown as StudyParticipantSession[],
+        total: before === after ? after : null,
+      };
+    },
+  });
+}
+
 /**
  * All that the session pages, the report and the exports read of a session. One
  * constant, because a copy of it that left out the questions and the answers

@@ -13,7 +13,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { HelpButton } from "@/components/help/help-button";
-import { useSessionsByTemplate } from "@/hooks/use-sessions";
+import {
+  useSessionsByTemplate,
+  useStudyParticipants,
+  type StudyParticipantSession,
+} from "@/hooks/use-sessions";
 import {
   useAddTestProblem,
   useDeleteTestProblem,
@@ -47,7 +51,7 @@ interface SessionChip {
 }
 
 /** The names an issue must not carry, or why they are not all known. */
-type Names = readonly string[] | "loading" | "failed" | "hidden" | "cut";
+type Names = readonly string[] | "loading" | "failed" | "hidden";
 
 /** Why no issue can be opened. All but the first are also a line in the card. */
 const NAMES_UNKNOWN = {
@@ -56,25 +60,30 @@ const NAMES_UNKNOWN = {
   hidden:
     "Some participants of this study are not visible to you, so their names can't be checked. " +
     "Ask a teammate who ran the sessions, or your instructor, to open the issue.",
-  cut: "This study has too many sessions to check every participant's name, so issues can't be opened here.",
 };
 
-/** The most rows the server returns (`max_rows`). A list this long may be cut. */
-const ROW_LIMIT = 1000;
-
 /**
- * Every session's participant, pilots and unfinished ones too. Names already
- * held stay good when a later read fails.
+ * The names, if what was read is current and complete. Every session counts,
+ * pilots and unfinished ones too.
  */
-function participantNames(
-  sessions: { participant_id?: string | null; participants: { name: string | null } | null }[] | undefined,
-  failed: boolean,
-): Names {
-  if (!sessions) return failed ? "failed" : "loading";
-  // A participant the reader may not see comes back as no participant at all.
-  if (sessions.some((s) => s.participant_id && !s.participants)) return "hidden";
-  if (sessions.length >= ROW_LIMIT) return "cut";
-  return sessions.flatMap((s) => (s.participants?.name ? [s.participants.name] : []));
+function participantNames({
+  data,
+  isError,
+  fetchStatus,
+}: {
+  data: { sessions: StudyParticipantSession[]; total: number | null } | undefined;
+  isError: boolean;
+  fetchStatus: "fetching" | "paused" | "idle";
+}): Names {
+  // Names held from before may miss a participant who is new since.
+  if (fetchStatus !== "idle") return "loading";
+  if (isError) return "failed";
+  if (!data) return "loading";
+  // A session the reader may not see is not in the list at all, and a
+  // participant the reader may not see comes back as no participant.
+  if (data.total !== data.sessions.length) return "hidden";
+  if (data.sessions.some((s) => s.participant_id && !s.participants)) return "hidden";
+  return data.sessions.flatMap((s) => (s.participants?.name ? [s.participants.name] : []));
 }
 
 /**
@@ -154,7 +163,8 @@ export function SynthesisCard({
   study: { name: string; repoUrl: string | null; tasks: IssueContext["tasks"] };
 }) {
   const { data } = useSynthesis(templateId);
-  const { data: sessions, isError: sessionsFailed } = useSessionsByTemplate(templateId);
+  const { data: sessions } = useSessionsByTemplate(templateId);
+  const participantsRead = useStudyParticipants(templateId);
   const setOutcome = useSetProblemOutcome();
   const toggle = useToggleEvidence();
   const addProblem = useAddTestProblem();
@@ -173,7 +183,7 @@ export function SynthesisCard({
     outcomes: problems.map((p) => p.test_outcome),
     testOnlyCount: testProblems.length,
   });
-  const names = participantNames(sessions, sessionsFailed);
+  const names = participantNames(participantsRead);
   const issueContext: IssueContext = {
     studyName: study.name,
     detailsUrl: `${window.location.origin}/inspections/${inspectionId}`,
@@ -278,9 +288,16 @@ export function SynthesisCard({
         </div>
 
         {typeof names === "string" && names !== "loading" && (
-          <p role="alert" className="text-xs text-destructive">
-            {NAMES_UNKNOWN[names]}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-xs text-destructive">
+              {NAMES_UNKNOWN[names]}
+            </p>
+            {names === "failed" && (
+              <Button variant="outline" size="sm" onClick={() => participantsRead.refetch()}>
+                Try again
+              </Button>
+            )}
+          </div>
         )}
 
         <div className="space-y-2">

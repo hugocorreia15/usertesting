@@ -97,6 +97,10 @@ function answer(name: string, args?: Row): unknown {
       return ((DB.session_review_messages ?? []) as Row[]).filter((r) => r.session_id === args?.sid).length;
     case "on_session_team":
       return onSessionTeam(args?.sid);
+    // The sessions a read would give, so that no session looks hidden and an
+    // issue can be opened.
+    case "study_session_count":
+      return ((DB.test_sessions ?? []) as Row[]).filter((r) => isSeen(r) && r.template_id === args?.tid).length;
     default:
       return null;
   }

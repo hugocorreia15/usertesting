@@ -1,12 +1,15 @@
 -- ============================================================
 -- Verification for migration 069 (the issue a problem was sent to)
 -- ============================================================
--- Paste into the Supabase SQL editor and run. One scratch study in one scratch
--- organization, with one predicted problem and one that only testing found.
--- Assertions under the `authenticated` role; PASS/FAIL table; cleaned up.
+-- Paste into the Supabase SQL editor and run. Two scratch studies in one
+-- scratch organization, the first with one predicted problem and one that only
+-- testing found. Assertions under the `authenticated` role; PASS/FAIL table;
+-- cleaned up. Needs four accounts.
 --
---   A  owns the study (org owner)
+--   A  owns the first study (org owner) and ran every session
 --   C  someone outside the organization
+--   G  a student who reaches the first study only through its project group
+--   K  a student who created the second study and is not assigned to it
 --
 -- Against a database without 069 it stops at check 1, on the missing column.
 
@@ -16,15 +19,19 @@ CREATE TEMP TABLE _result(seq int, check_name text, outcome text, detail text) O
 CREATE TEMP TABLE _fx(k text PRIMARY KEY, v uuid) ON COMMIT DROP;
 GRANT ALL ON _result TO authenticated;
 GRANT ALL ON _fx TO authenticated;
+GRANT ALL ON _result TO anon;
 
 DO $fx$
 DECLARE
-  v_a uuid; v_c uuid; v_org uuid; v_t uuid; v_part uuid; v_ins uuid; v_p uuid; v_tp uuid;
+  v_a uuid; v_c uuid; v_g uuid; v_k uuid; v_org uuid; v_grp uuid; v_t uuid; v_t2 uuid;
+  v_part uuid; v_ins uuid; v_p uuid; v_tp uuid;
 BEGIN
   SELECT id INTO v_a FROM auth.users ORDER BY created_at LIMIT 1;
   SELECT id INTO v_c FROM auth.users WHERE id <> v_a ORDER BY created_at LIMIT 1;
-  IF v_c IS NULL THEN
-    INSERT INTO _result VALUES (0, 'setup', 'SKIP', 'needs two accounts');
+  SELECT id INTO v_g FROM auth.users WHERE id NOT IN (v_a, v_c) ORDER BY created_at LIMIT 1;
+  SELECT id INTO v_k FROM auth.users WHERE id NOT IN (v_a, v_c, v_g) ORDER BY created_at LIMIT 1;
+  IF v_k IS NULL THEN
+    INSERT INTO _result VALUES (0, 'setup', 'SKIP', 'needs four accounts');
     RETURN;
   END IF;
   INSERT INTO organizations (name, created_by) VALUES ('ZZ issue link scratch', v_a) RETURNING id INTO v_org;
@@ -33,6 +40,17 @@ BEGIN
   INSERT INTO participants (name, user_id) VALUES ('ZZ issue link participant', v_a) RETURNING id INTO v_part;
   INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id, status)
     VALUES (v_t, v_part, 'ZZ', v_a, 'completed');
+  -- A pilot and an unfinished session: their participants' names count too.
+  INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id, status, is_pilot)
+    VALUES (v_t, v_part, 'ZZ', v_a, 'completed', true), (v_t, v_part, 'ZZ', v_a, 'in_progress', false);
+
+  INSERT INTO organization_members (org_id, user_id, role) VALUES (v_org, v_g, 'student'), (v_org, v_k, 'student');
+  INSERT INTO org_groups (org_id, name) VALUES (v_org, 'ZZ team') RETURNING id INTO v_grp;
+  INSERT INTO org_group_members (group_id, user_id) VALUES (v_grp, v_g);
+  UPDATE templates SET org_group_id = v_grp WHERE id = v_t;
+  INSERT INTO templates (name, user_id, org_id) VALUES ('ZZ map study', v_k, v_org) RETURNING id INTO v_t2;
+  INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id, status)
+    VALUES (v_t2, v_part, 'ZZ', v_a, 'completed');
 
   INSERT INTO inspections (template_id, subject_name, created_by) VALUES (v_t, 'Merged', v_a) RETURNING id INTO v_ins;
   -- The status guard (052) refuses direct changes even here; the functions set
@@ -44,7 +62,7 @@ BEGIN
   INSERT INTO test_problems (template_id, title, severity, created_by)
     VALUES (v_t, 'Zone map is missed', 3, v_a) RETURNING id INTO v_tp;
 
-  INSERT INTO _fx VALUES ('A', v_a), ('C', v_c), ('org', v_org), ('t', v_t),
+  INSERT INTO _fx VALUES ('A', v_a), ('C', v_c), ('G', v_g), ('K', v_k), ('org', v_org), ('t', v_t), ('t2', v_t2),
     ('part', v_part), ('ins', v_ins), ('p', v_p), ('tp', v_tp);
 END $fx$;
 
@@ -124,6 +142,56 @@ BEGIN
   INSERT INTO _result VALUES (10, 'someone outside the organization cannot read them',
     CASE WHEN n = 0 THEN 'PASS' ELSE 'FAIL' END, 'visible=' || n);
 END $rls$;
+
+-- ── how many sessions the study has ─────────────────────────
+DO $count$
+DECLARE
+  v_a uuid; v_c uuid; v_g uuid; v_k uuid; v_t uuid; v_t2 uuid; n int; seen int;
+BEGIN
+  SELECT v INTO v_g FROM _fx WHERE k = 'G';
+  IF v_g IS NULL THEN RETURN; END IF;
+  SELECT v INTO v_a FROM _fx WHERE k = 'A';
+  SELECT v INTO v_c FROM _fx WHERE k = 'C';
+  SELECT v INTO v_k FROM _fx WHERE k = 'K';
+  SELECT v INTO v_t FROM _fx WHERE k = 't';
+  SELECT v INTO v_t2 FROM _fx WHERE k = 't2';
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_a::text)::text, true);
+  n := study_session_count(v_t);
+  INSERT INTO _result VALUES (11, 'the owner is told every session, pilot and unfinished too',
+    CASE WHEN n = 3 THEN 'PASS' ELSE 'FAIL' END, COALESCE(n::text, 'null'));
+  n := study_session_count(gen_random_uuid());
+  INSERT INTO _result VALUES (12, 'a study that does not exist has no count',
+    CASE WHEN n IS NULL THEN 'PASS' ELSE 'FAIL' END, COALESCE(n::text, 'null'));
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_g::text)::text, true);
+  n := study_session_count(v_t);
+  INSERT INTO _result VALUES (13, 'a member of the project group is told the count',
+    CASE WHEN n = 3 THEN 'PASS' ELSE 'FAIL' END, COALESCE(n::text, 'null'));
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_k::text)::text, true);
+  n := study_session_count(v_t2);
+  SELECT count(*) INTO seen FROM test_sessions WHERE template_id = v_t2;
+  INSERT INTO _result VALUES (14, 'the creator, not assigned, is told of sessions they cannot read',
+    CASE WHEN n = 1 AND seen = 0 THEN 'PASS' ELSE 'FAIL' END,
+    'count=' || COALESCE(n::text, 'null') || ' readable=' || seen);
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_c::text)::text, true);
+  n := study_session_count(v_t);
+  INSERT INTO _result VALUES (15, 'someone outside the organization is told nothing',
+    CASE WHEN n IS NULL THEN 'PASS' ELSE 'FAIL' END, COALESCE(n::text, 'null'));
+END $count$;
+
+RESET ROLE;
+SET LOCAL ROLE anon;
+
+DO $anon$
+BEGIN
+  PERFORM study_session_count(gen_random_uuid());
+  INSERT INTO _result VALUES (16, 'without an account the count cannot be asked for', 'FAIL', 'it ran');
+EXCEPTION WHEN insufficient_privilege THEN
+  INSERT INTO _result VALUES (16, 'without an account the count cannot be asked for', 'PASS', SQLERRM);
+END $anon$;
 
 RESET ROLE;
 

@@ -5,7 +5,13 @@ import type { InspectionProblem } from "@/types";
 import { SynthesisCard } from "../synthesis-card";
 
 const mocks = vi.hoisted(() => ({
-  sessions: { data: undefined as unknown, isError: false },
+  sessions: { data: undefined as unknown },
+  read: {
+    data: undefined as unknown,
+    isError: false,
+    fetchStatus: "idle" as "idle" | "fetching" | "paused",
+    refetch: vi.fn(),
+  },
   link: vi.fn(),
   linkError: null as { message: string } | null,
   success: vi.fn(),
@@ -14,7 +20,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: mocks.error } }));
 vi.mock("@/components/help/help-button", () => ({ HelpButton: () => null }));
-vi.mock("@/hooks/use-sessions", () => ({ useSessionsByTemplate: () => mocks.sessions }));
+vi.mock("@/hooks/use-sessions", () => ({
+  useSessionsByTemplate: () => mocks.sessions,
+  useStudyParticipants: () => mocks.read,
+}));
 vi.mock("@/hooks/use-synthesis", () => {
   const idle = () => ({ mutate: vi.fn(), isPending: false });
   return {
@@ -62,15 +71,28 @@ const session = (id: string, over: object = {}) => ({
   id,
   status: "completed",
   is_pilot: false,
-  participants: null,
+  participant_id: null as string | null,
+  participants: null as { name: string } | null,
   ...over,
 });
 const SESSIONS = [
-  session("s1", { participants: { name: "Inês Duarte" } }),
+  session("s1", { participant_id: "ines", participants: { name: "Inês Duarte" } }),
   session("s2"),
   session("s3", { is_pilot: true }),
   session("s4", { status: "in_progress" }),
 ];
+
+/** What the page reads: the sessions for the card, and every name with the study's own count. */
+function study(sessions: unknown[], over: Partial<typeof mocks.read> & { total?: number | null } = {}) {
+  const { total = sessions.length, ...read } = over;
+  mocks.sessions = { data: sessions };
+  Object.assign(mocks.read, { data: { sessions, total }, isError: false, fetchStatus: "idle" }, read);
+}
+/** No answer yet, or none at all. */
+function noRead(over: Partial<typeof mocks.read> = {}) {
+  mocks.sessions = { data: undefined };
+  Object.assign(mocks.read, { data: undefined, isError: false, fetchStatus: "fetching" }, over);
+}
 
 const predicted = (over: Partial<InspectionProblem> = {}) =>
   ({
@@ -100,6 +122,7 @@ function renderCard(props: Partial<Parameters<typeof SynthesisCard>[0]> = {}) {
   );
 }
 
+const isWaiting = (button: HTMLElement) => button.getAttribute("aria-disabled") === "true";
 const issueButtons = () => screen.queryAllByRole("button", { name: "Open issue" });
 const openTestProblem = () => {
   fireEvent.click(issueButtons()[1]);
@@ -120,7 +143,7 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver;
 
 beforeEach(() => {
-  mocks.sessions = { data: SESSIONS, isError: false };
+  study(SESSIONS);
   mocks.linkError = null;
   vi.clearAllMocks();
 });
@@ -151,10 +174,8 @@ describe("SynthesisCard issues", () => {
     expect(text).not.toContain("Inês");
   });
 
-  const isWaiting = (button: HTMLElement) => button.getAttribute("aria-disabled") === "true";
-
   it("offers no issue while the participants are loading", async () => {
-    mocks.sessions = { data: undefined, isError: false };
+    noRead();
     renderCard({ problems: [predicted({ issue_url: "https://github.com/acme/ticket-app/issues/3" })] });
     const openers = [...issueButtons(), screen.getByRole("button", { name: "Change or remove the issue link" })];
     expect(openers).toHaveLength(2);
@@ -172,7 +193,7 @@ describe("SynthesisCard issues", () => {
   });
 
   it("offers no issue when the participants could not be read, and says why", () => {
-    mocks.sessions = { data: undefined, isError: true };
+    noRead({ isError: true, fetchStatus: "idle" });
     renderCard();
     expect(issueButtons()).toHaveLength(2);
     for (const button of issueButtons()) {
@@ -185,16 +206,47 @@ describe("SynthesisCard issues", () => {
     );
   });
 
-  it("keeps the dialog when a later read fails and the names are already held", () => {
-    mocks.sessions = { data: SESSIONS, isError: true };
+  const FAILED = "Could not load the study's participants, so issues can't be opened yet. Reload the page.";
+
+  it("offers no issue when a later read fails, though older names are held, and can try again", () => {
+    study(SESSIONS, { isError: true });
     renderCard();
-    expect(openTestProblem()).toContain("[name removed]");
+    expect(issueButtons().map(isWaiting)).toEqual([true, true]);
+    expect(screen.getByRole("alert").textContent).toContain(FAILED);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(mocks.read.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["fetching", "paused"] as const)(
+    "offers no issue while a read is %s, though older names are held",
+    async (fetchStatus) => {
+      study(SESSIONS, { fetchStatus });
+      renderCard({ problems: [predicted({ issue_url: "https://github.com/acme/ticket-app/issues/3" })] });
+      const [button] = issueButtons();
+      expect(isWaiting(button)).toBe(true);
+      fireEvent.click(button);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByRole("link", { name: "Issue #3" })).toBeTruthy();
+      fireEvent.focus(button);
+      expect((await screen.findByRole("tooltip")).textContent).toBe("Loading the study's participants...");
+    },
+  );
+
+  it.each([
+    ["a pilot's", { is_pilot: true }],
+    ["an unfinished session's", { status: "in_progress" }],
+  ])("keeps %s participant's name out of the text", (_, over) => {
+    study([...SESSIONS, session("s5", { participant_id: "f", participants: { name: "Filter Costa" }, ...over })]);
+    renderCard();
+    const text = openTestProblem();
+    expect(text).not.toContain("filter");
+    expect(text).toContain("on the [name removed]");
   });
 
   const HIDDEN =
     "Some participants of this study are not visible to you, so their names can't be checked. " +
     "Ask a teammate who ran the sessions, or your instructor, to open the issue.";
-  const CUT = "This study has too many sessions to check every participant's name, so issues can't be opened here.";
   const expectNoIssue = (reason: string) => {
     for (const button of issueButtons()) {
       expect(isWaiting(button)).toBe(true);
@@ -209,10 +261,7 @@ describe("SynthesisCard issues", () => {
     ["pilot", { is_pilot: true }],
     ["unfinished", { status: "in_progress" }],
   ])("offers no issue while a %s session's participant is hidden from the reader", (_, over) => {
-    mocks.sessions = {
-      data: [...SESSIONS, session("s5", { participant_id: "hidden", ...over })],
-      isError: false,
-    };
+    study([...SESSIONS, session("s5", { participant_id: "hidden", ...over })]);
     renderCard({ problems: [predicted({ issue_url: "https://github.com/acme/ticket-app/issues/3" })] });
     expect(issueButtons()).toHaveLength(1);
     expectNoIssue(HIDDEN);
@@ -220,30 +269,23 @@ describe("SynthesisCard issues", () => {
   });
 
   it("is not held back by an anonymized participant, or a session without one", () => {
-    mocks.sessions = {
-      data: [
-        session("s1", { participant_id: "a", participants: { name: "Participant-3f9a2c" } }),
-        session("s2", { participant_id: null }),
-      ],
-      isError: false,
-    };
+    study([
+      session("s1", { participant_id: "a", participants: { name: "Participant-3f9a2c" } }),
+      session("s2"),
+    ]);
     renderCard();
     expect(issueButtons().map(isWaiting)).toEqual([false, false]);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  const many = (count: number) => Array.from({ length: count }, (_, i) => session(`n${i}`));
-
-  it("takes the names as incomplete at the server's row limit", () => {
-    mocks.sessions = { data: many(1000), isError: false };
-    renderCard({ problems: [] });
-    expectNoIssue(CUT);
-  });
-
-  it("offers the issue one session short of the row limit", () => {
-    mocks.sessions = { data: many(999), isError: false };
-    renderCard({ problems: [] });
-    expect(issueButtons().map(isWaiting)).toEqual([false]);
+  it.each([
+    ["the study has a session the reader cannot see", 5],
+    ["a session was read that the study no longer has", 3],
+    ["the study's count is not given", null],
+  ])("offers no issue when %s", (_, total) => {
+    study(SESSIONS, { total });
+    renderCard();
+    expectNoIssue(HIDDEN);
   });
 
   it("keeps the address on the right problem, of either kind", () => {
