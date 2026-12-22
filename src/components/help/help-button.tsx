@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { CircleHelp } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { HELP_SECTIONS, type HelpAnchor } from "@/lib/help-anchors";
+import { helpTitle, type HelpAnchor } from "@/lib/help-anchors";
 
 /**
  * A question-mark button in a page header that opens the help section for
@@ -14,7 +14,7 @@ export function HelpButton({ section }: { section: HelpAnchor }) {
       variant="ghost"
       size="icon-sm"
       asChild
-      tooltip={`Help: ${HELP_SECTIONS[section].replace(/^\d+\.\s*/, "")}`}
+      tooltip={`Help: ${helpTitle(section)}`}
       tooltipSide="bottom"
       className="text-muted-foreground hover:text-foreground"
     >

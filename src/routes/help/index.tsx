@@ -13,6 +13,7 @@ import {
   ClipboardList,
   FileDown,
   FileText,
+  Footprints,
   LayoutList,
   ListOrdered,
   MessageSquareQuote,
@@ -25,7 +26,7 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import { HELP_SECTIONS, type HelpAnchor } from "@/lib/help-anchors";
+import { HELP_SECTIONS, helpNumber, type HelpAnchor } from "@/lib/help-anchors";
 
 export const Route = createFileRoute("/help/")({
   component: HelpPage,
@@ -66,7 +67,50 @@ function HelpPage() {
             </HelpSection>
           )}
 
-          {/* ── 1. Templates ─────────────────────────────────────── */}
+          {/* ── 1. First steps ───────────────────────────────────── */}
+          <HelpSection
+            id="first-steps"
+            title={HELP_SECTIONS["first-steps"]}
+            icon={<Footprints className="h-5 w-5 text-primary" />}
+          >
+            <p>
+              A new account’s{" "}
+              <Link to="/" className="text-primary hover:underline">
+                dashboard
+              </Link>{" "}
+              shows the steps from an empty account to the results of a first
+              session. Each one is ticked off by what exists, not by a click:
+            </p>
+            <ul>
+              <li>a template with a task;</li>
+              <li>a session or a link that still works;</li>
+              <li>a session started;</li>
+              <li>a session finished.</li>
+            </ul>
+            <p>
+              The steps go away for good when the first session of your own is
+              finished; a pilot session run before approval does not count.
+            </p>
+            <p>
+              <em>Copy the example</em> makes your own private copy of an
+              invented recipe-app study that passes the protocol review, ready
+              to change.
+            </p>
+            <p>
+              For a student, the first step is the project the instructor gave
+              them. When approval is required, it is a step of its own.
+            </p>
+            <p>
+              <em>Hide these steps</em> hides them for your account on this
+              browser.{" "}
+              <Link to="/" hash="first-steps" className="text-primary hover:underline">
+                Show the first steps again
+              </Link>{" "}
+              brings them back.
+            </p>
+          </HelpSection>
+
+          {/* ── 2. Templates ─────────────────────────────────────── */}
           <HelpSection
             id="templates"
             title={HELP_SECTIONS.templates}
@@ -110,7 +154,7 @@ function HelpPage() {
                 </li>
                 <li>Media types let the participant record or capture directly in the browser — useful for think-aloud reactions or evidence screenshots.</li>
                 <li>New tasks automatically include an open “Notes” question so participants can always leave free-form comments; remove it if you don’t want it.</li>
-                <li>A <Badge variant="secondary">Number</Badge> question can also be asked <em>During the task</em>, as a field the participant fills in while the task runs. See <a href="#during-task" className="text-primary hover:underline">section 16</a>.</li>
+                <li>A <Badge variant="secondary">Number</Badge> question can also be asked <em>During the task</em>, as a field the participant fills in while the task runs. See <a href="#during-task" className="text-primary hover:underline">section {helpNumber("during-task")}</a>.</li>
               </ol>
               <HelpScreenshot
                 src="/help/03-task-editor.png"
@@ -145,7 +189,7 @@ function HelpPage() {
             </div>
           </HelpSection>
 
-          {/* ── 2. Sessions ──────────────────────────────────────── */}
+          {/* ── 3. Sessions ──────────────────────────────────────── */}
           <HelpSection
             id="sessions"
             title={HELP_SECTIONS.sessions}
@@ -203,7 +247,7 @@ function HelpPage() {
             </p>
           </HelpSection>
 
-          {/* ── 3. Live Session ──────────────────────────────────── */}
+          {/* ── 4. Live Session ──────────────────────────────────── */}
           <HelpSection
             id="live"
             title={HELP_SECTIONS.live}
@@ -255,13 +299,13 @@ function HelpPage() {
               If the task has number fields to fill in while it runs, a panel
               shows each number as it arrives. See{" "}
               <a href="#during-task" className="text-primary hover:underline">
-                section 16
+                section {helpNumber("during-task")}
               </a>
               .
             </p>
           </HelpSection>
 
-          {/* ── 4. Participant Experience ────────────────────────── */}
+          {/* ── 5. Participant Experience ────────────────────────── */}
           <HelpSection
             id="participant"
             title={HELP_SECTIONS.participant}
@@ -287,7 +331,7 @@ function HelpPage() {
             </ol>
           </HelpSection>
 
-          {/* ── 5. Analytics ─────────────────────────────────────── */}
+          {/* ── 6. Analytics ─────────────────────────────────────── */}
           <HelpSection
             id="analytics"
             title={HELP_SECTIONS.analytics}
@@ -400,7 +444,7 @@ function HelpPage() {
             />
           </HelpSection>
 
-          {/* ── 6. Exports ───────────────────────────────────────── */}
+          {/* ── 7. Exports ───────────────────────────────────────── */}
           <HelpSection
             id="exports"
             title={HELP_SECTIONS.exports}
@@ -426,7 +470,7 @@ function HelpPage() {
             />
           </HelpSection>
 
-          {/* ── 7. Participant management ────────────────────────── */}
+          {/* ── 8. Participant management ────────────────────────── */}
           <HelpSection
             id="participants-mgmt"
             title={HELP_SECTIONS["participants-mgmt"]}
@@ -465,7 +509,7 @@ function HelpPage() {
             </ul>
           </HelpSection>
 
-          {/* ── 8. Organizations & classrooms ────────────────────── */}
+          {/* ── 9. Organizations & classrooms ────────────────────── */}
           <HelpSection
             id="organizations"
             title={HELP_SECTIONS.organizations}
@@ -532,7 +576,7 @@ function HelpPage() {
             </p>
           </HelpSection>
 
-          {/* ── 9. Heuristic inspection ───────────────────────────── */}
+          {/* ── 10. Heuristic inspection ──────────────────────────── */}
           <HelpSection
             id="inspection"
             title={HELP_SECTIONS.inspection}
@@ -630,7 +674,7 @@ function HelpPage() {
             </p>
           </HelpSection>
 
-          {/* ── 10. Instructor review and consent ─────────────────── */}
+          {/* ── 11. Instructor review and consent ─────────────────── */}
           <HelpSection
             id="review"
             title={HELP_SECTIONS.review}
@@ -706,7 +750,7 @@ function HelpPage() {
             </p>
           </HelpSection>
 
-          {/* ── 11. Observing and co-rating ────────────────────────── */}
+          {/* ── 12. Observing and co-rating ────────────────────────── */}
           <HelpSection
             id="co-rating"
             title={HELP_SECTIONS["co-rating"]}
@@ -735,7 +779,7 @@ function HelpPage() {
             />
           </HelpSection>
 
-          {/* ── 12. Reflection ─────────────────────────────────────── */}
+          {/* ── 13. Reflection ─────────────────────────────────────── */}
           <HelpSection
             id="reflection"
             title={HELP_SECTIONS.reflection}
@@ -789,7 +833,7 @@ function HelpPage() {
             </ul>
           </HelpSection>
 
-          {/* ── 13. Anonymizing ────────────────────────────────────── */}
+          {/* ── 14. Anonymizing ────────────────────────────────────── */}
           <HelpSection
             id="data-protection"
             title={HELP_SECTIONS["data-protection"]}
@@ -816,7 +860,7 @@ function HelpPage() {
             </p>
           </HelpSection>
 
-          {/* ── 14. Class overview ─────────────────────────────────── */}
+          {/* ── 15. Class overview ─────────────────────────────────── */}
           <HelpSection
             id="class-overview"
             title={HELP_SECTIONS["class-overview"]}
@@ -872,7 +916,7 @@ function HelpPage() {
             </p>
           </HelpSection>
 
-          {/* ── 15. Summarising a study ────────────────────────────── */}
+          {/* ── 16. Summarising a study ────────────────────────────── */}
           <HelpSection
             id="session-summary"
             title={HELP_SECTIONS["session-summary"]}
@@ -933,7 +977,7 @@ function HelpPage() {
             </p>
           </HelpSection>
 
-          {/* ── 16. Numbers entered during a task ─────────────────── */}
+          {/* ── 17. Numbers entered during a task ─────────────────── */}
           <HelpSection
             id="during-task"
             title={HELP_SECTIONS["during-task"]}
