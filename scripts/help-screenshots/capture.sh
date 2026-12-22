@@ -45,10 +45,11 @@ phone() { $AB set viewport 375 812 >/dev/null; }
 desktop
 
 # Asks the pages for less movement, so that nothing is caught halfway, and
-# answers the cookie notice, which would cover the bottom of every picture.
+# answers the cookie notice, which would cover the bottom of every picture. The
+# theme is set too: a run killed during the dark shot leaves the browser dark.
 $AB set media light reduced-motion >/dev/null
 $AB open "$BASE/legal/terms" >/dev/null
-$AB eval "localStorage.setItem('avalux-consent', JSON.stringify({ version: 1, decidedAt: '2026-09-08T09:00:00Z', monitoring: false, embeds: false }))" >/dev/null
+$AB eval "localStorage.setItem('avalux-consent', JSON.stringify({ version: 1, decidedAt: '2026-09-08T09:00:00Z', monitoring: false, embeds: false })); localStorage.setItem('theme', 'light')" >/dev/null
 
 # Whatever moves once has stopped, and the letters are in their typeface.
 settle() {
