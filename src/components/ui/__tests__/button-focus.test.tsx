@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { buttonVariants } from "../button";
-import { Tabs, TabsContent } from "../tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../tabs";
 
 // jsdom does not run Tailwind, so this can only pin the classes. In v4
 // `outline-none` sets the outline style to none, which also cancels
@@ -42,5 +42,20 @@ describe("Tab panel keyboard focus", () => {
     const classes = screen.getByRole("tabpanel").className.split(" ");
     expect(classes).toEqual(expect.arrayContaining(RING));
     expect(classes).not.toContain("outline-none");
+  });
+});
+
+describe("Tab keyboard focus", () => {
+  it("draws the same ring around a tab", () => {
+    render(
+      <Tabs defaultValue="a">
+        <TabsList>
+          <TabsTrigger value="a">Basics</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+    const classes = screen.getByRole("tab").className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(RING));
+    expect(classes).not.toContain("focus-visible:ring-ring/50");
   });
 });
