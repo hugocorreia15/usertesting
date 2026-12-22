@@ -1,7 +1,7 @@
 -- ============================================================
 -- Verification for migration 066 (the consent text kept per session)
 -- ============================================================
--- Paste into the Supabase SQL editor and run. Scratch organization, two
+-- Paste into the Supabase SQL editor and run. Scratch organization, three
 -- templates, an invitation, a participant and sessions; PASS/FAIL table;
 -- everything it made is deleted.
 --

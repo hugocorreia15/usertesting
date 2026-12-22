@@ -58,7 +58,7 @@ The study and the people in the pictures are invented.
 
 - A model can propose which findings across evaluators, or observations across sessions, describe one underlying problem.
 - Four constraints, enforced in the database rather than the interface: an organization opts in; a proposal is refused until the team has done the work itself; nothing is applied automatically, and accepting one writes the same rows a person would have written, marked `assisted`; and the model's answer is validated as untrusted input, so an invented finding id never reaches a row.
-- Participant text is a separate decision, off by default and made per study. It cannot be enabled until the consent text carries a clause about automated processing, and eligibility is then a timestamp comparison: a session qualifies only if its own recorded consent is at or after the moment the study enabled it and, where the session kept its consent text, that text still carries the clause, so a study that has already run can never be included afterwards.
+- Participant text is a separate decision, off by default and made per study. It cannot be enabled until the consent text carries a clause about automated processing, and eligibility is then decided per session: a session qualifies only if its own recorded consent is at or after the moment the study enabled it and, where the session kept its consent text, that text still carries the clause, so a study that has already run can never be included afterwards.
 - Runs as a Supabase Edge Function configured by three environment variables, so it can point at any OpenAI-compatible endpoint including a model on your own infrastructure. With no key set it reports that no model is configured and nothing else changes.
 
 ### Interface

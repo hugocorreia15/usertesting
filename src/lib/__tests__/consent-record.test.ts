@@ -162,6 +162,21 @@ describe("consentVersions", () => {
     expect(versions[1].lastAcceptedAt).toBe("2026-05-04T09:00:00.000Z");
   });
 
+  it("numbers by first acceptance when sessions arrive newest first", () => {
+    // The order the app loads them: "First." is met at its later acceptance.
+    const { versions } = consentVersions([
+      s({ id: "c", consent_text: "First.", consent_accepted_at: "2026-05-06T09:00:00.000Z" }),
+      s({ id: "b", consent_text: "Second.", consent_accepted_at: "2026-05-04T09:00:00.000Z" }),
+      s({ id: "a", consent_text: "First.", consent_accepted_at: "2026-05-01T09:00:00.000Z" }),
+    ]);
+    expect(versions.map((v) => [v.version, v.text])).toEqual([
+      [1, "First."],
+      [2, "Second."],
+    ]);
+    expect(versions[0].firstAcceptedAt).toBe("2026-05-01T09:00:00.000Z");
+    expect(versions[0].lastAcceptedAt).toBe("2026-05-06T09:00:00.000Z");
+  });
+
   it("keeps texts that differ only by a trailing space apart", () => {
     const { versions } = consentVersions([
       s({ id: "x", consent_text: "A", consent_accepted_at: "2026-05-01T09:00:00.000Z" }),

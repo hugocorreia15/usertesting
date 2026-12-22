@@ -374,10 +374,10 @@ the study's text has been edited since, and the participant page lists each
 session's consent. The export gains `consent_text_kept`, `consent_version`
 and a `consent_texts` table with each distinct text once; the PDF report gains
 a Consent row per session and the texts at the end. Participant text
-(migration 059) now also requires the kept text to carry the automated
-processing clause, so the rule only gets narrower. Sessions from before 066
-are not backfilled, because nothing proves which text they saw, and say the
-text was not kept. Help section 10 explains it, with picture 28.
+(migration 059) now also requires the kept text, where the session kept one, to
+carry the automated processing clause, so the rule only gets narrower. Sessions
+from before 066 are not backfilled, because nothing proves which text they saw,
+and say the text was not kept. Help section 10 explains it, with picture 28.
 
 ### P3.15 Organization settings dialog — SHIPPED
 The organization had no settings at all: no rename (despite orgs_update

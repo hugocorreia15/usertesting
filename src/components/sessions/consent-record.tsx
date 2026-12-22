@@ -80,7 +80,7 @@ function ViewConsent({ session }: { session: TestSessionWithRelations }) {
         {consentLine(session)}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Consent for this session</DialogTitle>
             <DialogDescription>
@@ -102,7 +102,7 @@ function ViewConsent({ session }: { session: TestSessionWithRelations }) {
                   to this session.
                 </p>
               )}
-              <div className={TEXT_CLASS} tabIndex={0}>
+              <div className={TEXT_CLASS} tabIndex={0} role="region" aria-label="Consent text">
                 {kept}
               </div>
             </div>
@@ -145,14 +145,14 @@ function RecordConsent({
   const [open, setOpen] = useState(false);
   // The study's text as it was when the dialog opened, "" when it has none. A
   // read of the session while the dialog is open must not change the text
-  // under the button: what is sent is exactly what is on screen, and the
-  // database refuses it if the study's text has changed since.
+  // under the button: what is sent is exactly what was read then, and the
+  // database refuses it if the study's text has changed since. It is sent raw;
+  // hasText only decides what is displayed.
   const [shown, setShown] = useState("");
   const hasText = hasConsentText(shown);
 
   const openDialog = () => {
-    const current = session.templates?.consent_text ?? "";
-    setShown(hasConsentText(current) ? current : "");
+    setShown(session.templates?.consent_text ?? "");
     setOpen(true);
   };
 
@@ -192,7 +192,7 @@ function RecordConsent({
         Record consent obtained
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Record consent for this session?</DialogTitle>
             <DialogDescription>
@@ -202,7 +202,7 @@ function RecordConsent({
             </DialogDescription>
           </DialogHeader>
           {hasText ? (
-            <div className={TEXT_CLASS} tabIndex={0}>
+            <div className={TEXT_CLASS} tabIndex={0} role="region" aria-label="Consent text">
               {shown}
             </div>
           ) : (

@@ -285,7 +285,10 @@ describe("ConsentRecord, recording consent given in person", () => {
     fireEvent.click(screen.getByRole("button", { name: "Record consent obtained" }));
     expect(within(dialog()).getByText(/only the date and time are kept/)).toBeTruthy();
     fireEvent.click(within(dialog()).getByRole("button", { name: "Record consent" }));
-    expect(mutate).toHaveBeenCalledWith({ sessionId: "s1", shownText: "" }, expect.anything());
+    expect(mutate).toHaveBeenCalledWith(
+      { sessionId: "s1", shownText: "  \n " },
+      expect.anything(),
+    );
   });
 
   it("scrolls a long study text inside the dialog, reachable by keyboard", () => {
@@ -350,6 +353,23 @@ describe("ConsentRecord, recording consent given in person", () => {
     expect(
       (within(dialog()).getByRole("button", { name: "Record consent" }) as HTMLButtonElement).disabled,
     ).toBe(true);
+  });
+
+  it("never records on another session after moving to it with the dialog open", async () => {
+    const mutate = vi.fn();
+    hook.mutate = mutate;
+    // As the session page renders it: the route keeps its component mounted
+    // when only the session in the address changes.
+    const Page = ({ s }: { s: TestSessionWithRelations }) => (
+      <ConsentRecord key={s.id} session={s} />
+    );
+    const { rerender } = render(<Page s={session()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Record consent obtained" }));
+    rerender(<Page s={session({ id: "s2" }, "A different study's text.")} />);
+    const stale = screen.queryByRole("button", { name: "Record consent" });
+    if (stale) fireEvent.click(stale);
+    expect(mutate).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("records nothing when cancelled", async () => {

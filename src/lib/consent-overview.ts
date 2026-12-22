@@ -7,7 +7,10 @@
  * rule of migration 059, and on top of it, for a session that kept the text it
  * accepted, consent_allows_participant_text(): the kept text has to contain the
  * clause, whatever the time. A session from before 066 kept no text and is
- * judged by its time alone, as before. It is not the enforcement: the database refuses on its own, and the edge
+ * judged by its time alone, as before. It does not look at
+ * ai_participant_text_enabled: both database functions check that flag
+ * themselves, and the card showing these counts reads it only for its switch.
+ * It is not the enforcement: the database refuses on its own, and the edge
  * function only ever sends what that function returns. This exists so the
  * person running a study can answer the question an ethics reviewer asks,
  * which is not "is it on" but "whose answers went, and whose did not".

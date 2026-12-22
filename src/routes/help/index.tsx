@@ -839,10 +839,10 @@ function HelpPage() {
               overview. It cannot be turned on until the consent text carries
               the sentence about automated processing, which <em>Build it</em>{" "}
               will add for you, and it then applies only to sessions whose
-              participant accepted <em>after</em> that moment and whose kept
-              consent text still carries the sentence, so removing it from the
-              study's text later stops sending the answers of anyone who
-              consents after the edit.
+              participant accepted <em>after</em> that moment. A session that
+              kept its consent text must also have kept the sentence, so
+              removing it from the study's text later stops sending the answers
+              of anyone who consents after the edit.
             </p>
             <p>
               That last point is the one worth knowing before you recruit.

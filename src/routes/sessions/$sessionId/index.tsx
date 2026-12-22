@@ -255,7 +255,7 @@ function SessionDetailPage() {
             </HoverTipContent>
           </HoverTip>
         )}
-        <ConsentRecord session={session} />
+        <ConsentRecord key={session.id} session={session} />
         {session.started_at && (
           <Badge variant="outline">
             Started: {new Date(session.started_at).toLocaleString()}
