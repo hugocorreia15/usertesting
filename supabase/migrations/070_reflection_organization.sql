@@ -12,10 +12,15 @@
 -- not this one.
 --
 -- WHAT
--- A reflection keeps the organization its session was in when it was begun, and
--- the instructor reads it only while the session is in that organization. After
--- a move the new owner does not read the older ones. If the session returns,
--- the first owner reads them again. Session reviews follow the same rule.
+-- A reflection keeps the organization its session was in when it was begun. The
+-- instructor reads it while the session is in that organization. After a move
+-- the new owner does not read the older ones. If the session returns, the first
+-- owner reads them again.
+--
+-- A reflection with no organization is read by the instructor of whatever class
+-- the session is in now, as before. It was written before the project was
+-- shared, or the organization it was written in has been deleted. Sharing a
+-- finished project with a class is ordinary use, and its reflections come along.
 --
 -- Reading your own, and teammates reading each other once both have submitted,
 -- stay exactly as in 053, wherever the session is.
@@ -24,19 +29,16 @@
 -- Stamping at submission would leak. A teammate starts a draft in the class,
 -- the creator moves the template, the teammate submits without noticing, and
 -- the reflection would carry the creator's organization. The first save is when
--- the author knew whom they were writing for. A draft begun in no organization
--- stays without one, for the same reason: otherwise sharing the template before
--- the teammate submits would open it. An author who wants the present
--- organization to read a draft can delete it and begin again.
+-- the author knew whom they were writing for.
+--
+-- So nothing begun in a class opens elsewhere while that class exists. The
+-- stamp is never empty for a session that is in one, no client can empty it,
+-- and taking the template out of the class first does not touch it.
 --
 -- WHAT THIS DOES NOT STOP
 -- A reflection begun after the move belongs to the new organization, and its
--- owner reads it.
---
--- WHAT AN INSTRUCTOR WILL NOTICE
--- A project whose reflections were written before it was shared with the class
--- comes in without them: the instructor does not read them, and the class
--- overview counts those sessions as having no reflection it can see.
+-- owner reads it. One begun while the template is in no organization is read by
+-- the owner of the next one, the creator's own included.
 --
 -- ROLLOUT ORDER
 -- None. The client does not send org_id, and only receives one column more.
@@ -55,7 +57,7 @@ CREATE INDEX idx_session_reflections_org ON session_reflections(org_id)
   WHERE org_id IS NOT NULL;
 
 COMMENT ON COLUMN session_reflections.org_id IS
-  'The organization the session was in when this reflection was begun. Written by trg_reflection_org, never by a client. The instructor reads the reflection only while the session is in it.';
+  'The organization the session was in when this reflection was begun. Written by trg_reflection_org, never by a client. The instructor reads the reflection only while the session is in it. Null, for a session that was in none or an organization since deleted, does not restrict the instructor.';
 
 -- ── 2. stamped when the reflection is begun ──────────────────
 
@@ -138,13 +140,14 @@ UPDATE session_reflections sr SET org_id = s.org_id
 -- ── 5. who reads it as the instructor ────────────────────────
 
 -- instructs_session (053) stays as it is: it answers for the session, and other
--- things ask it. This one answers for a reflection.
+-- things ask it. This one answers for a reflection. A session in no organization
+-- has no instructor, whatever the reflection carries.
 CREATE OR REPLACE FUNCTION instructs_reflection(sid uuid, written_in uuid) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = public AS $$
   SELECT EXISTS (SELECT 1 FROM test_sessions ts
                  WHERE ts.id = sid
-                   AND ts.org_id = written_in
+                   AND (written_in IS NULL OR ts.org_id = written_in)
                    AND is_org_owner(ts.org_id));
 $$;
 
@@ -152,7 +155,7 @@ REVOKE ALL ON FUNCTION instructs_reflection(uuid, uuid) FROM public, anon;
 GRANT EXECUTE ON FUNCTION instructs_reflection(uuid, uuid) TO authenticated;
 
 COMMENT ON FUNCTION instructs_reflection(uuid, uuid) IS
-  'Whether the signed-in user owns the organization the session is in, and the reflection was written in that same organization.';
+  'Whether the signed-in user owns the organization the session is in, and the reflection was written in that same organization or in none.';
 
 DROP POLICY IF EXISTS session_reflections_read ON session_reflections;
 

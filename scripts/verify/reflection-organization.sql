@@ -177,18 +177,18 @@ BEGIN
   INSERT INTO _result VALUES (17, 'one begun there is read by the owner of that organization',
     CASE WHEN n = 1 THEN 'PASS' ELSE 'FAIL' END, 'visible=' || n);
 
-  -- ── 8. a draft begun in no organization ───────────────────
+  -- ── 8. the way round, through no organization at all ──────
   PERFORM set_template_org(v_tpl, NULL);
+  -- Meanwhile B writes about a session that is in no organization.
   PERFORM set_config('request.jwt.claims', as_b, true);
   INSERT INTO session_reflections (session_id, user_id, surprised, protocol_change, may_have_led)
     VALUES (v_none, v_b, long, long, long);
-  PERFORM set_config('request.jwt.claims', as_a, true);
-  PERFORM set_template_org(v_tpl, v_own);
-  PERFORM set_config('request.jwt.claims', as_b, true);
   PERFORM submit_session_reflection(v_none);
   PERFORM set_config('request.jwt.claims', as_a, true);
-  SELECT count(*) INTO n FROM session_reflections WHERE session_id = v_none;
-  INSERT INTO _result VALUES (8, 'nor is a draft begun in no organization',
+  SELECT count(*) INTO m FROM session_reflections WHERE session_id = v_none;
+  PERFORM set_template_org(v_tpl, v_own);
+  SELECT count(*) INTO n FROM session_reflections WHERE session_id IN (v_done, v_draft);
+  INSERT INTO _result VALUES (8, 'taking the template out first and then away opens nothing of the class',
     CASE WHEN n = 0 THEN 'PASS' ELSE 'FAIL' END, 'visible=' || n);
 
   -- ── back in the class ─────────────────────────────────────
@@ -203,6 +203,12 @@ BEGIN
   SELECT count(*) INTO n FROM session_reflections WHERE session_id = v_away;
   INSERT INTO _result VALUES (12, 'but not the one written in the other organization',
     CASE WHEN n = 0 THEN 'PASS' ELSE 'FAIL' END, 'visible=' || n);
+
+  -- ── 19. written before the project joined the class ───────
+  -- Nobody read it while the session was in no organization (m, above).
+  SELECT count(*) INTO n FROM session_reflections WHERE session_id = v_none;
+  INSERT INTO _result VALUES (19, 'one written in no organization is read once the project is shared',
+    CASE WHEN m = 0 AND n = 1 THEN 'PASS' ELSE 'FAIL' END, 'before=' || m || ' shared=' || n);
 
   -- ── 5. teammates, once both have submitted ────────────────
   PERFORM set_config('request.jwt.claims', as_a, true);
@@ -291,6 +297,26 @@ BEGIN
     CASE WHEN n = 1 AND NOT EXISTS (SELECT 1 FROM organizations WHERE id = (SELECT v FROM _fx WHERE k = 'class'))
          THEN 'PASS' ELSE 'FAIL' END, 'reflection kept=' || n);
 END $deleted$;
+
+-- ── a class that is gone, and a project shared again ────────
+SET LOCAL ROLE authenticated;
+
+DO $again$
+DECLARE v_s uuid; n int; m int;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM _fx WHERE k = 'C') THEN RETURN; END IF;
+  SELECT v INTO v_s FROM _fx WHERE k = 's_old';
+  PERFORM set_config('request.jwt.claims',
+    json_build_object('sub', (SELECT v FROM _fx WHERE k = 'A'))::text, true);
+  -- ── 20. its reflections go with the project ───────────────
+  SELECT count(*) INTO m FROM session_reflections WHERE session_id = v_s;
+  PERFORM set_template_org((SELECT v FROM _fx WHERE k = 'tpl'), (SELECT v FROM _fx WHERE k = 'own'));
+  SELECT count(*) INTO n FROM session_reflections WHERE session_id = v_s;
+  INSERT INTO _result VALUES (20, 'after a class is deleted, the next one the project joins reads them',
+    CASE WHEN m = 0 AND n = 1 THEN 'PASS' ELSE 'FAIL' END, 'before=' || m || ' shared=' || n);
+END $again$;
+
+RESET ROLE;
 
 DO $clean$
 BEGIN
