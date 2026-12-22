@@ -17,17 +17,19 @@ type PartColours = {
   strong: string;
   /** The ground behind it. */
   soft: string;
+  /** Text on that ground (the page's `secondary-foreground`). */
+  ink: string;
   /** The shapes drifting behind the scene. */
   drift: readonly [string, string, string, string];
 };
 
 /** The page colours of the app (`[data-page]` in `src/index.css`), light theme. */
 const part: Record<Part, PartColours> = {
-  templates: { strong: "#4f46e5", soft: "#ecebf7", drift: ["#6366f1", "#818cf8", "#4f46e5", "#60a5fa"] },
-  sessions: { strong: "#c2410c", soft: "#fdeee5", drift: ["#f97316", "#fb923c", "#ea580c", "#f59e0b"] },
-  participants: { strong: "#0f766e", soft: "#ddf3f0", drift: ["#14b8a6", "#2dd4bf", "#0d9488", "#34d399"] },
-  analytics: { strong: "#7c3aed", soft: "#efe6fd", drift: ["#8b5cf6", "#a78bfa", "#7c3aed", "#c084fc"] },
-  neutral: { strong: "#4f46e5", soft: "#ecebf7", drift: ["#6366f1", "#a78bfa", "#14b8a6", "#f97316"] },
+  templates: { strong: "#4f46e5", soft: "#ecebf7", ink: "#3730a3", drift: ["#6366f1", "#818cf8", "#4f46e5", "#60a5fa"] },
+  sessions: { strong: "#c2410c", soft: "#fdeee5", ink: "#8a2f0a", drift: ["#f97316", "#fb923c", "#ea580c", "#f59e0b"] },
+  participants: { strong: "#0f766e", soft: "#ddf3f0", ink: "#115e59", drift: ["#14b8a6", "#2dd4bf", "#0d9488", "#34d399"] },
+  analytics: { strong: "#7c3aed", soft: "#efe6fd", ink: "#5b21b6", drift: ["#8b5cf6", "#a78bfa", "#7c3aed", "#c084fc"] },
+  neutral: { strong: "#4f46e5", soft: "#ecebf7", ink: "#3730a3", drift: ["#6366f1", "#a78bfa", "#14b8a6", "#f97316"] },
 };
 
 /**

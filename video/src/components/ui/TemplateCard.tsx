@@ -3,6 +3,7 @@ import { Easing, interpolate, useCurrentFrame } from "remotion";
 import { DEMO } from "../../demo";
 import { EASE_OUT, theme } from "../../theme";
 import { Card, Chip } from "../Card";
+import { usePart } from "../Frame";
 
 const ease = Easing.bezier(...EASE_OUT);
 
@@ -30,6 +31,7 @@ export const TemplateCard: React.FC<{
   delay = 0,
 }) => {
   const frame = useCurrentFrame();
+  const part = usePart();
 
   return (
     <Card name="Template" delay={delay} style={{ width, padding: 40 }}>
@@ -44,7 +46,7 @@ export const TemplateCard: React.FC<{
         <div style={{ fontSize: 36, fontWeight: 700, letterSpacing: -0.6 }}>
           {title}
         </div>
-        <Chip delay={delay + 8} background={theme.part.participants.soft} color={theme.part.participants.strong}>
+        <Chip delay={delay + 8}>
           Template
         </Chip>
       </div>
@@ -82,8 +84,8 @@ export const TemplateCard: React.FC<{
                   width: 46,
                   height: 46,
                   borderRadius: theme.radius.sm,
-                  backgroundColor: theme.color.primarySoft,
-                  color: theme.color.primaryInk,
+                  backgroundColor: part.soft,
+                  color: part.ink,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",

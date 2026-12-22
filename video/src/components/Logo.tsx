@@ -7,6 +7,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { LOGO_ASSEMBLED, logoShapeScale } from "../logo";
 import { EASE_OUT, theme } from "../theme";
 import { copy } from "../copy/en";
 
@@ -29,7 +30,9 @@ export const LogoMark: React.FC<{
     scale:
       assembleAt === undefined
         ? 1
-        : spring({ frame: frame - assembleAt - order * 8, fps, config: { damping: 14 } }),
+        : logoShapeScale(frame - assembleAt, order, (at) =>
+            spring({ frame: at, fps, config: { damping: 14 } }),
+          ),
     transformBox: "fill-box",
     transformOrigin: "center",
   });
@@ -37,7 +40,7 @@ export const LogoMark: React.FC<{
   const cut =
     assembleAt === undefined
       ? 7
-      : interpolate(frame, [assembleAt + 28, assembleAt + 40], [0, 7], {
+      : interpolate(frame, [assembleAt + LOGO_ASSEMBLED - 12, assembleAt + LOGO_ASSEMBLED], [0, 7], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
           easing: ease,

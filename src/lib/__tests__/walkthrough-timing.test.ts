@@ -18,6 +18,7 @@ import {
   TUTORIAL_DURATION,
   tutorialStarts,
 } from "../../../video/src/timeline";
+import { LOGO_ASSEMBLED, logoShapeScale } from "../../../video/src/logo";
 import { TUTORIAL_VIDEO_CHAPTERS } from "../tutorial-video";
 
 describe("walkthrough timing", () => {
@@ -82,6 +83,15 @@ describe("walkthrough timing", () => {
 
   it("gives every chapter a part of the app", () => {
     expect(Object.keys(CHAPTER_PART).sort()).toEqual(TUTORIAL_CHAPTERS.map((c) => c.key).sort());
+  });
+
+  // A spring only approaches 1: left alone, the logo would never be quite the still one.
+  it("holds the assembled logo still from a fixed frame on", () => {
+    const overshooting = () => 1.03;
+    for (const since of [LOGO_ASSEMBLED, LOGO_ASSEMBLED + 500]) {
+      expect([0, 1, 2].map((order) => logoShapeScale(since, order, overshooting))).toEqual([1, 1, 1]);
+    }
+    expect(logoShapeScale(LOGO_ASSEMBLED - 1, 2, overshooting)).toBe(1.03);
   });
 
   it("refuses a chapter whose visuals do not match its beats", () => {

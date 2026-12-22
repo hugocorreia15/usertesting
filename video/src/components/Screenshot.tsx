@@ -1,4 +1,4 @@
-import React, { useContext } from "react";
+import React from "react";
 import {
   CanvasImage,
   Easing,
@@ -9,7 +9,7 @@ import {
 } from "remotion";
 import { EASE_OUT, theme } from "../theme";
 import { Callout } from "./Callout";
-import { PartContext } from "./Frame";
+import { usePart } from "./Frame";
 
 const ease = Easing.bezier(...EASE_OUT);
 
@@ -77,7 +77,7 @@ export const Screenshot: React.FC<{
 }) => {
   const frame = useCurrentFrame();
   const target = to ?? from;
-  const ring = theme.part[useContext(PartContext)].strong;
+  const ring = usePart().strong;
 
   const t = interpolate(frame, [delay, delay + duration], [0, 1], {
     extrapolateLeft: "clamp",

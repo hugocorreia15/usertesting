@@ -25,7 +25,7 @@ const FileGlyph: React.FC<{ label: string; color: string; size: number }> = ({
       fill="#ffffff"
       fontSize="22"
       fontWeight="700"
-      fontFamily="monospace"
+      fontFamily={theme.font.mono}
     >
       {label}
     </text>

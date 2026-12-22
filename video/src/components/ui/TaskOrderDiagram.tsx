@@ -1,6 +1,7 @@
 import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
 import { EASE_OUT, theme } from "../../theme";
+import { usePart } from "../Frame";
 
 const ease = Easing.bezier(...EASE_OUT);
 
@@ -20,6 +21,7 @@ export const TaskOrderDiagram: React.FC<{
   width?: number;
 }> = ({ delay = 0, width = 900 }) => {
   const frame = useCurrentFrame();
+  const part = usePart();
 
   return (
     <div style={{ width, display: "flex", flexDirection: "column", gap: 30 }}>
@@ -77,10 +79,10 @@ export const TaskOrderDiagram: React.FC<{
                       fontSize: 28,
                       fontWeight: 700,
                       color:
-                        si === 0 ? theme.color.primaryInk : theme.color.white,
+                        si === 0 ? part.ink : theme.color.white,
                       backgroundColor:
-                        si === 0 ? theme.color.primarySoft : theme.color.primary,
-                      border: `1px solid ${si === 0 ? theme.color.border : theme.color.primary}`,
+                        si === 0 ? part.soft : part.strong,
+                      border: `1px solid ${si === 0 ? theme.color.border : part.strong}`,
                       opacity: interpolate(
                         frame,
                         [chipStart, chipStart + 14],

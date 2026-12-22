@@ -60,7 +60,7 @@ export const AgreementCard: React.FC<{ delay?: number; width?: number }> = ({
                   fontFamily: theme.font.mono,
                   fontSize: 26,
                   fontWeight: 700,
-                  color: theme.color.primary,
+                  color: theme.color.ink,
                 }}
               >
                 {row.value}

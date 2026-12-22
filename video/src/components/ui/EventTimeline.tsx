@@ -72,7 +72,7 @@ export const EventTimeline: React.FC<{
             width,
             height: railH,
             borderRadius: theme.radius.pill,
-            backgroundColor: theme.color.primarySoft,
+            backgroundColor: theme.color.ground,
           }}
         />
         <div
@@ -83,7 +83,7 @@ export const EventTimeline: React.FC<{
             width: width * draw,
             height: railH,
             borderRadius: theme.radius.pill,
-            backgroundColor: theme.color.primary,
+            backgroundColor: theme.color.border,
           }}
         />
 

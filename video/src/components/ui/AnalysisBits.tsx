@@ -2,6 +2,7 @@ import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
 import { EASE_OUT, theme } from "../../theme";
 import { Card } from "../Card";
+import { usePart } from "../Frame";
 import { BarChart } from "./BarChart";
 import { DEMO } from "../../demo";
 
@@ -95,6 +96,7 @@ export const CodeBook: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
 /** Any titled chart exports as a 3x PNG or an SVG, sized for a paper figure. */
 export const ChartExportCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
   const frame = useCurrentFrame();
+  const part = usePart();
 
   return (
     <Card delay={delay} name="Chart export" style={{ padding: 44, width: 900 }}>
@@ -114,8 +116,8 @@ export const ChartExportCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => 
               style={{
                 padding: "14px 24px",
                 borderRadius: theme.radius.pill,
-                border: `2px solid ${theme.color.primary}`,
-                color: theme.color.primary,
+                border: `2px solid ${part.strong}`,
+                color: part.strong,
                 fontSize: 21,
                 fontWeight: 700,
                 ...fadeUp(frame, delay + 40 + i * 10),
@@ -269,7 +271,7 @@ export const ObserverCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
               fontFamily: theme.font.mono,
               fontSize: 24,
               fontWeight: 700,
-              color: theme.color.primary,
+              color: theme.color.inkMuted,
             }}
           >
             {n.at}

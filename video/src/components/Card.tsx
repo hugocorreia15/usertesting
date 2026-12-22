@@ -1,6 +1,7 @@
 import React from "react";
 import { Easing, Interactive, interpolate, useCurrentFrame } from "remotion";
 import { EASE_OUT, theme } from "../theme";
+import { usePart } from "./Frame";
 
 const ease = Easing.bezier(...EASE_OUT);
 
@@ -51,12 +52,13 @@ export const Chip: React.FC<{
 }> = ({
   children,
   delay = 0,
-  color = theme.color.primaryInk,
-  background = theme.color.primarySoft,
+  color,
+  background,
   size = theme.size.micro,
   bold = true,
 }) => {
   const frame = useCurrentFrame();
+  const part = usePart();
 
   return (
     <div
@@ -66,8 +68,8 @@ export const Chip: React.FC<{
         gap: 10,
         padding: `${size * 0.42}px ${size * 0.85}px`,
         borderRadius: theme.radius.pill,
-        backgroundColor: background,
-        color,
+        backgroundColor: background ?? part.soft,
+        color: color ?? part.ink,
         fontSize: size,
         fontWeight: bold ? 700 : 500,
         whiteSpace: "nowrap",

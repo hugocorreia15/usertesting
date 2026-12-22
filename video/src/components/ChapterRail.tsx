@@ -101,7 +101,14 @@ export const ChapterRail: React.FC = () => {
                 >
                   {i + 1}
                 </div>
-                {chapter.label}
+                {/* As wide as the label is when bold, so that nothing moves when
+                    the active chapter changes. */}
+                <span style={{ display: "inline-grid" }}>
+                  <span style={{ gridArea: "1 / 1", visibility: "hidden", fontWeight: 800 }}>
+                    {chapter.label}
+                  </span>
+                  <span style={{ gridArea: "1 / 1" }}>{chapter.label}</span>
+                </span>
               </div>
             );
           })}

@@ -2,6 +2,7 @@ import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
 import { EASE_OUT, theme } from "../../theme";
 import { Card } from "../Card";
+import { usePart } from "../Frame";
 import { DEMO } from "../../demo";
 
 const ease = Easing.bezier(...EASE_OUT);
@@ -22,6 +23,7 @@ const fadeUp = (frame: number, start: number) => ({
 /** The question types a task can carry, including on-device media capture. */
 export const QuestionTypes: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
   const frame = useCurrentFrame();
+  const part = usePart();
 
   const items = [
     { label: "Rating", glyph: "★", note: "1 to 5 or 1 to 7" },
@@ -58,8 +60,8 @@ export const QuestionTypes: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
               width: 60,
               height: 60,
               borderRadius: theme.radius.md,
-              backgroundColor: theme.color.primarySoft,
-              color: theme.color.primary,
+              backgroundColor: part.soft,
+              color: part.strong,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -89,6 +91,7 @@ export const QuestionTypes: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
 /** Personal invitation against a shared join link. */
 export const InviteCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
   const frame = useCurrentFrame();
+  const part = usePart();
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 28, width: 880 }}>
@@ -114,7 +117,7 @@ export const InviteCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
             border: `1px solid ${theme.color.border}`,
             fontFamily: theme.font.mono,
             fontSize: 24,
-            color: theme.color.primaryInk,
+            color: theme.color.ink,
           }}
         >
           avalux.pt/join/7QF2-N4KD
@@ -145,7 +148,7 @@ export const InviteCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
               border: `1px solid ${theme.color.border}`,
               fontFamily: theme.font.mono,
               fontSize: 24,
-              color: theme.color.primaryInk,
+              color: theme.color.ink,
             }}
           >
             STUDY-2026
@@ -154,8 +157,8 @@ export const InviteCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
             style={{
               padding: "18px 26px",
               borderRadius: theme.radius.pill,
-              backgroundColor: theme.part.participants.soft,
-              color: theme.part.participants.strong,
+              backgroundColor: part.soft,
+              color: part.ink,
               fontSize: 22,
               fontWeight: 700,
               opacity: interpolate(frame, [delay + 30, delay + 48], [0, 1], {
@@ -179,6 +182,7 @@ export const SeqScale: React.FC<{ delay?: number; chosen?: number }> = ({
   chosen = 6,
 }) => {
   const frame = useCurrentFrame();
+  const part = usePart();
 
   return (
     <Card delay={delay} name="SEQ" style={{ padding: 44, width: 880 }}>
@@ -217,10 +221,10 @@ export const SeqScale: React.FC<{ delay?: number; chosen?: number }> = ({
                 fontFamily: theme.font.mono,
                 fontSize: 32,
                 fontWeight: 700,
-                border: `2px solid ${selected && pick > 0.5 ? theme.color.primary : theme.color.border}`,
+                border: `2px solid ${selected && pick > 0.5 ? part.strong : theme.color.border}`,
                 backgroundColor:
                   selected && pick > 0.5
-                    ? theme.color.primary
+                    ? part.strong
                     : theme.color.card,
                 color:
                   selected && pick > 0.5

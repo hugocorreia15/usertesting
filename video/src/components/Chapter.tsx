@@ -118,6 +118,14 @@ const Beat: React.FC<{
 
   return (
     <AbsoluteFill style={{ opacity }}>
+      {/* Plain ground behind the words: under a drifting shape the eyebrow of
+          a session chapter falls below 4.5 to 1. It fades out inside the
+          frame, so it leaves no edge across the shapes. */}
+      <AbsoluteFill
+        style={{
+          background: `radial-gradient(ellipse 640px 560px at 380px 440px, ${theme.color.ground} 65%, ${theme.color.ground}00 100%)`,
+        }}
+      />
       <div
         style={{
           position: "absolute",
@@ -131,7 +139,7 @@ const Beat: React.FC<{
           gap: 26,
         }}
       >
-        <Eyebrow text={chapterLabel} delay={2} />
+        <Eyebrow text={chapterLabel} delay={2} color={theme.part[part].strong} />
         <Headline
           text={spec.heading}
           delay={6}

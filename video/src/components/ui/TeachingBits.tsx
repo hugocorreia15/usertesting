@@ -2,6 +2,7 @@ import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
 import { EASE_OUT, theme } from "../../theme";
 import { Card, Chip } from "../Card";
+import { usePart } from "../Frame";
 import { DEMO } from "../../demo";
 
 const ease = Easing.bezier(...EASE_OUT);
@@ -19,9 +20,10 @@ export const ReviewFlow: React.FC<{ delay?: number; width?: number }> = ({
   width = 1000,
 }) => {
   const frame = useCurrentFrame();
+  const part = usePart();
   const states = [
     { label: "Draft", note: "the team is writing it", tone: theme.color.inkMuted },
-    { label: "Submitted", note: "waiting for the instructor", tone: theme.color.primary },
+    { label: "Submitted", note: "waiting for the instructor", tone: part.strong },
     { label: "Approved", note: "join links can be created", tone: theme.part.participants.strong },
   ];
 
@@ -69,9 +71,9 @@ export const ReviewFlow: React.FC<{ delay?: number; width?: number }> = ({
           marginTop: 26,
           padding: "20px 22px",
           borderRadius: theme.radius.md,
-          backgroundColor: theme.color.primarySoft,
+          backgroundColor: part.soft,
           fontSize: 21,
-          color: theme.color.primaryInk,
+          color: part.ink,
           opacity: fadeIn(frame, delay + 74),
         }}
       >
@@ -89,6 +91,7 @@ export const ConsentBuilder: React.FC<{ delay?: number; width?: number }> = ({
   width = 1000,
 }) => {
   const frame = useCurrentFrame();
+  const part = usePart();
   const clauses = [
     "Taking part is voluntary",
     "They may stop at any time",
@@ -124,7 +127,7 @@ export const ConsentBuilder: React.FC<{ delay?: number; width?: number }> = ({
                   width: 26,
                   height: 26,
                   borderRadius: 7,
-                  backgroundColor: theme.color.primary,
+                  backgroundColor: part.strong,
                   color: theme.color.white,
                   fontSize: 18,
                   fontWeight: 800,
@@ -246,11 +249,12 @@ export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
         <div style={{ width: 190, fontSize: 17, fontWeight: 700, color: theme.color.inkMuted }}>
           PROJECT
         </div>
-        {cols.map((c) => (
+        {cols.map((c, j) => (
           <div
             key={c}
             style={{
-              flex: 1,
+              // "Merged, 31%" is the one long cell.
+              flex: j === 0 ? 1.35 : 1,
               fontSize: 17,
               fontWeight: 700,
               color: theme.color.inkMuted,
@@ -286,7 +290,7 @@ export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
             <div
               key={j}
               style={{
-                flex: 1,
+                flex: j === 0 ? 1.35 : 1,
                 fontSize: 20,
                 color:
                   cell.includes("warning") || cell === "None" || cell.startsWith("1/4") || cell.startsWith("0/")
@@ -321,6 +325,7 @@ export const SuggestionCard: React.FC<{ delay?: number; width?: number }> = ({
   width = 1000,
 }) => {
   const frame = useCurrentFrame();
+  const part = usePart();
   const groups = [
     { title: DEMO.suggestions[0], meta: "3 sessions, H2, severity 3" },
     { title: DEMO.suggestions[1], meta: "2 sessions, H6, severity 2" },
@@ -381,9 +386,9 @@ export const SuggestionCard: React.FC<{ delay?: number; width?: number }> = ({
           marginTop: 16,
           padding: "18px 22px",
           borderRadius: theme.radius.md,
-          backgroundColor: theme.color.primarySoft,
+          backgroundColor: part.soft,
           fontSize: 20,
-          color: theme.color.primaryInk,
+          color: part.ink,
           opacity: fadeIn(frame, delay + 72),
         }}
       >

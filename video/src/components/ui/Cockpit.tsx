@@ -3,6 +3,7 @@ import { Easing, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { DEMO } from "../../demo";
 import { EASE_OUT, theme } from "../../theme";
 import { Card } from "../Card";
+import { usePart } from "../Frame";
 
 const ease = Easing.bezier(...EASE_OUT);
 
@@ -50,19 +51,21 @@ const formatTimer = (seconds: number) => {
   return `${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}.${tenths}`;
 };
 
-const Glow: React.FC<{ on: boolean }> = ({ on }) =>
-  on ? (
+const Glow: React.FC<{ on: boolean }> = ({ on }) => {
+  const accent = usePart().strong;
+  return on ? (
     <div
       style={{
         position: "absolute",
         inset: -5,
         borderRadius: theme.radius.lg + 5,
-        border: `3px solid ${theme.color.primary}`,
-        boxShadow: theme.shadow.glow,
+        border: `3px solid ${accent}`,
+        boxShadow: `0 0 40px ${accent}47, 0 0 14px ${accent}2e`,
         pointerEvents: "none",
       }}
     />
   ) : null;
+};
 
 const Panel: React.FC<{
   title: string;
@@ -117,6 +120,7 @@ export const Cockpit: React.FC<CockpitProps> = ({
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const part = usePart();
 
   const elapsed =
     timerStart === undefined ? 0 : ((frame - timerStart) / fps) * timerRate;
@@ -191,7 +195,7 @@ export const Cockpit: React.FC<CockpitProps> = ({
           style={{
             height: 9 * scale,
             borderRadius: theme.radius.pill,
-            backgroundColor: theme.color.primarySoft,
+            backgroundColor: part.soft,
             overflow: "hidden",
             marginBottom: 24 * scale,
           }}
@@ -200,7 +204,7 @@ export const Cockpit: React.FC<CockpitProps> = ({
             style={{
               height: "100%",
               width: `${(taskIndex / taskCount) * 100}%`,
-              backgroundColor: theme.color.primary,
+              backgroundColor: part.strong,
               borderRadius: theme.radius.pill,
             }}
           />
@@ -252,7 +256,7 @@ export const Cockpit: React.FC<CockpitProps> = ({
               fontFamily: theme.font.mono,
               fontSize: 86 * scale,
               fontWeight: 700,
-              color: theme.color.primary,
+              color: running ? part.strong : theme.color.ink,
               textAlign: "center",
               letterSpacing: -2 * scale,
             }}
@@ -271,13 +275,12 @@ export const Cockpit: React.FC<CockpitProps> = ({
                 width: 60 * scale,
                 height: 46 * scale,
                 borderRadius: theme.radius.sm,
-                backgroundColor: running
-                  ? theme.color.primary
-                  : theme.color.primarySoft,
+                backgroundColor: running ? theme.color.card : part.strong,
+                border: `1px solid ${running ? theme.color.border : part.strong}`,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: running ? theme.color.white : theme.color.primary,
+                color: running ? theme.color.ink : theme.color.white,
                 fontSize: 22 * scale,
                 fontWeight: 700,
               }}
@@ -309,7 +312,7 @@ export const Cockpit: React.FC<CockpitProps> = ({
                 fontFamily: theme.font.mono,
                 fontSize: 64 * scale,
                 fontWeight: 700,
-                color: theme.color.primary,
+                color: theme.color.ink,
                 minWidth: 70 * scale,
                 textAlign: "center",
                 scale: interpolate(
@@ -458,14 +461,14 @@ export const Cockpit: React.FC<CockpitProps> = ({
                 width: 62 * scale,
                 height: 62 * scale,
                 borderRadius: theme.radius.sm,
-                backgroundColor: theme.color.primarySoft,
+                backgroundColor: `${theme.color.markHesitation}26`,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 fontFamily: theme.font.mono,
                 fontSize: 30 * scale,
                 fontWeight: 700,
-                color: theme.color.primaryInk,
+                color: theme.color.ink,
               }}
             >
               {hesitations}

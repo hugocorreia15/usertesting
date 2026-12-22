@@ -1,4 +1,4 @@
-import React, { createContext } from "react";
+import React, { createContext, useContext } from "react";
 import { AbsoluteFill } from "remotion";
 import type { Part } from "../chapters";
 import { theme } from "../theme";
@@ -6,6 +6,9 @@ import { Motif } from "./Motif";
 
 /** The part of the app the scene around a component is about. */
 export const PartContext = createContext<Part>("neutral");
+
+/** The colours of the page being drawn. */
+export const usePart = () => theme.part[useContext(PartContext)];
 
 /** The ground every scene sits on: brand background, drifting motif, soft vignette. */
 export const Frame: React.FC<{

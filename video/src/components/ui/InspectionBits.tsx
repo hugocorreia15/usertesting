@@ -2,6 +2,7 @@ import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
 import { EASE_OUT, theme } from "../../theme";
 import { Card, Chip } from "../Card";
+import { usePart } from "../Frame";
 import { DEMO } from "../../demo";
 
 const ease = Easing.bezier(...EASE_OUT);
@@ -23,6 +24,7 @@ export const MergeDiagram: React.FC<{ delay?: number; width?: number }> = ({
   width = 980,
 }) => {
   const frame = useCurrentFrame();
+  const part = usePart();
   const merged = fadeIn(frame, delay + 70, 22);
 
   return (
@@ -68,8 +70,8 @@ export const MergeDiagram: React.FC<{ delay?: number; width?: number }> = ({
           marginTop: 24,
           padding: "20px 22px",
           borderRadius: theme.radius.md,
-          border: `2px solid ${theme.color.primary}`,
-          backgroundColor: theme.color.primarySoft,
+          border: `2px solid ${part.strong}`,
+          backgroundColor: part.soft,
           opacity: merged,
           scale: interpolate(frame, [delay + 70, delay + 100], [0.96, 1], {
             extrapolateLeft: "clamp",
@@ -79,7 +81,7 @@ export const MergeDiagram: React.FC<{ delay?: number; width?: number }> = ({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <span style={{ fontSize: 25, fontWeight: 700, color: theme.color.primaryInk }}>
+          <span style={{ fontSize: 25, fontWeight: 700, color: part.ink }}>
             {DEMO.mergedProblem}
           </span>
           <Chip delay={delay + 80} size={16} background={theme.color.white}>
@@ -104,6 +106,7 @@ export const InspectionStats: React.FC<{ delay?: number; width?: number }> = ({
   width = 900,
 }) => {
   const frame = useCurrentFrame();
+  const part = usePart();
   const stats = [
     { value: "23", label: "problems", note: "from 41 findings" },
     { value: "31%", label: "any-two agreement", note: "within the 5 to 65% range" },
@@ -128,7 +131,7 @@ export const InspectionStats: React.FC<{ delay?: number; width?: number }> = ({
               opacity: fadeIn(frame, delay + 18 + i * 14),
             }}
           >
-            <div style={{ fontSize: 52, fontWeight: 800, color: theme.color.primary }}>
+            <div style={{ fontSize: 52, fontWeight: 800, color: part.strong }}>
               {s.value}
             </div>
             <div style={{ fontSize: 22, fontWeight: 600, marginTop: 4 }}>{s.label}</div>
