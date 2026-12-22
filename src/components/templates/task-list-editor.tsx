@@ -305,7 +305,8 @@ function TaskRow({
             Questions{qCount > 0 && ` (${qCount})`}
           </Button>
         </CollapsibleTrigger>
-        <CollapsibleContent className="pt-2">
+        {/* pb-1 keeps the focus ring of the last button from being cut. */}
+        <CollapsibleContent className="pt-2 pb-1">
           <TaskQuestionEditor
             answerCounts={answerCounts}
             questions={task.task_questions}
