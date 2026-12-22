@@ -631,7 +631,7 @@ Five tabs (Tasks, Errors and hesitations, Answers, Questionnaires, Charts); NASA
 "How the session was run" sits under the results, one line per part, each opening to its details.
 Anonymize and delete moved to a "More actions" menu. No migration; help sections Analytics, Co-rating, Reflection, Anonymizing and During-task, and pictures 06, 07, 20, 21, 22, 24, 28 and 30.
 
-### P3.24 Instructor review of a session (BUILT, not published)
+### P3.24 Instructor review of a session: SHIPPED
 The instructor gate answers the protocol once, before the study, and nothing
 let an instructor respond to what a team then did with a participant. A
 completed session in an organization now has a review on its page. The owner of
@@ -641,7 +641,7 @@ two with a reason. The team (whoever ran the session, owns its template, is
 assigned to it or is in its team) replies, or writes first to ask for a review.
 Migration 068 adds `session_review_messages`, the export gains
 `session_reviews`, and help section 13 explains it, with picture 31.
-**Migration 068 has not been applied to production.**
+Applied to production 2026-12-22.
 
 Decisions:
 
@@ -665,12 +665,12 @@ Decisions:
   column (sessions with a decision, pilots left out), says how many sessions wait
   for a reply, pilots included, and links to the oldest.
 
-### P3.25 Problems to GitHub issues (BUILT, not published)
+### P3.25 Problems to GitHub issues: SHIPPED
 A problem under an inspection's After testing can be opened as an issue in the study's or its team's repository: GitHub's own form, filled in and submitted by a person, and the issue's address is kept beside the problem. Avalux holds no token.
 The text is written from an allowlist of facts (title, severity, heuristic, place, counts, task and study names, a link back), never from participants' answers, notes or recordings, and the participants' names, emails, phone numbers and links recognised in it are replaced. The wording can still hold something a participant said, so the dialog asks for it to be read before it is opened, and says so when a model suggested it (`test_problems.assisted`).
 Not caught: something a participant said, a name joined to other letters, a name never recorded in Avalux, participants of another version of the study.
 Migration 069 holds the two `issue_url` columns and `study_session_count`, which keeps the button off unless every session of the study and its participants are visible. A student who reaches the study only through its group usually cannot open issues; the instructor can.
-To do before it is live: apply 069 to production, check that the API answers `study_session_count`, publish.
+069 was applied to production 2026-12-22.
 
 ## Backlog (candidate features, ranked 2026-07-15)
 
