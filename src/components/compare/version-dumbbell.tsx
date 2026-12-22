@@ -3,16 +3,18 @@
 // It lies on its side, task names down the left, so more tasks make it
 // taller, not wider, and it fits a phone without scrolling. The interval of
 // each change is in the table beside it, which is also its table view.
+// The key and the measure's name are drawn inside the chart's svg, so a
+// downloaded figure says which dot is which and what the axis counts.
 
 import { useMemo, type JSX } from "react";
 import {
   CartesianGrid,
-  Legend,
   ReferenceLine,
   ResponsiveContainer,
   Scatter,
   ScatterChart,
   Tooltip,
+  usePlotArea,
   XAxis,
   YAxis,
   type ScatterShapeProps,
@@ -20,14 +22,11 @@ import {
   type YAxisTickContentProps,
 } from "recharts";
 import { ExportableChart } from "@/components/charts/exportable-chart";
-import {
-  CHART_MARGIN,
-  TOP_LEGEND_PROPS,
-  truncateLabel,
-} from "@/components/charts/chart-axis";
+import { CHART_MARGIN, truncateLabel } from "@/components/charts/chart-axis";
 import { CHART_TOOLTIP_PROPS, COLORS } from "@/lib/chart-constants";
 import {
   changeText,
+  TASK_HEADING,
   valueText,
   type ComparisonRow,
   type TaskMeasure,
@@ -77,8 +76,13 @@ export function dumbbellDomain(
 }
 
 const ROW_HEIGHT = 44;
-/** The legend above and the value axis below. */
-const FRAME_HEIGHT = 64;
+/** The key, above the rows. */
+const KEY_HEIGHT = 28;
+/** The value axis below the rows: its ticks, then the measure's name. */
+const AXIS_HEIGHT = 48;
+/** The key above and the value axis below, with the chart's margins: 84 px. */
+const FRAME_HEIGHT =
+  CHART_MARGIN.top + KEY_HEIGHT + AXIS_HEIGHT + CHART_MARGIN.bottom;
 const NAME_WIDTH = 120;
 /** About as many letters as NAME_WIDTH holds at 11 px. */
 const NAME_LETTERS = 18;
@@ -134,6 +138,64 @@ const SERIES = [
     shape: dot(COLORS.after),
   },
 ] as const;
+
+/** Px from the middle of the key to each dot, and from a dot to its word. */
+const KEY_DOT = 10;
+const KEY_WORD = 11;
+
+/**
+ * Before and After, each beside a dot drawn as the chart draws it, centred
+ * over the rows. The words face away from each other, "Before" ending at its
+ * dot and "After" starting at its own, so neither needs its width measured.
+ * It is part of the chart's svg, and so of a downloaded figure.
+ */
+function DumbbellKey() {
+  const plot = usePlotArea();
+  if (!plot) return null;
+  const middle = plot.x + plot.width / 2;
+  const y = plot.y - KEY_HEIGHT / 2;
+  const [before, after] = SERIES;
+  return (
+    <g data-chart-key>
+      <text
+        x={middle - KEY_DOT - KEY_WORD}
+        y={y}
+        dy="0.35em"
+        textAnchor="end"
+        fill="var(--color-foreground)"
+        fontSize={12}
+      >
+        {before.name}
+      </text>
+      <circle
+        cx={middle - KEY_DOT}
+        cy={y}
+        r={5}
+        fill={before.colour}
+        stroke="var(--color-card)"
+        strokeWidth={2}
+      />
+      <circle
+        cx={middle + KEY_DOT}
+        cy={y}
+        r={5}
+        fill={after.colour}
+        stroke="var(--color-card)"
+        strokeWidth={2}
+      />
+      <text
+        x={middle + KEY_DOT + KEY_WORD}
+        y={y}
+        dy="0.35em"
+        textAnchor="start"
+        fill="var(--color-foreground)"
+        fontSize={12}
+      >
+        {after.name}
+      </text>
+    </g>
+  );
+}
 
 /**
  * What hovering a dot shows: the whole task name, each side's value, then
@@ -236,7 +298,13 @@ export function VersionDumbbell({
         width="100%"
         height={data.length * ROW_HEIGHT + FRAME_HEIGHT}
       >
-        <ScatterChart margin={{ ...CHART_MARGIN, right: RIGHT_ROOM }}>
+        <ScatterChart
+          margin={{
+            ...CHART_MARGIN,
+            top: CHART_MARGIN.top + KEY_HEIGHT,
+            right: RIGHT_ROOM,
+          }}
+        >
           <CartesianGrid
             horizontal={false}
             strokeDasharray="3 3"
@@ -248,6 +316,14 @@ export function VersionDumbbell({
             domain={dumbbellDomain(measure)}
             ticks={measure === "seq" ? SEQ_TICKS : undefined}
             unit={AXIS_UNIT[measure]}
+            height={AXIS_HEIGHT}
+            label={{
+              value: TASK_HEADING[measure],
+              position: "insideBottom",
+              offset: 0,
+              fill: "var(--color-muted-foreground)",
+              fontSize: 12,
+            }}
           />
           {/* A scatter chart counts this axis upward; reversed, the first
               row is at the top, as in the table. */}
@@ -263,8 +339,9 @@ export function VersionDumbbell({
           {/* No cursor: in a scatter chart it is a crosshair through the
               other rows, and the hovered dots already show the row. */}
           <Tooltip {...CHART_TOOLTIP_PROPS} cursor={false} content={tooltip} />
-          {/* Before, then After, not in the order of the alphabet. */}
-          <Legend {...TOP_LEGEND_PROPS} itemSorter={null} />
+          {/* In place of a Legend, which recharts draws in HTML outside the
+              svg, where a downloaded figure would lose it. */}
+          <DumbbellKey />
           {data.map((d) => (
             <ReferenceLine
               key={d.key}

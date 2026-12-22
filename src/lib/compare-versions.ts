@@ -272,6 +272,19 @@ export const MEASURES: Record<
 };
 
 /**
+ * What the dots of the chart and the Before and After columns of the task
+ * table hold, as the page and a downloaded chart name it. Time is a typical
+ * time, not the average of the Analytics page, and says so.
+ */
+export const TASK_HEADING: Record<TaskMeasure, string> = {
+  completion: "Completion",
+  time: "Typical time (geometric mean)",
+  errors: "Errors per participant",
+  actions: "Actions per participant",
+  seq: "Ease (SEQ, 1 to 7)",
+};
+
+/**
  * Read an interval of after − before. One that includes no change, an end
  * at exactly 0 included, cannot tell the versions apart. Otherwise the side
  * of 0 it lies on and the direction of the measure decide.

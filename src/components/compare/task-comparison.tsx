@@ -20,6 +20,7 @@ import {
   changeText,
   compareTask,
   intervalText,
+  TASK_HEADING,
   valueText,
   type ComparisonRow,
   type ComparisonSide,
@@ -34,18 +35,6 @@ const MEASURE_OPTIONS: { value: TaskMeasure; label: string }[] = [
   { value: "actions", label: "Actions" },
   { value: "seq", label: "Ease" },
 ];
-
-/**
- * What the dots and the Before and After columns hold. Time is a typical
- * time, not the average of the Analytics page, and says so.
- */
-const HEADING: Record<TaskMeasure, string> = {
-  completion: "Completion",
-  time: "Typical time (geometric mean)",
-  errors: "Errors per participant",
-  actions: "Actions per participant",
-  seq: "Ease (SEQ, 1 to 7)",
-};
 
 function Value({ row, side }: { row: ComparisonRow; side: "before" | "after" }) {
   const text = valueText(row.measure, row[side]);
@@ -104,7 +93,7 @@ export function TaskComparison({
       <Segmented label="Measure" options={MEASURE_OPTIONS} value={measure} onChange={setMeasure} />
       <Card>
         <CardHeader>
-          <CardTitle id="compare-task-measure">{HEADING[measure]}</CardTitle>
+          <CardTitle id="compare-task-measure">{TASK_HEADING[measure]}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           {chart && <VersionDumbbell rows={rows} measure={measure} />}

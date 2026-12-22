@@ -12,6 +12,7 @@ import {
   dumbbellDomain,
   VersionDumbbell,
 } from "../version-dumbbell";
+import { downloadChartSvg, findChartSvg } from "@/lib/chart-export";
 
 // jsdom lays nothing out, so a ResponsiveContainer would measure 0 and draw
 // nothing. A fixed width lets the chart be drawn and read.
@@ -216,11 +217,11 @@ describe("VersionDumbbell", () => {
   const num = (el: Element, attribute: string) =>
     Number(el.getAttribute(attribute));
 
-  it("is as tall as its rows: 44 px a task and 64 for the rest", () => {
+  it("is as tall as its rows: 44 px a task and 84 for the key, the axis and its name", () => {
     const { container } = chart();
     // Three rows have values on both sides.
     expect(surface(container)?.getAttribute("height")).toBe(
-      String(3 * 44 + 64),
+      String(3 * 44 + 84),
     );
   });
 
@@ -230,10 +231,10 @@ describe("VersionDumbbell", () => {
       ".recharts-xAxis line.recharts-cartesian-axis-line",
     )!;
     const before = container.querySelector(
-      'circle[r="5"][fill="var(--color-version-before)"]',
+      '.recharts-scatter-symbol circle[r="5"][fill="var(--color-version-before)"]',
     )!;
     const after = container.querySelector(
-      'circle[r="5"][fill="var(--color-version-after)"]',
+      '.recharts-scatter-symbol circle[r="5"][fill="var(--color-version-after)"]',
     )!;
     expect(num(before, "cx")).toBeCloseTo(num(axis, "x1"));
     expect(num(after, "cx")).toBeCloseTo(num(axis, "x2"));
@@ -268,7 +269,7 @@ describe("VersionDumbbell", () => {
   it("draws a Before and an After dot for each row, in their colours", () => {
     const { container } = chart();
     const dots = (colour: string) =>
-      container.querySelectorAll(`circle[r="5"][fill="${colour}"]`);
+      container.querySelectorAll(`.recharts-scatter-symbol circle[r="5"][fill="${colour}"]`);
     expect(dots("var(--color-version-before)")).toHaveLength(3);
     expect(dots("var(--color-version-after)")).toHaveLength(3);
   });
@@ -279,7 +280,7 @@ describe("VersionDumbbell", () => {
       ...container.querySelectorAll(".recharts-reference-line line"),
     ];
     const dots = (colour: string) => [
-      ...container.querySelectorAll(`circle[r="5"][fill="${colour}"]`),
+      ...container.querySelectorAll(`.recharts-scatter-symbol circle[r="5"][fill="${colour}"]`),
     ];
     const before = dots("var(--color-version-before)");
     const after = dots("var(--color-version-after)");
@@ -294,14 +295,101 @@ describe("VersionDumbbell", () => {
     });
   });
 
-  it("names the two series in its legend, Before first", () => {
+  /** The words a reader sees in an svg: every text but the titles shown on hover. */
+  const words = (svg: Element) =>
+    [...svg.querySelectorAll("text")].map((t) =>
+      [...t.childNodes]
+        .filter((n) => n.nodeName !== "title")
+        .map((n) => n.textContent)
+        .join("")
+        .trim(),
+    );
+
+  it("keys Before and After inside the chart, each beside a dot in its colour, Before first", () => {
     const { container } = chart();
-    const legend = container.querySelector(".recharts-legend-wrapper");
+    const key = surface(container)!.querySelector("[data-chart-key]")!;
+    expect(key).toBeTruthy();
+    expect(words(key)).toEqual(["Before", "After"]);
     expect(
-      [...legend!.querySelectorAll(".recharts-legend-item-text")].map(
-        (t) => t.textContent,
-      ),
-    ).toEqual(["Before", "After"]);
+      [...key.querySelectorAll("circle")].map((c) => c.getAttribute("fill")),
+    ).toEqual(["var(--color-version-before)", "var(--color-version-after)"]);
+    // Each word sits on its own side, next to its own dot.
+    const [beforeText, afterText] = [...key.querySelectorAll("text")];
+    const [beforeDot, afterDot] = [...key.querySelectorAll("circle")];
+    expect(beforeText.getAttribute("text-anchor")).toBe("end");
+    expect(afterText.getAttribute("text-anchor")).toBe("start");
+    expect(num(beforeText, "x")).toBeLessThan(num(beforeDot, "cx"));
+    expect(num(beforeDot, "cx")).toBeLessThan(num(afterDot, "cx"));
+    expect(num(afterDot, "cx")).toBeLessThan(num(afterText, "x"));
+    // Above the rows, not over them.
+    const firstRow = container.querySelector('.recharts-scatter-symbol circle[r="5"]');
+    expect(num(beforeDot, "cy")).toBeLessThan(num(firstRow!, "cy") - 22);
+  });
+
+  it("has one key only, so the page does not show a second one in HTML", () => {
+    const { container } = chart();
+    expect(container.querySelector(".recharts-legend-wrapper")).toBeNull();
+  });
+
+  it.each<[TaskMeasure, string]>([
+    ["completion", "Completion"],
+    ["time", "Typical time (geometric mean)"],
+    ["errors", "Errors per participant"],
+    ["actions", "Actions per participant"],
+    ["seq", "Ease (SEQ, 1 to 7)"],
+  ])("names %s under its value axis", (measure, name) => {
+    const { container } = chart(rows, measure);
+    const label = surface(container)!.querySelector("text.recharts-label")!;
+    expect(label.textContent).toBe(name);
+    // Below the axis's own numbers.
+    const ticks = [...surface(container)!.querySelectorAll("text.recharts-cartesian-axis-tick-value")];
+    expect(ticks.length).toBeGreaterThan(1);
+    for (const tick of ticks) expect(num(label, "y")).toBeGreaterThan(num(tick, "y") + 16);
+  });
+
+  it("writes the key and the measure's name into the downloaded SVG", async () => {
+    const { container } = chart(rows, "errors");
+    const blobs: Blob[] = [];
+    const saved = {
+      createObjectURL: Object.getOwnPropertyDescriptor(URL, "createObjectURL"),
+      revokeObjectURL: Object.getOwnPropertyDescriptor(URL, "revokeObjectURL"),
+    };
+    // The file is caught on its way to an object URL, and no link is followed.
+    Object.assign(URL, {
+      createObjectURL: (blob: Blob) => {
+        blobs.push(blob);
+        return "blob:chart";
+      },
+      revokeObjectURL: () => {},
+    });
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    try {
+      downloadChartSvg(container, "compare-errors");
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(blobs).toHaveLength(1);
+      // jsdom's serializer writes xmlns twice, which an XML parser refuses;
+      // the HTML parser reads the svg as a page that shows it would.
+      const file = new DOMParser().parseFromString(
+        await blobs[0].text(),
+        "text/html",
+      );
+      const svg = file.querySelector("svg")!;
+      expect(svg.getAttribute("class")).toBe("recharts-surface");
+      const seen = words(svg);
+      expect(seen).toContain("Before");
+      expect(seen).toContain("After");
+      expect(seen).toContain("Errors per participant");
+      // The download is the chart's own svg, the one that holds the key.
+      expect(findChartSvg(container)!.querySelector("[data-chart-key]")).toBeTruthy();
+    } finally {
+      click.mockRestore();
+      for (const [name, descriptor] of Object.entries(saved)) {
+        if (descriptor) Object.defineProperty(URL, name, descriptor);
+        else Reflect.deleteProperty(URL, name);
+      }
+    }
   });
 
   it("offers the chart for download, named after the measure", () => {
