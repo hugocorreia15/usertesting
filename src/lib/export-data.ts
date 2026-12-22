@@ -527,18 +527,18 @@ export function buildExportTables(
       .map((f) => [f.inspection_id, f.evaluator_id, f.heuristic_id, f.location, f.description, f.severity, f.problem_id, f.created_at]),
   };
   const inspectionProblemsT: ExportTable = {
-    headers: ["inspection_id", "problem_id", "title", "heuristic_id", "agreed_severity", "test_outcome", "assisted"],
+    headers: ["inspection_id", "problem_id", "title", "heuristic_id", "agreed_severity", "test_outcome", "assisted", "issue_url"],
     rows: inspectionProblems
       .filter((p) => inspectionIds.has(p.inspection_id))
-      .map((p) => [p.inspection_id, p.id, p.title, p.heuristic_id, p.agreed_severity, p.test_outcome, p.assisted ? 1 : 0]),
+      .map((p) => [p.inspection_id, p.id, p.title, p.heuristic_id, p.agreed_severity, p.test_outcome, p.assisted ? 1 : 0, p.issue_url ?? null]),
   };
 
   // After testing: problems only testing found, and every problem's evidence.
   const testProblemsT: ExportTable = {
-    headers: ["test_problem_id", "title", "severity", "heuristic_id", "created_at"],
+    headers: ["test_problem_id", "title", "severity", "heuristic_id", "created_at", "issue_url"],
     rows: testProblems
       .filter((t) => t.template_id === template.id)
-      .map((t) => [t.id, t.title, t.severity, t.heuristic_id, t.created_at]),
+      .map((t) => [t.id, t.title, t.severity, t.heuristic_id, t.created_at, t.issue_url ?? null]),
   };
   const problemEvidenceT: ExportTable = {
     headers: ["problem_kind", "problem_id", "session_id", "created_at"],

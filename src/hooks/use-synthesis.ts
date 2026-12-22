@@ -108,3 +108,30 @@ export async function fetchSynthesisForExport(templateId: string) {
     problemEvidence: (evidence.data ?? []) as ProblemEvidence[],
   };
 }
+
+export type LinkIssueInput =
+  | { kind: "predicted"; problemId: string; inspectionId: string; issueUrl: string | null }
+  | { kind: "test_only"; problemId: string; templateId: string; issueUrl: string | null };
+
+/** Keeps the address of a problem's issue (migration 069), or removes it with null. */
+export function useLinkProblemIssue() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: LinkIssueInput) => {
+      const { data, error } = await supabase
+        .from(input.kind === "predicted" ? "inspection_problems" : "test_problems")
+        .update({ issue_url: input.issueUrl })
+        .eq("id", input.problemId)
+        .select("id");
+      if (error) throw error;
+      // An update that row level security refuses changes no row and is no error.
+      if (!data?.length) {
+        throw new Error("Could not link the issue. You may no longer have access to this problem.");
+      }
+    },
+    onSuccess: (_, v) =>
+      qc.invalidateQueries({
+        queryKey: v.kind === "predicted" ? ["inspection", v.inspectionId] : key(v.templateId),
+      }),
+  });
+}

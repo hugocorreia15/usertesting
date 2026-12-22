@@ -482,6 +482,24 @@ describe("buildExportTables", () => {
     expect(tables.inspection_problems.rows[0]).toContain("No feedback on save");
   });
 
+  it("exports the issue link of each problem", () => {
+    const url = "https://github.com/acme/ticket-app/issues/12";
+    const predicted = { inspection_id: "i1", title: "No feedback on save", notes: null, heuristic_id: null, agreed_severity: 3, sort_order: 0, test_outcome: "confirmed" as const, outcome_note: null, assisted: false, created_at: "c" };
+    const testOnly = { template_id: "t1", title: "Unpredicted", severity: 2, heuristic_id: null, note: null, created_by: null, created_at: "c" };
+    const t = buildExportTables(fakeTemplate(), [fakeSession()], {
+      inspections: [
+        { id: "i1", template_id: "t1", heuristic_set_id: null, subject_kind: "own", subject_name: "Prototype", subject_url: null, status: "closed", created_by: null, created_at: "c", collection_closed_at: "x", closed_at: "y" },
+      ],
+      inspectionProblems: [{ ...predicted, id: "p1", issue_url: url }, { ...predicted, id: "p2" }],
+      testProblems: [{ ...testOnly, id: "tp1", issue_url: url }, { ...testOnly, id: "tp2" }],
+    });
+    for (const table of [t.inspection_problems, t.test_problems]) {
+      expect(table.headers[table.headers.length - 1]).toBe("issue_url");
+      expect(table.rows.map((r) => r[table.headers.length - 1])).toEqual([url, null]);
+      expect(table.rows.every((r) => r.length === table.headers.length)).toBe(true);
+    }
+  });
+
   it("labels each piece of evidence with the kind of problem it supports", () => {
     const t = buildExportTables(fakeTemplate(), [fakeSession()], {
       testProblems: [

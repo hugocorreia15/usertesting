@@ -103,6 +103,8 @@ export interface InspectionProblem {
   /** Created by accepting a model suggestion (migration 058). */
   assisted: boolean;
   created_at: string;
+  /** Address of its issue in the team's tracker (migration 069). */
+  issue_url?: string | null;
 }
 
 /** A model's proposal during consolidation, kept as made (migration 058). */
@@ -138,6 +140,8 @@ export interface TestProblem {
   note: string | null;
   created_by: string | null;
   created_at: string;
+  /** Address of its issue in the team's tracker (migration 069). */
+  issue_url?: string | null;
 }
 
 /** A session in which a predicted or test-only problem was seen. */

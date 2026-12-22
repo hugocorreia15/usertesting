@@ -362,6 +362,26 @@ export function useGroup(groupId: string | undefined) {
   });
 }
 
+/** The team's repository (migration 057), or null when the viewer may not read the team. */
+export function useGroupRepoUrl(groupId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["org-group", groupId, "repo"],
+    enabled: !!groupId,
+    retry: false,
+    queryFn: async () => {
+      // A student assigned to the template need not be in the group, and row
+      // level security then returns no row.
+      const { data, error } = await supabase
+        .from("org_groups")
+        .select("repo_url")
+        .eq("id", groupId!)
+        .maybeSingle();
+      if (error) throw error;
+      return (data?.repo_url ?? null) as string | null;
+    },
+  });
+}
+
 export function useGroupTemplates(groupId: string | undefined) {
   return useQuery({
     queryKey: ["group-templates", groupId],
