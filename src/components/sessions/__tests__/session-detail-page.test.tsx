@@ -383,4 +383,149 @@ describe("the session page", () => {
     expect(screen.getByRole("link", { name: "Co-rate" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Live Mode" })).toBeNull();
   });
+
+  it("shows the session's badges in one row, and its notes", () => {
+    Object.assign(world.session, {
+      is_pilot: true,
+      task_order_strategy: "latin_square",
+      notes: "Rita used her own phone for the second half.",
+    });
+    renderPage();
+    const row = within(screen.getByText("Completed").parentElement!);
+    expect(row.getByText("Pilot")).toBeTruthy();
+    expect(row.getByRole("button", { name: /Consent accepted/ })).toBeTruthy();
+    expect(row.getByText(/^Started: /)).toBeTruthy();
+    expect(row.getByText(/^Completed: /)).toBeTruthy();
+    expect(row.getByText("Task order: Latin square")).toBeTruthy();
+    expect(screen.getByText("Notes:").parentElement!.textContent).toBe(
+      "Notes: Rita used her own phone for the second half.",
+    );
+  });
+
+  it("shows the join link only on a session with a join code", () => {
+    renderPage();
+    expect(screen.queryByText("Participant Join Link")).toBeNull();
+    cleanup();
+
+    world.session.join_code = "THERMO1";
+    renderPage();
+    expect(screen.getByText("Participant Join Link")).toBeTruthy();
+    expect(screen.getByText(/\/join\/THERMO1$/)).toBeTruthy();
+  });
+
+  it("shows how the session was run above the tabs once it is completed", () => {
+    renderPage();
+    expect(before(screen.getByText("How the session was run"), screen.getByRole("tablist"))).toBe(true);
+    cleanup();
+
+    Object.assign(world.session, { status: "planned", started_at: null, completed_at: null });
+    renderPage();
+    expect(screen.queryByText("How the session was run")).toBeNull();
+  });
+
+  it("puts the timeline, the auto-captured events and the charts on Task Results", () => {
+    world.autoEvents = [
+      { id: "ae1", session_id: "s1", event_type: "click", occurred_at: "2026-03-12T10:01:00.000Z", path: "/", detail: null, created_at: AT },
+      { id: "ae2", session_id: "s1", event_type: "keydown", occurred_at: "2026-03-12T10:03:00.000Z", path: "/", detail: null, created_at: AT },
+    ];
+    renderPage();
+    const panel = within(screen.getByRole("tabpanel", { name: "Task Results" }));
+    expect(panel.getByText("Event Timeline")).toBeTruthy();
+    expect(panel.getByText("Auto-captured events")).toBeTruthy();
+    expect(panel.getByText("Task Completion Status")).toBeTruthy();
+    expect(panel.getByText("Task Performance Radar")).toBeTruthy();
+  });
+
+  it("lists a hesitation with its note and time", () => {
+    renderPage();
+    openTab("Hesitations");
+    const panel = within(screen.getByRole("tabpanel"));
+    expect(panel.getByText("Create a weekday heating schedule")).toBeTruthy();
+    expect(panel.getByText("Scrolled the schedule")).toBeTruthy();
+    expect(panel.getByText("12.0s")).toBeTruthy();
+  });
+
+  it("says when there are no task or interview answers", () => {
+    renderPage();
+    openTab("Questions");
+    expect(within(screen.getByRole("tabpanel")).getByText("No question answers recorded yet.")).toBeTruthy();
+    openTab("Interview");
+    expect(within(screen.getByRole("tabpanel")).getByText("No interview questions.")).toBeTruthy();
+  });
+
+  it("shows a task's answer on Questions and an interview answer on Interview", () => {
+    const tr = world.session.task_results[2];
+    tr.template_tasks.task_questions = [
+      {
+        id: "q-hard",
+        task_id: "task-2",
+        sort_order: 0,
+        question_text: "What made the schedule hard to set?",
+        question_type: "open",
+        options: null,
+        rating_min: null,
+        rating_max: null,
+        created_at: AT,
+        answer_timing: "after",
+      },
+    ];
+    tr.task_question_answers = [
+      {
+        id: "ans-hard",
+        task_result_id: "tr-2",
+        question_id: "q-hard",
+        answer_text: "The days were hidden behind a menu",
+        selected_options: null,
+        rating_value: null,
+        media_url: null,
+        created_at: AT,
+      },
+    ];
+    world.session.interview_answers = [
+      {
+        id: "ia-1",
+        session_id: "s1",
+        question_id: "iq-1",
+        answer_text: "I would look for a weekly view",
+        created_at: AT,
+        template_questions: { question_text: "Where did you expect the schedule to be?" },
+      },
+    ];
+    renderPage();
+
+    openTab("Questions");
+    let panel = within(screen.getByRole("tabpanel"));
+    expect(panel.getByText("Create a weekday heating schedule")).toBeTruthy();
+    expect(panel.getByText("What made the schedule hard to set?")).toBeTruthy();
+    expect(panel.getByText("The days were hidden behind a menu")).toBeTruthy();
+
+    openTab("Interview");
+    panel = within(screen.getByRole("tabpanel"));
+    expect(panel.getByText("Where did you expect the schedule to be?")).toBeTruthy();
+    expect(panel.getByText("I would look for a weekly view")).toBeTruthy();
+  });
+
+  it("puts Edit Data, Anonymize and Delete in the header", () => {
+    renderPage();
+    const actions = within(screen.getByTestId("actions"));
+    expect(actions.getByRole("link", { name: "Edit Data" })).toBeTruthy();
+    expect(actions.getByRole("button", { name: "Anonymize" })).toBeTruthy();
+    expect(actions.getByRole("button", { name: "Delete this session and everything recorded in it" })).toBeTruthy();
+    cleanup();
+
+    // An anonymous participant has nothing left to anonymize.
+    world.session.participants.is_anonymous = true;
+    renderPage();
+    expect(within(screen.getByTestId("actions")).queryByRole("button", { name: "Anonymize" })).toBeNull();
+  });
+
+  it("offers Observe only while the session is in progress", () => {
+    renderPage();
+    expect(within(screen.getByTestId("actions")).queryByRole("link", { name: "Observe" })).toBeNull();
+    cleanup();
+
+    Object.assign(world.session, { status: "in_progress", completed_at: null });
+    renderPage();
+    expect(within(screen.getByTestId("actions")).getByRole("link", { name: "Observe" })).toBeTruthy();
+  });
 });
