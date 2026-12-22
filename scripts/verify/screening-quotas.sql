@@ -6,12 +6,15 @@
 --
 -- The property under test is that a link lets in the people it was set up for
 -- and no more of them than it asked for, that somebody turned away leaves
--- nothing behind but a number, and that a participant cannot read which answers
--- are accepted or how many of each are wanted.
+-- nothing behind but a number, that a participant cannot read which answers are
+-- accepted or how many of each are wanted, and that nobody, the owner included,
+-- reads the places taken one by one.
 --
 --   main      asks "ZZ bus"; accepts Every day (no limit) and Never (limit 2);
 --             five people in all
 --   empty     asks the same, and its accepted answers were deleted
+--   both      asks "ZZ app" and then "ZZ bus"; accepts Yes (limit 1), and Every
+--             day (limit 1) or Never (no limit)
 --   inactive, expired    screen nobody, and are closed
 --   single    no questions, one person: the path of a personal link
 --   total     no questions, two people
@@ -36,7 +39,7 @@ GRANT ALL ON _fx TO anon, authenticated;
 DO $fx$
 DECLARE
   v_a uuid; v_b uuid; v_tpl uuid; v_tpl2 uuid; v_bus uuid; v_text uuid; v_foreign uuid;
-  v_id uuid; v_day uuid; v_never uuid; v_tag text := substr(md5(random()::text), 1, 8);
+  v_app uuid; v_id uuid; v_day uuid; v_never uuid; v_tag text := substr(md5(random()::text), 1, 8);
 BEGIN
   SELECT id INTO v_a FROM auth.users ORDER BY created_at LIMIT 1;
   SELECT id INTO v_b FROM auth.users WHERE id <> v_a ORDER BY created_at LIMIT 1;
@@ -48,6 +51,9 @@ BEGIN
     RETURNING id INTO v_bus;
   INSERT INTO template_participant_fields (template_id, label, field_type, sort_order)
     VALUES (v_tpl, 'ZZ city', 'text', 1) RETURNING id INTO v_text;
+  -- Shares the option Never with ZZ bus, where a link may accept it.
+  INSERT INTO template_participant_fields (template_id, label, field_type, options, sort_order)
+    VALUES (v_tpl, 'ZZ app', 'select', '["Yes", "No", "Never"]', 2) RETURNING id INTO v_app;
   INSERT INTO template_participant_fields (template_id, label, field_type, options, sort_order)
     VALUES (v_tpl2, 'ZZ bus', 'select', '["Every day"]', 0) RETURNING id INTO v_foreign;
 
@@ -71,8 +77,19 @@ BEGIN
   INSERT INTO _fx VALUES ('empty', v_id::text);
 
   INSERT INTO session_invitations (template_id, user_id, code, evaluator_name,
+                                   selected_task_ids, screening_field_ids)
+    VALUES (v_tpl, v_a, 'zzscb' || v_tag, 'ZZ evaluator', '{}', ARRAY[v_app, v_bus])
+    RETURNING id INTO v_id;
+  INSERT INTO invitation_accepted_answers (invitation_id, field_id, answer, cap)
+    VALUES (v_id, v_app, 'Yes', 1), (v_id, v_bus, 'Every day', 1), (v_id, v_bus, 'Never', NULL);
+  INSERT INTO _fx VALUES ('both', v_id::text), ('app', v_app::text);
+
+  INSERT INTO session_invitations (template_id, user_id, code, evaluator_name,
                                    selected_task_ids, is_active)
-    VALUES (v_tpl, v_a, 'zzsci' || v_tag, 'ZZ evaluator', '{}', false);
+    VALUES (v_tpl, v_a, 'zzsci' || v_tag, 'ZZ evaluator', '{}', false) RETURNING id INTO v_id;
+  -- Somebody took a place before it was closed.
+  INSERT INTO invitation_claims (invitation_id, attempt_id, answer_ids)
+    VALUES (v_id, '00000000-0000-4000-8000-000000000001', '{}');
   INSERT INTO session_invitations (template_id, user_id, code, evaluator_name,
                                    selected_task_ids, expires_at)
     VALUES (v_tpl, v_a, 'zzscx' || v_tag, 'ZZ evaluator', '{}', now() - interval '1 minute');
@@ -118,12 +135,18 @@ CREATE FUNCTION pg_temp.zz_bus(p_answer text) RETURNS jsonb
   SELECT jsonb_build_object((SELECT v FROM pg_temp._fx WHERE k = 'bus'), p_answer);
 $$;
 
+CREATE FUNCTION pg_temp.zz_both(p_app text, p_bus text) RETURNS jsonb
+  LANGUAGE sql AS $$
+  SELECT pg_temp.zz_bus(p_bus) || jsonb_build_object((SELECT v FROM pg_temp._fx WHERE k = 'app'), p_app);
+$$;
+
 -- ── as a participant without an account, holding the code ───
 SET LOCAL ROLE anon;
 
 DO $anon$
 DECLARE
-  v_out text; v_before text; v_after text; v_a1 uuid := gen_random_uuid(); n int; v_bad text;
+  v_out text; v_before text; v_after text; v_a1 uuid := gen_random_uuid();
+  v_never uuid := gen_random_uuid(); v_last uuid := gen_random_uuid(); n int; v_bad text;
 BEGIN
   PERFORM set_config('request.jwt.claims', '{}', true);
   PERFORM set_config('request.headers', json_build_object('x-invite-code',
@@ -174,7 +197,7 @@ BEGIN
          THEN 'PASS' ELSE 'FAIL' END, v_out || ' ' || v_after);
 
   -- ── 7, 8. a group that is full ────────────────────────────
-  v_out := concat_ws(',', pg_temp.zz_screen('m', pg_temp.zz_bus('Never'), gen_random_uuid(), true),
+  v_out := concat_ws(',', pg_temp.zz_screen('m', pg_temp.zz_bus('Never'), v_never, true),
     pg_temp.zz_screen('m', pg_temp.zz_bus('Never'), gen_random_uuid(), true),
     pg_temp.zz_screen('m', pg_temp.zz_bus('Never'), gen_random_uuid(), true));
   v_after := pg_temp.zz_state('main');
@@ -191,7 +214,7 @@ BEGIN
 
   -- ── 9. the link as a whole ────────────────────────────────
   v_out := concat_ws(',', pg_temp.zz_screen('m', pg_temp.zz_bus('Every day'), gen_random_uuid(), true),
-    pg_temp.zz_screen('m', pg_temp.zz_bus('Every day'), gen_random_uuid(), true),
+    pg_temp.zz_screen('m', pg_temp.zz_bus('Every day'), v_last, true),
     pg_temp.zz_screen('m', pg_temp.zz_bus('Every day'), gen_random_uuid(), true),
     pg_temp.zz_screen('m', pg_temp.zz_bus('Every day'), NULL, false));
   v_after := pg_temp.zz_state('main');
@@ -200,13 +223,53 @@ BEGIN
           AND v_after = 'claims=5 responses=5 active=t out=6 full=2'
          THEN 'PASS' ELSE 'FAIL' END, v_out || ' ' || v_after);
 
+  -- ── 21, 22. on the full link ──────────────────────────────
+  -- A retry is told what it was told before: by whoever took the last place, and
+  -- by somebody of the group that has been full since check 7.
+  v_out := concat_ws(',', pg_temp.zz_screen('m', pg_temp.zz_bus('Every day'), v_last, true),
+    pg_temp.zz_screen('m', pg_temp.zz_bus('Never'), v_never, true));
+  v_after := pg_temp.zz_state('main');
+  INSERT INTO _result VALUES (21, 'a retry keeps its place when the link and the group are full',
+    CASE WHEN v_out = 'admitted,admitted' AND v_after = 'claims=5 responses=5 active=t out=6 full=2'
+         THEN 'PASS' ELSE 'FAIL' END, v_out || ' ' || v_after);
+
+  -- The answer first, then the group, then the link.
+  v_out := concat_ws(',', pg_temp.zz_screen('m', pg_temp.zz_bus('Every week'), gen_random_uuid(), true),
+    pg_temp.zz_screen('m', pg_temp.zz_bus('Never'), gen_random_uuid(), true));
+  v_after := pg_temp.zz_state('main');
+  INSERT INTO _result VALUES (22, 'a full link still says when it is the answer, or the group',
+    CASE WHEN v_out = 'not_eligible,group_full' AND v_after = 'claims=5 responses=5 active=t out=7 full=3'
+         THEN 'PASS' ELSE 'FAIL' END, v_out || ' ' || v_after);
+
+  -- ── 23, 24. two questions ─────────────────────────────────
+  -- Wrong second answer; a first answer accepted only for the other question;
+  -- both wrong, which counts one person and not two; an answer missing.
+  v_out := concat_ws(',', pg_temp.zz_screen('b', pg_temp.zz_both('Yes', 'Every week'), gen_random_uuid(), true),
+    pg_temp.zz_screen('b', pg_temp.zz_both('Never', 'Every day'), gen_random_uuid(), true),
+    pg_temp.zz_screen('b', pg_temp.zz_both('No', 'Every week'), gen_random_uuid(), true),
+    pg_temp.zz_screen('b', pg_temp.zz_bus('Every day'), gen_random_uuid(), true));
+  v_after := pg_temp.zz_state('both');
+  INSERT INTO _result VALUES (23, 'with two questions both answers have to be accepted',
+    CASE WHEN v_out = 'not_eligible,not_eligible,not_eligible,not_eligible'
+          AND v_after = 'claims=0 responses=0 active=t out=4 full=0'
+         THEN 'PASS' ELSE 'FAIL' END, v_out || ' ' || v_after);
+
+  -- The first question is full and the second has no limit, then both are full.
+  -- What the claim and the counters hold is judged below, out of anon's sight.
+  v_out := concat_ws(',', pg_temp.zz_screen('b', pg_temp.zz_both('Yes', 'Every day'), gen_random_uuid(), true),
+    pg_temp.zz_screen('b', pg_temp.zz_both('Yes', 'Never'), gen_random_uuid(), true),
+    pg_temp.zz_screen('b', pg_temp.zz_both('Yes', 'Every day'), gen_random_uuid(), true));
+  INSERT INTO _fx VALUES ('out24', v_out || ' ' || pg_temp.zz_state('both'));
+
   -- ── 10. links that are closed ─────────────────────────────
+  -- The second is a retry, on a link closed since.
   v_out := concat_ws(',', pg_temp.zz_screen('i', '{}', NULL, false),
+    pg_temp.zz_screen('i', '{}', '00000000-0000-4000-8000-000000000001', true),
     pg_temp.zz_screen('x', '{}', gen_random_uuid(), true),
     pg_temp.zz_screen('-no-such-link-', '{}', NULL, false),
     public.screen_invitation(NULL, '{}', NULL, false));
   INSERT INTO _result VALUES (10, 'an inactive, a past and an unknown link are closed',
-    CASE WHEN v_out = 'closed,closed,closed,closed' THEN 'PASS' ELSE 'FAIL' END, v_out);
+    CASE WHEN v_out = 'closed,closed,closed,closed,closed' THEN 'PASS' ELSE 'FAIL' END, v_out);
 
   -- ── 11. a link whose accepted answers are gone ────────────
   v_out := concat_ws(',', pg_temp.zz_screen('e', pg_temp.zz_bus('Every day'), NULL, false),
@@ -273,16 +336,38 @@ BEGIN
   END;
 
   -- ── 19. a total without questions ─────────────────────────
-  v_out := concat_ws(',', pg_temp.zz_screen('t', '{}', gen_random_uuid(), true),
+  -- The first attempt id already has a place on another link, which is not one
+  -- on this link: were it taken for a retry, the third would get in.
+  v_out := concat_ws(',', pg_temp.zz_screen('t', '{}', v_a1, true),
     pg_temp.zz_screen('t', '{}', gen_random_uuid(), true),
     pg_temp.zz_screen('t', '{}', gen_random_uuid(), true));
   v_after := pg_temp.zz_state('total');
   INSERT INTO _fx VALUES ('out19', v_out || ' ' || v_after);
+
+  -- ── 27. what anon may not call ────────────────────────────
+  v_bad := '';
+  BEGIN
+    PERFORM * FROM public.invitation_answer_counts((SELECT v::uuid FROM _fx WHERE k = 'main'));
+    v_bad := v_bad || 'counts called ';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.owns_invitation(gen_random_uuid());
+    v_bad := v_bad || 'owns_invitation called ';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.accepted_answer_fits(gen_random_uuid(), gen_random_uuid(), 'x');
+    v_bad := v_bad || 'accepted_answer_fits called ';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  INSERT INTO _result VALUES (27, 'a participant cannot ask for the counts, nor call the helpers',
+    CASE WHEN v_bad = '' THEN 'PASS' ELSE 'FAIL' END, coalesce(nullif(v_bad, ''), 'three refused'));
 END $anon$;
 
 RESET ROLE;
 
--- What a claim holds, and check 19, which anon cannot see for itself.
+-- What a claim holds, and checks 19 and 24, which anon cannot see for itself.
 DO $claims$
 DECLARE v_ids uuid[]; n int; v_out text;
 BEGIN
@@ -294,15 +379,35 @@ BEGIN
      WHERE seq = 5;
   END IF;
 
-  -- zz_state adds the groups of a link together; both refusals and two of the
+  -- zz_state adds the groups of a link together; the three refusals and two of the
   -- claims belong to Never.
   SELECT format('Never: full=%s claims=%s', a.full_count,
            (SELECT count(*) FROM invitation_claims c
              WHERE c.invitation_id = a.invitation_id AND a.id = ANY (c.answer_ids)))
     INTO v_out FROM invitation_accepted_answers a WHERE a.id = (SELECT v::uuid FROM _fx WHERE k = 'never');
-  IF v_out <> 'Never: full=2 claims=2' THEN
-    UPDATE _result SET outcome = 'FAIL', detail = v_out WHERE seq IN (7, 8);
+  IF v_out <> 'Never: full=3 claims=2' THEN
+    UPDATE _result SET outcome = 'FAIL', detail = v_out WHERE seq IN (7, 8, 22);
   END IF;
+
+  -- One claim with both answers, and the refusals counted on the first question.
+  SELECT (SELECT v FROM _fx WHERE k = 'out24') || '; claim: '
+         || (SELECT string_agg(a.answer, '+' ORDER BY m.n)
+               FROM invitation_claims c, unnest(c.answer_ids) WITH ORDINALITY AS m(id, n)
+               JOIN invitation_accepted_answers a ON a.id = m.id
+              WHERE c.invitation_id = b.v::uuid)
+         || '; full: '
+         || (SELECT string_agg(a.answer || '=' || a.full_count, ' ' ORDER BY a.answer)
+               FROM invitation_accepted_answers a WHERE a.invitation_id = b.v::uuid)
+    INTO v_out FROM _fx b WHERE b.k = 'both';
+  INSERT INTO _result VALUES (24, 'with two questions each limit holds, and a claim has both answers',
+    CASE WHEN v_out = 'admitted,group_full,group_full claims=1 responses=1 active=t out=4 full=2; '
+                   || 'claim: Yes+Every day; full: Every day=0 Never=0 Yes=2'
+         THEN 'PASS' ELSE 'FAIL' END, v_out);
+
+  -- Nothing in a claim but the link, the attempt and the answers.
+  INSERT INTO _fx SELECT 'claim_columns', string_agg(attname, ',' ORDER BY attname)
+    FROM pg_attribute
+   WHERE attrelid = 'public.invitation_claims'::regclass AND attnum > 0 AND NOT attisdropped;
 
   SELECT count(*) INTO n FROM invitation_claims
    WHERE invitation_id = (SELECT v::uuid FROM _fx WHERE k = 'total') AND answer_ids = '{}';
@@ -326,8 +431,12 @@ BEGIN
     json_build_object('sub', (SELECT v FROM _fx WHERE k = 'A'))::text, true);
 
   SELECT count(*) INTO n FROM invitation_accepted_answers WHERE invitation_id = v_main;
-  SELECT count(*) INTO m FROM invitation_claims WHERE invitation_id = v_main;
-  INSERT INTO _fx VALUES ('owner_sees', 'answers=' || n || ' claims=' || m);
+  BEGIN
+    SELECT count(*) INTO m FROM invitation_claims WHERE invitation_id = v_main;
+    INSERT INTO _fx VALUES ('owner_sees', 'answers=' || n || ' claims=' || m);
+  EXCEPTION WHEN insufficient_privilege THEN
+    INSERT INTO _fx VALUES ('owner_sees', 'answers=' || n || ' claims refused');
+  END;
 
   -- ── 15. only options of a Single Choice field of the template ──
   n := 0;
@@ -352,17 +461,45 @@ BEGIN
   END;
   INSERT INTO _result VALUES (15, 'only an option of a Single Choice field of the template is accepted',
     CASE WHEN n = 3 AND m = 1 THEN 'PASS' ELSE 'FAIL' END, 'refused=' || n || ' changed=' || m || ' ' || v_msg);
+
+  -- ── 25. of an answer that exists, only the limit changes ──
+  n := 0; v_msg := '';
+  FOR r IN SELECT * FROM (VALUES ('answer', quote_literal('Every week')), ('full_count', '0'),
+               ('field_id', quote_literal((SELECT v FROM _fx WHERE k = 'app'))),
+               ('invitation_id', quote_literal((SELECT v FROM _fx WHERE k = 'both'))))
+             AS x(col, val) LOOP
+    BEGIN
+      EXECUTE format('UPDATE invitation_accepted_answers SET %I = %s WHERE id = %L',
+                     r.col, r.val, (SELECT v FROM _fx WHERE k = 'never'));
+      v_msg := v_msg || r.col || ' changed; ';
+    EXCEPTION WHEN insufficient_privilege THEN n := n + 1;
+              WHEN OTHERS THEN v_msg := v_msg || SQLERRM || '; ';
+    END;
+  END LOOP;
+  INSERT INTO _result VALUES (25, 'the owner cannot rewrite an accepted answer or its counter',
+    CASE WHEN n = 4 THEN 'PASS' ELSE 'FAIL' END, 'refused=' || n || ' ' || v_msg);
+
+  -- ── 28. the counts, "Every week" having just been added ───
+  SELECT string_agg(a.answer || '=' || c.joined, ' ' ORDER BY a.answer) INTO v_msg
+    FROM invitation_answer_counts(v_main) c
+    LEFT JOIN invitation_accepted_answers a ON a.id = c.answer_id;
+  INSERT INTO _fx VALUES ('owner_counts', coalesce(v_msg, 'none'));
 END $owner$;
 
 -- ── as somebody else with an account, holding the code ──────
 DO $other$
-DECLARE n int; m int; u int; v_main uuid; v_sees text;
+DECLARE n int; u int; d int; v_main uuid; v_sees text; v_cols text; v_counts text; v_claims text;
+  v_rules text;
 BEGIN
   SELECT v INTO v_sees FROM _fx WHERE k = 'owner_sees';
+  SELECT v INTO v_cols FROM _fx WHERE k = 'claim_columns';
+  SELECT v INTO v_counts FROM _fx WHERE k = 'owner_counts';
   IF (SELECT v FROM _fx WHERE k = 'B') IS NULL THEN
     INSERT INTO _result VALUES
-      (14, 'only the owner sees the accepted answers and the claims', 'SKIP', 'needs two accounts'),
-      (16, 'nobody else adds an accepted answer to the link', 'SKIP', 'needs two accounts');
+      (14, 'only the owner sees the accepted answers, and nobody the claims', 'SKIP', 'needs two accounts'),
+      (16, 'nobody else adds an accepted answer to the link', 'SKIP', 'needs two accounts'),
+      (26, 'nobody else changes a limit or removes an accepted answer', 'SKIP', 'needs two accounts'),
+      (28, 'the owner gets a count per accepted answer, and nobody else does', 'SKIP', 'needs two accounts');
     RETURN;
   END IF;
   SELECT v::uuid INTO v_main FROM _fx WHERE k = 'main';
@@ -372,13 +509,36 @@ BEGIN
     json_build_object('sub', (SELECT v FROM _fx WHERE k = 'B'))::text, true);
 
   SELECT count(*) INTO n FROM invitation_accepted_answers WHERE invitation_id = v_main;
-  SELECT count(*) INTO m FROM invitation_claims WHERE invitation_id = v_main;
-  INSERT INTO _result VALUES (14, 'only the owner sees the accepted answers and the claims',
-    CASE WHEN v_sees = 'answers=2 claims=5' AND n = 0 AND m = 0 THEN 'PASS' ELSE 'FAIL' END,
-    'owner: ' || v_sees || '; other: answers=' || n || ' claims=' || m);
+  BEGIN
+    PERFORM 1 FROM invitation_claims;
+    v_claims := 'claims read';
+  EXCEPTION WHEN insufficient_privilege THEN v_claims := 'claims refused';
+  END;
+  INSERT INTO _result VALUES (14, 'only the owner sees the accepted answers, and nobody the claims',
+    CASE WHEN v_sees = 'answers=2 claims refused' AND n = 0 AND v_claims = 'claims refused'
+          AND v_cols = 'answer_ids,attempt_id,invitation_id' THEN 'PASS' ELSE 'FAIL' END,
+    'owner: ' || v_sees || '; other: answers=' || n || ' ' || v_claims || '; ' || v_cols);
 
+  SELECT count(*) INTO n FROM invitation_answer_counts(v_main);
+  INSERT INTO _result VALUES (28, 'the owner gets a count per accepted answer, and nobody else does',
+    CASE WHEN v_counts = 'Every day=3 Every week=0 Never=2' AND n = 0 THEN 'PASS' ELSE 'FAIL' END,
+    'owner: ' || v_counts || '; other: rows=' || n);
+
+  -- Naming the link keeps this away from links the other account really has. It
+  -- also makes the policy for reading apply, which would hide a loose one for
+  -- changing or removing, so those two are compared word for word as well.
   UPDATE invitation_accepted_answers SET cap = 99 WHERE invitation_id = v_main;
   GET DIAGNOSTICS u = ROW_COUNT;
+  DELETE FROM invitation_accepted_answers WHERE invitation_id = v_main;
+  GET DIAGNOSTICS d = ROW_COUNT;
+  SELECT string_agg(cmd || ' ' || qual, ', ' ORDER BY cmd, policyname) INTO v_rules
+    FROM pg_policies
+   WHERE schemaname = 'public' AND tablename = 'invitation_accepted_answers' AND cmd <> 'INSERT';
+  INSERT INTO _result VALUES (26, 'nobody else changes a limit or removes an accepted answer',
+    CASE WHEN u = 0 AND d = 0 AND v_rules = 'DELETE owns_invitation(invitation_id), '
+      || 'SELECT owns_invitation(invitation_id), UPDATE owns_invitation(invitation_id)'
+         THEN 'PASS' ELSE 'FAIL' END, 'changed=' || u || ' removed=' || d || '; ' || v_rules);
+
   BEGIN
     -- On the link that accepts nothing, so that no answer is there already.
     INSERT INTO invitation_accepted_answers (invitation_id, field_id, answer)
@@ -386,9 +546,9 @@ BEGIN
     INSERT INTO _result VALUES (16, 'nobody else adds an accepted answer to the link', 'FAIL', 'insert succeeded');
   EXCEPTION WHEN OTHERS THEN
     INSERT INTO _result VALUES (16, 'nobody else adds an accepted answer to the link',
-      CASE WHEN u = 0 AND SQLERRM =
+      CASE WHEN SQLERRM =
         'new row violates row-level security policy for table "invitation_accepted_answers"'
-           THEN 'PASS' ELSE 'FAIL' END, 'changed=' || u || ' ' || SQLERRM);
+           THEN 'PASS' ELSE 'FAIL' END, SQLERRM);
   END;
 END $other$;
 
@@ -403,6 +563,24 @@ UPDATE template_participant_fields SET options = '["Every week", "Never"]'
 SET LOCAL ROLE anon;
 INSERT INTO _fx SELECT 'out20', pg_temp.zz_screen('m', pg_temp.zz_bus('Every day'), gen_random_uuid(), true);
 RESET ROLE;
+
+-- ── 29. and the limit of the answer it lost still changes ───
+SET LOCAL ROLE authenticated;
+DO $stale$
+DECLARE n int;
+BEGIN
+  PERFORM set_config('request.jwt.claims',
+    json_build_object('sub', (SELECT v FROM _fx WHERE k = 'A'))::text, true);
+  UPDATE invitation_accepted_answers SET cap = 9 WHERE id = (SELECT v::uuid FROM _fx WHERE k = 'day');
+  GET DIAGNOSTICS n = ROW_COUNT;
+  INSERT INTO _result VALUES (29, 'the owner changes the limit of an answer the template no longer has',
+    CASE WHEN n = 1 THEN 'PASS' ELSE 'FAIL' END, 'changed=' || n);
+EXCEPTION WHEN OTHERS THEN
+  INSERT INTO _result VALUES (29, 'the owner changes the limit of an answer the template no longer has',
+    'FAIL', SQLERRM);
+END $stale$;
+RESET ROLE;
+
 UPDATE template_participant_fields SET options = '["Every day", "Every week", "Never"]'
  WHERE id = (SELECT v::uuid FROM _fx WHERE k = 'bus');
 SET LOCAL ROLE anon;
@@ -434,10 +612,11 @@ BEGIN
   DELETE FROM participants WHERE id = v_p;
 END $clean$;
 
+DROP FUNCTION pg_temp.zz_both(text, text);
 DROP FUNCTION pg_temp.zz_bus(text);
 DROP FUNCTION pg_temp.zz_screen(text, jsonb, uuid, boolean);
 DROP FUNCTION pg_temp.zz_state(text);
 
-SELECT seq, check_name, outcome, left(detail, 110) AS detail FROM _result ORDER BY seq;
+SELECT seq, check_name, outcome, left(detail, 160) AS detail FROM _result ORDER BY seq;
 
 COMMIT;

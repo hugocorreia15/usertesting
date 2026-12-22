@@ -42,7 +42,10 @@
 -- up, one for the link and one for a group that was full. Of somebody admitted,
 -- a claim: which accepted answers they matched, under an id their page made
 -- once, so that a retry after a dropped connection does not take a second
--- place. It does not say which participant it was.
+-- place. It names no participant and has no time, and no client reads it: next
+-- to the list of sessions, a time or only the order of the rows would say whose
+-- answers they were, also after the session was anonymized (036). The owner of
+-- the link gets a number per accepted answer from invitation_answer_counts.
 --
 -- ROLLOUT ORDER
 -- This file first, then the client. The client running today never calls the
@@ -93,12 +96,11 @@ CREATE TABLE invitation_claims (
   invitation_id uuid NOT NULL REFERENCES session_invitations(id) ON DELETE CASCADE,
   attempt_id uuid NOT NULL,
   answer_ids uuid[] NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (invitation_id, attempt_id)
 );
 
 COMMENT ON TABLE invitation_claims IS
-  'One row per place taken on a link. Written only by screen_invitation. attempt_id is made by the join page; answer_ids are the invitation_accepted_answers the person matched.';
+  'One row per place taken on a link. Written only by screen_invitation, and read by no client: the owner gets counts from invitation_answer_counts. attempt_id is made by the join page; answer_ids are the invitation_accepted_answers the person matched. It has no time on purpose, because a time would lead back to the session.';
 
 -- ── 2. who may see and change them ───────────────────────────
 
@@ -141,9 +143,13 @@ GRANT EXECUTE ON FUNCTION accepted_answer_fits(uuid, uuid, text) TO authenticate
 ALTER TABLE invitation_accepted_answers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE invitation_claims ENABLE ROW LEVEL SECURITY;
 
--- Nobody without an account reads either table, with or without a code.
+-- Nobody without an account reads either table, with or without a code. No
+-- client at all touches the claims, so that table has no policy either. Of an
+-- accepted answer that exists, a client changes the limit and nothing else.
 REVOKE ALL ON invitation_accepted_answers FROM anon;
-REVOKE ALL ON invitation_claims FROM anon;
+REVOKE ALL ON invitation_claims FROM anon, authenticated;
+REVOKE UPDATE ON invitation_accepted_answers FROM authenticated;
+GRANT UPDATE (cap) ON invitation_accepted_answers TO authenticated;
 
 CREATE POLICY "Owners read the accepted answers of their links"
   ON invitation_accepted_answers FOR SELECT TO authenticated
@@ -154,19 +160,36 @@ CREATE POLICY "Owners add accepted answers to their links"
   WITH CHECK (owns_invitation(invitation_id)
               AND accepted_answer_fits(invitation_id, field_id, answer));
 
-CREATE POLICY "Owners change the accepted answers of their links"
+-- Only the owner, and not whether the answer still fits: the limit of an answer
+-- the template no longer offers can be changed too.
+CREATE POLICY "Owners change the limits of their links"
   ON invitation_accepted_answers FOR UPDATE TO authenticated
   USING (owns_invitation(invitation_id))
-  WITH CHECK (owns_invitation(invitation_id)
-              AND accepted_answer_fits(invitation_id, field_id, answer));
+  WITH CHECK (owns_invitation(invitation_id));
 
 CREATE POLICY "Owners remove accepted answers from their links"
   ON invitation_accepted_answers FOR DELETE TO authenticated
   USING (owns_invitation(invitation_id));
 
-CREATE POLICY "Owners read the places taken on their links"
-  ON invitation_claims FOR SELECT TO authenticated
-  USING (owns_invitation(invitation_id));
+-- What the owner sees of the claims: numbers, never a row.
+CREATE OR REPLACE FUNCTION invitation_answer_counts(p_invitation_id uuid)
+  RETURNS TABLE (answer_id uuid, joined integer)
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = public AS $$
+  SELECT a.id,
+         (SELECT count(*)::integer FROM invitation_claims c
+           WHERE c.invitation_id = a.invitation_id
+             AND c.answer_ids @> ARRAY[a.id])
+    FROM invitation_accepted_answers a
+   WHERE a.invitation_id = p_invitation_id
+     AND owns_invitation(p_invitation_id);
+$$;
+
+REVOKE ALL ON FUNCTION invitation_answer_counts(uuid) FROM public, anon;
+GRANT EXECUTE ON FUNCTION invitation_answer_counts(uuid) TO authenticated;
+
+COMMENT ON FUNCTION invitation_answer_counts(uuid) IS
+  'How many places were taken with each accepted answer of a link, zero included. Nothing for anybody but the owner of the link.';
 
 -- ── 3. the gate ──────────────────────────────────────────────
 

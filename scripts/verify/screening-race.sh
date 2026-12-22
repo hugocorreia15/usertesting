@@ -6,14 +6,20 @@
 #     bash scripts/verify/screening-race.sh
 #
 # Needs psql, and a local or disposable database with one account in it. It
-# writes, on forty connections, so it refuses a hosted project. The scratch
-# template it makes is deleted at the end, whatever happens.
+# writes, on forty connections, so it runs only against this computer
+# (localhost, 127.0.0.1 or [::1]). The scratch template it makes is deleted at
+# the end, whatever happens.
 set -euo pipefail
 
 : "${DATABASE_URL:?set DATABASE_URL to a local or disposable database}"
-case "$DATABASE_URL" in
-  *supabase.co*) echo "This is for a local or disposable database, never a hosted project." >&2; exit 2 ;;
-esac
+# The whole URL has to match. Parameters after a "?" are refused because one of
+# them, host, replaces the host in front; the variables could do the same.
+LOCAL='^postgres(ql)?://([^@/?#]*@)?(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/[^?#]*)?$'
+if ! [[ "$DATABASE_URL" =~ $LOCAL ]]; then
+  echo "This runs only against a database on this computer: postgresql://...@127.0.0.1:port/name" >&2
+  exit 2
+fi
+unset PGHOST PGHOSTADDR PGSERVICE
 
 export PEOPLE=40 LIMIT=3
 export PGOPTIONS="-c client_min_messages=warning"
