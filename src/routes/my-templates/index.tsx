@@ -6,7 +6,8 @@ import { TemplatePages } from "@/components/layout/page-switch";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { EmptyState } from "@/components/ui/empty-state";
+import { TemplatesEmpty } from "@/components/templates/templates-empty";
+import { useFirstSteps } from "@/hooks/use-first-steps";
 import {
   Dialog,
   DialogClose,
@@ -35,6 +36,7 @@ function MyTemplatesPage() {
   const { data: templates, isLoading } = useMyTemplates();
   const deleteTemplate = useDeleteTemplate();
   const navigate = useNavigate();
+  const { plan, loading: stepsLoading } = useFirstSteps();
   const [previewTemplate, setPreviewTemplate] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
   const [exporting, setExporting] = useState(false);
@@ -54,20 +56,13 @@ function MyTemplatesPage() {
       }
     >
       <TemplatePages />
-      {isLoading && <p className="text-muted-foreground">Loading...</p>}
-      {templates && templates.length === 0 && (
-        <EmptyState
-          variant="templates"
-          title="No templates yet"
-          description="Create your first usability test template to get started."
-          action={
-            <Button asChild>
-              <Link to="/templates/new">
-                <Plus className="mr-2 h-4 w-4" />
-                Create Template
-              </Link>
-            </Button>
-          }
+      {/* An empty list stays loading until the first steps know what it should say next. */}
+      {(isLoading || (templates?.length === 0 && stepsLoading)) && (
+        <p className="text-muted-foreground">Loading...</p>
+      )}
+      {templates?.length === 0 && !stepsLoading && (
+        <TemplatesEmpty
+          studentWaiting={plan?.audience === "student" && plan.steps[0].variant === "waiting"}
         />
       )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

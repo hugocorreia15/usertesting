@@ -17,6 +17,10 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
   useNavigate: () => () => {},
 }));
+// The empty states ask for the first steps, which need a signed-in account.
+vi.mock("@/hooks/use-first-steps", () => ({
+  useFirstSteps: () => ({ plan: undefined, loading: false, hidden: false, hide: () => {}, show: () => {} }),
+}));
 vi.mock("@/components/layout/page-wrapper", () => ({
   PageWrapper: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));

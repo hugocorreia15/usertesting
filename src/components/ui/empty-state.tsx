@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { HelpLink } from "@/components/help/help-link";
+import type { HelpAnchor } from "@/lib/help-anchors";
 import { cn } from "@/lib/utils";
 import { SHAPE_PATHS, THING_COLOR, type ShapeName, type Thing } from "@/components/ui/shape-icon";
 
@@ -11,6 +13,8 @@ interface EmptyStateProps {
   action?: ReactNode;
   /** False where it already stands inside a card. */
   framed?: boolean;
+  /** The help section about what is missing, linked by name under the actions. */
+  help?: HelpAnchor;
 }
 
 const ROW: { thing: Thing; shape: ShapeName; x: number; y: number; size: number }[] = [
@@ -37,7 +41,7 @@ function Shapes({ variant }: { variant: Variant }) {
   );
 }
 
-export function EmptyState({ variant = "generic", title, description, action, framed = true }: EmptyStateProps) {
+export function EmptyState({ variant = "generic", title, description, action, framed = true, help }: EmptyStateProps) {
   return (
     <div
       className={cn(
@@ -48,7 +52,12 @@ export function EmptyState({ variant = "generic", title, description, action, fr
       <Shapes variant={variant} />
       <h3 className="mt-6 text-lg font-bold">{title}</h3>
       <p className="mt-2 max-w-sm text-sm text-muted-foreground">{description}</p>
-      {action && <div className="mt-6">{action}</div>}
+      {action && <div className="mt-6 flex flex-wrap justify-center gap-2.5">{action}</div>}
+      {help && (
+        <div className="mt-4">
+          <HelpLink section={help} />
+        </div>
+      )}
     </div>
   );
 }

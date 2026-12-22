@@ -9,11 +9,17 @@ import { toast } from "sonner";
 
 export const Route = createFileRoute("/participants/new")({
   component: NewParticipantPage,
+  // next: "session" comes from New session, which gets the new participant back.
+  validateSearch: (search: Record<string, unknown>): { next?: "session"; templateId?: string } => ({
+    next: search.next === "session" ? "session" : undefined,
+    templateId: (search.templateId as string) || undefined,
+  }),
 });
 
 function NewParticipantPage() {
   const navigate = useNavigate();
   const create = useCreateParticipant();
+  const { next, templateId } = Route.useSearch();
 
   const handleSubmit = async (data: ParticipantFormData) => {
     try {
@@ -28,10 +34,14 @@ function NewParticipantPage() {
         notes: data.notes || null,
       });
       toast.success("Participant created");
-      navigate({
-        to: "/participants/$participantId",
-        params: { participantId: p.id },
-      });
+      if (next === "session") {
+        navigate({ to: "/sessions/new", search: { templateId, participantId: p.id } });
+      } else {
+        navigate({
+          to: "/participants/$participantId",
+          params: { participantId: p.id },
+        });
+      }
     } catch {
       toast.error("Failed to create participant");
     }

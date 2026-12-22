@@ -107,12 +107,13 @@ function ParticipantsPage() {
         <EmptyState
           variant="participants"
           title="No participants yet"
-          description="Add your first participant to start running usability test sessions."
+          description="Add the people who take part in sessions you run on this device. With a personal or shared link, participants enter their own details, so this list can stay empty."
+          help="participants-mgmt"
           action={
             <Button asChild>
               <Link to="/participants/new">
                 <Plus className="mr-2 h-4 w-4" />
-                Add Participant
+                Add participant
               </Link>
             </Button>
           }

@@ -25,6 +25,7 @@ import {
   type OrgRole,
 } from "@/lib/review-gate";
 import { AlertTriangle } from "lucide-react";
+import { NoParticipantsHint } from "@/components/sessions/no-participants-hint";
 import { TaskSelector } from "@/components/sessions/task-selector";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
@@ -48,17 +49,18 @@ const PARTICIPANT_FIELDS = [
 
 export const Route = createFileRoute("/sessions/new")({
   component: NewSessionPage,
-  validateSearch: (search: Record<string, unknown>): { templateId?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { templateId?: string; participantId?: string } => ({
     templateId: (search.templateId as string) || undefined,
+    participantId: (search.participantId as string) || undefined,
   }),
 });
 
 function NewSessionPage() {
   const navigate = useNavigate();
-  const { templateId: preselectedTemplateId } = Route.useSearch();
+  const { templateId: preselectedTemplateId, participantId: preselectedParticipantId } = Route.useSearch();
   const { user } = useAuth();
   const { data: templates } = useTemplates();
-  const { data: participants } = useParticipants();
+  const { data: participants, isFetching: participantsFetching } = useParticipants();
   const createSession = useCreateSession();
   const createInvitation = useCreateInvitation();
 
@@ -68,7 +70,12 @@ function NewSessionPage() {
     : (user?.email ?? "");
 
   const [templateId, setTemplateId] = useState(preselectedTemplateId ?? "");
-  const [participantId, setParticipantId] = useState("");
+  const [pickedParticipantId, setParticipantId] = useState(preselectedParticipantId ?? "");
+  // An id from the URL counts only once it is in the list, which may still be
+  // on its way right after the participant was added.
+  const participantId = participants?.some((p) => p.id === pickedParticipantId) ? pickedParticipantId : "";
+  // Someone just added may be missing from the cached list until it is read again.
+  const nobodyToPick = participants?.length === 0 && !(preselectedParticipantId && participantsFetching);
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
   const [orderedTasks, setOrderedTasks] = useState<TemplateTask[]>([]);
   const [collectedFields, setCollectedFields] = useState<string[]>(
@@ -275,6 +282,7 @@ function NewSessionPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {nobodyToPick && <NoParticipantsHint templateId={templateId || undefined} />}
               </div>
 
               {willBePilot && (
