@@ -45,6 +45,12 @@
 --
 -- Nothing here reads or writes any existing row.
 
+-- The foreign keys lock the tables they point at, and everything else on those
+-- queues behind that wait. Give up after five seconds and run it again later.
+-- SET LOCAL lasts for the transaction the file is run in; outside one it only
+-- warns, and there is no limit.
+SET LOCAL lock_timeout = '5s';
+
 CREATE TABLE session_review_messages (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   seq           bigint GENERATED ALWAYS AS IDENTITY,
@@ -88,10 +94,13 @@ SET search_path = public AS $$
                       WHERE gm.group_id = t.org_group_id AND gm.user_id = auth.uid())));
 $$;
 
+-- Anybody signed in can call this, so it says no to someone who cannot read the
+-- session, rather than confirm that it exists and which organization it is in.
 CREATE FUNCTION review_post_counts(sid uuid, post_org uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = public AS $$
-  SELECT EXISTS (SELECT 1 FROM test_sessions ts
+  SELECT (instructs_session(sid) OR can_read_session(sid))
+     AND EXISTS (SELECT 1 FROM test_sessions ts
                  WHERE ts.id = sid AND (ts.org_id IS NULL OR ts.org_id = post_org));
 $$;
 

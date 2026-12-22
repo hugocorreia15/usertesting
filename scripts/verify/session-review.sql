@@ -277,13 +277,16 @@ BEGIN
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_d::text)::text, true);
     SELECT count(*) INTO n FROM session_review_messages WHERE session_id = v_done;
     n_two := session_review_count(v_done);
+    -- Asked with the right organization, it would confirm where a session is.
+    SELECT review_post_counts(v_done, (SELECT v FROM _fx WHERE k = 'org')) AS yes INTO r;
     e := pg_temp.refusal(format('SELECT post_session_review(%L, %L)', v_done, 'Hello'));
     -- A session that does not exist must answer the same way.
     e_two := pg_temp.refusal(format('SELECT post_session_review(%L, %L)', gen_random_uuid(), 'Hello'));
     INSERT INTO _result VALUES (14, 'an outsider learns nothing',
-      CASE WHEN n = 0 AND n_two = 0 AND e.msg = 'session not found' AND e_two.msg = 'session not found'
+      CASE WHEN n = 0 AND n_two = 0 AND NOT r.yes
+            AND e.msg = 'session not found' AND e_two.msg = 'session not found'
         THEN 'PASS' ELSE 'FAIL' END,
-      'visible=' || n || ' count=' || n_two || '; ' || COALESCE(e.msg, 'post was not refused'));
+      'visible=' || n || ' count=' || n_two || ' placed=' || r.yes || '; ' || COALESCE(e.msg, 'post was not refused'));
   END IF;
 
   -- ── what a post may name ──────────────────────────────────
@@ -486,14 +489,15 @@ BEGIN
 END $text$;
 
 -- ── a session that moves between organizations ──────────────
--- A moderator can move their own session with a direct UPDATE, and a template's
--- creator can move it with set_template_org(). Either way they own the place it
--- lands in. Rows 28 and 29 try both; row 30 is an honest move.
+-- Without 067 a moderator can move their own session with a direct UPDATE, and
+-- a template's creator can move it with set_template_org(). Either way they own
+-- the place it lands in. Rows 28 and 29 try both; row 30 is an honest move.
+-- With 067 the direct UPDATE is refused, and row 28 passes on that exact text.
 DO $moves$
 DECLARE
   v_a uuid; v_b uuid; v_c uuid; v_org uuid; v_part uuid;
   v_mine uuid; v_next uuid; v_tpl uuid; v_sid uuid;
-  p record;
+  p record; e record;
   early int; early_count int; forged int; counted int; latest text;
   old_seen int; old_count int; new_seen int; new_count int; team_seen int; back int;
   long text := 'The participant looked for the menu first, not the button.';
@@ -537,7 +541,13 @@ BEGIN
     SELECT v INTO v_tpl FROM _fx WHERE k = 'tpl_' || p.k;
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_a::text)::text, true);
     IF p.k = 'direct' THEN
-      UPDATE test_sessions SET org_id = v_mine WHERE id = v_sid;
+      e := pg_temp.refusal(format('UPDATE test_sessions SET org_id = %L WHERE id = %L', v_mine, v_sid));
+      IF e.msg IS NOT NULL THEN
+        INSERT INTO _result VALUES (p.n, p.label,
+          CASE WHEN e.msg = 'the organization of a session follows its template' AND e.code = '42501'
+            THEN 'PASS' ELSE 'FAIL' END, e.msg);
+        CONTINUE;
+      END IF;
     ELSE
       PERFORM set_template_org(v_tpl, v_mine);
     END IF;
