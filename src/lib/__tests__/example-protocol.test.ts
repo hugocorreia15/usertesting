@@ -59,6 +59,11 @@ describe("exampleProtocol", () => {
   it("asks for consent with every clause the review looks for", () => {
     expect(consentGaps(exampleProtocol().consent_text)).toEqual([]);
   });
+  it("states the same time limit in the first measured task's name and criterion", () => {
+    const task = exampleProtocol().tasks.find((t) => !t.is_practice)!;
+    expect(task.name).toContain("under 30 minutes");
+    expect(task.description).toContain("takes less than 30 minutes");
+  });
   it("gives new ids on every copy, so two copies never collide", () => {
     const a = exampleProtocol(), b = exampleProtocol();
     expect(a.tasks[0].id).not.toBe(b.tasks[0].id);

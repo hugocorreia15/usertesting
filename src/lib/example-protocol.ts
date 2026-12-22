@@ -49,7 +49,7 @@ export function exampleProtocol(): CreateTemplateInput {
         group_id: finding,
         name: "Find a vegetarian dinner under 30 minutes",
         description:
-          "You want a meat-free dinner tonight and have half an hour to cook it. Done when a vegetarian recipe that takes 30 minutes or less is open on screen.",
+          "You want a meat-free dinner tonight and have half an hour to cook it. Done when a vegetarian recipe that takes less than 30 minutes is open on screen.",
         optimal_time_seconds: 90,
         optimal_actions: 5,
         is_practice: false,
