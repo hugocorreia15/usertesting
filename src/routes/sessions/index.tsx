@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { SessionPages } from "@/components/layout/page-switch";
 import { SessionRow, SessionRowsLoading, type ListedSession } from "@/components/sessions/session-row";
-import { SessionsEmpty } from "@/components/sessions/sessions-empty";
+import { FirstStepsSessionsEmpty } from "@/components/sessions/first-steps-sessions-empty";
 import { TapeKey } from "@/components/sessions/session-tape";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -19,11 +19,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { useAuth } from "@/hooks/use-auth";
-import { useFirstSteps } from "@/hooks/use-first-steps";
 import { useSessionTapes } from "@/hooks/use-session-tapes";
 import { useDeleteSession, useSessions, useSessionsRealtime } from "@/hooks/use-sessions";
 import type { SessionStatus } from "@/lib/constants";
-import { readyTemplate, studentProject } from "@/lib/first-steps";
 import { latestFirst } from "@/lib/session-date";
 import { participantName } from "@/lib/participant-name";
 
@@ -55,7 +53,6 @@ function SessionsPage() {
 
   const { data: tapes } = useSessionTapes(sessions ?? [], { refresh: true });
   const { user } = useAuth();
-  const { plan, loading: stepsLoading } = useFirstSteps();
   // The menu closes as the dialog opens, so the dialog cannot know by itself
   // where the keyboard was.
   const menuButton = useRef<HTMLButtonElement | null>(null);
@@ -104,12 +101,11 @@ function SessionsPage() {
         <p className="text-muted-foreground">
           The sessions could not be read. Check the connection and reload the page.
         </p>
-      ) : sessions?.length === 0 && !stepsLoading ? (
-        <SessionsEmpty ready={readyTemplate(plan)} student={studentProject(plan)} />
+      ) : sessions?.length === 0 ? (
+        <FirstStepsSessionsEmpty />
       ) : (
         <section aria-label="Sessions" className="overflow-hidden rounded-xl border bg-card shadow-sm">
-          {/* An empty list stays loading until the first steps know what it should say next. */}
-          {!shown || (sessions?.length === 0 && stepsLoading) ? (
+          {!shown ? (
             <SessionRowsLoading rows={8} />
           ) : shown.length === 0 ? (
             <EmptyState

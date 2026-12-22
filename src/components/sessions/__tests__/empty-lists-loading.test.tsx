@@ -8,6 +8,8 @@ import type { ComponentType } from "react";
  */
 const h = vi.hoisted(() => ({
   steps: { plan: undefined as unknown, loading: false },
+  rows: [] as object[],
+  useFirstSteps: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -32,20 +34,20 @@ vi.mock("@/components/templates/copy-example-button", () => ({
 }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
-vi.mock("@/hooks/use-first-steps", () => ({ useFirstSteps: () => h.steps }));
+vi.mock("@/hooks/use-first-steps", () => ({ useFirstSteps: h.useFirstSteps }));
 vi.mock("@/hooks/use-session-tapes", () => ({ useSessionTapes: () => ({ data: {} }) }));
 vi.mock("@/hooks/use-sessions", () => ({
-  useSessions: () => ({ data: [], isError: false }),
+  useSessions: () => ({ data: h.rows, isError: false }),
   useSessionsRealtime: () => {},
   useDeleteSession: () => ({ mutate: vi.fn() }),
   fetchSessionsWithRelations: vi.fn(),
 }));
 vi.mock("@/hooks/use-templates", () => ({
-  useTemplates: () => ({ data: [], isLoading: false }),
-  useMyTemplates: () => ({ data: [], isLoading: false }),
+  useTemplates: () => ({ data: h.rows, isLoading: false }),
+  useMyTemplates: () => ({ data: h.rows, isLoading: false }),
   useDeleteTemplate: () => ({ mutate: vi.fn() }),
   useDuplicateTemplate: () => ({ mutate: vi.fn() }),
-  templateCounts: vi.fn(),
+  templateCounts: () => ({ tasks: 0, sessions: 0, inspections: 0 }),
 }));
 
 import { Route as Sessions } from "@/routes/sessions/index";
@@ -57,6 +59,9 @@ const SessionsPage = page(Sessions);
 
 beforeEach(() => {
   h.steps = { plan: undefined, loading: false };
+  h.rows = [];
+  h.useFirstSteps.mockReset();
+  h.useFirstSteps.mockImplementation(() => h.steps);
 });
 afterEach(cleanup);
 
@@ -124,5 +129,23 @@ describe.each([
     h.steps.plan = waitingPlan;
     render(<Page />);
     expect(screen.getByText(/Your instructor has not given you a project yet/)).toBeTruthy();
+  });
+});
+
+// The first steps cost extra reads, so only an empty list asks for them.
+describe.each([
+  ["Sessions", SessionsPage],
+  ["All Templates", page(AllTemplates)],
+  ["My Templates", page(MyTemplates)],
+])("the first steps read in %s", (_name, Page) => {
+  it("is made for an empty list", () => {
+    render(<Page />);
+    expect(h.useFirstSteps).toHaveBeenCalled();
+  });
+
+  it("is not made when the list has rows", () => {
+    h.rows = [{ id: "r1", name: "Meters example", status: "planned", created_at: "2026-12-01T10:00:00Z" }];
+    render(<Page />);
+    expect(h.useFirstSteps).not.toHaveBeenCalled();
   });
 });

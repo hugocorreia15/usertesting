@@ -6,9 +6,7 @@ import { TemplatePages } from "@/components/layout/page-switch";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { TemplatesEmpty } from "@/components/templates/templates-empty";
-import { useFirstSteps } from "@/hooks/use-first-steps";
-import { studentProject } from "@/lib/first-steps";
+import { FirstStepsTemplatesEmpty } from "@/components/templates/first-steps-templates-empty";
 import {
   Dialog,
   DialogClose,
@@ -37,7 +35,6 @@ function MyTemplatesPage() {
   const { data: templates, isLoading } = useMyTemplates();
   const deleteTemplate = useDeleteTemplate();
   const navigate = useNavigate();
-  const { plan, loading: stepsLoading } = useFirstSteps();
   const [previewTemplate, setPreviewTemplate] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
   const [exporting, setExporting] = useState(false);
@@ -57,15 +54,8 @@ function MyTemplatesPage() {
       }
     >
       <TemplatePages />
-      {/* An empty list stays loading until the first steps know what it should say next. */}
-      {(isLoading || (templates?.length === 0 && stepsLoading)) && (
-        <p className="text-muted-foreground">Loading...</p>
-      )}
-      {templates?.length === 0 && !stepsLoading && (
-        <TemplatesEmpty
-          studentWaiting={studentProject(plan)?.project === null}
-        />
-      )}
+      {isLoading && <p className="text-muted-foreground">Loading...</p>}
+      {templates?.length === 0 && <FirstStepsTemplatesEmpty />}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {templates?.map((t) => (
           <Card
