@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { Copy, Github, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -25,12 +25,16 @@ export interface ProblemIssueProps {
   saving: boolean;
   /** Null removes the link. The caller reports errors. */
   onSaveLink: (url: string | null) => void;
+  /** Why the dialog cannot be opened yet. Shown as the opener's tooltip. */
+  disabledReason?: string | null;
 }
 
 const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" };
 const FOCUS_RING = "outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50";
-// Not `disabled` while saving: that would drop the keyboard's place.
-const WHILE_SAVING = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+// Not `disabled` while something is awaited: that would drop the keyboard's place.
+const WHILE_WAITING = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+
+const CHANGE_LINK = "Change or remove the issue link";
 
 const NO_REPOSITORY: Record<Extract<RepoTarget, { kind: "none" }>["reason"], string> = {
   missing:
@@ -67,9 +71,21 @@ function linkedIssue(stored: string, target: RepoTarget): { label: string; href:
  * Turns one problem into an issue in the team's repository: GitHub's own form,
  * filled in, which the person submits there. Then keeps the issue's address.
  */
-export function ProblemIssue({ facts, repoUrl, people, linkedUrl, saving, onSaveLink }: ProblemIssueProps) {
+export function ProblemIssue({
+  facts,
+  repoUrl,
+  people,
+  linkedUrl,
+  saving,
+  onSaveLink,
+  disabledReason,
+}: ProblemIssueProps) {
   const target = parseRepoUrl(repoUrl);
   const linked = linkedUrl ? linkedIssue(linkedUrl, target) : null;
+  const waiting = { "aria-disabled": disabledReason ? true : undefined, className: WHILE_WAITING };
+  const openUnlessWaiting = (event: MouseEvent) => {
+    if (disabledReason) event.preventDefault();
+  };
 
   return (
     <Dialog>
@@ -82,15 +98,26 @@ export function ProblemIssue({ facts, repoUrl, people, linkedUrl, saving, onSave
               </a>
             </Button>
           )}
-          <DialogTrigger asChild>
-            <Button variant="ghost" size="icon-sm" tooltip="Change or remove the issue link">
+          <DialogTrigger asChild onClick={openUnlessWaiting}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={CHANGE_LINK}
+              tooltip={disabledReason || CHANGE_LINK}
+              {...waiting}
+            >
               <Link2 />
             </Button>
           </DialogTrigger>
         </span>
       ) : (
-        <DialogTrigger asChild>
-          <Button variant="outline" size="sm" tooltip="Turn this problem into an issue in your team's repository">
+        <DialogTrigger asChild onClick={openUnlessWaiting}>
+          <Button
+            variant="outline"
+            size="sm"
+            tooltip={disabledReason || "Turn this problem into an issue in your team's repository"}
+            {...waiting}
+          >
             <Github />
             Open issue
           </Button>
@@ -268,7 +295,7 @@ function IssueAddress({
           variant="outline"
           size="sm"
           aria-disabled={saving || undefined}
-          className={WHILE_SAVING}
+          className={WHILE_WAITING}
           onClick={() => {
             if (!saving) onSaveLink(null);
           }}
@@ -293,7 +320,7 @@ function IssueAddress({
             setError(null);
           }}
         />
-        <Button type="submit" variant="outline" aria-disabled={saving || undefined} className={WHILE_SAVING}>
+        <Button type="submit" variant="outline" aria-disabled={saving || undefined} className={WHILE_WAITING}>
           Link issue
         </Button>
       </div>

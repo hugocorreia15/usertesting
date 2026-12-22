@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProblemIssue, type ProblemIssueProps } from "@/components/inspection/problem-issue";
 import { buildIssueDraft, githubIssue, issueText, type IssueFacts } from "@/lib/issue-draft";
 import type { GitHubTarget } from "@/lib/issue-repo";
@@ -267,6 +267,35 @@ describe("the issue's address", () => {
       expect(onSaveLink).toHaveBeenCalledWith(null);
     },
   );
+});
+
+describe("waiting for the participants", () => {
+  const REASON = "Reading the participants' names, so they can be kept out";
+
+  it("does not open from Open issue until the reason is gone, and keeps the focus", async () => {
+    const view = render(element({ disabledReason: REASON }));
+    expect(button("Open issue").getAttribute("aria-disabled")).toBe("true");
+    act(() => button("Open issue").focus());
+    expect((await screen.findByRole("tooltip")).textContent).toBe(REASON);
+    fireEvent.click(button("Open issue"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    view.rerender(element({ disabledReason: null }));
+    expect(document.activeElement).toBe(button("Open issue"));
+    expect(button("Open issue").getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(button("Open issue"));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("keeps the link to the issue while its change button waits", async () => {
+    render(element({ linkedUrl: ISSUE, disabledReason: REASON }));
+    expect(screen.getByRole("link", { name: "Issue #12" }).getAttribute("href")).toBe(ISSUE);
+    expect(button(MANAGE).getAttribute("aria-disabled")).toBe("true");
+    act(() => button(MANAGE).focus());
+    expect((await screen.findByRole("tooltip")).textContent).toBe(REASON);
+    fireEvent.click(button(MANAGE));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });
 
 describe("where the keyboard is", () => {
