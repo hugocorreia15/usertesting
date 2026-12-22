@@ -1,5 +1,7 @@
-import { useMemo } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useMemo } from "react";
+import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { FirstStepsCard } from "@/components/dashboard/first-steps-card";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { SessionRow, SessionRowsLoading, type ListedSession } from "@/components/sessions/session-row";
 import { TapeKey } from "@/components/sessions/session-tape";
@@ -8,6 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { NoNumber, Stat } from "@/components/ui/stat";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useAuth } from "@/hooks/use-auth";
+import { useFirstSteps } from "@/hooks/use-first-steps";
 import { useParticipants } from "@/hooks/use-participants";
 import { useParticipantSessions } from "@/hooks/use-participant-sessions";
 import { useAverageSus, useSessionTapes } from "@/hooks/use-session-tapes";
@@ -79,6 +82,28 @@ function Dashboard() {
   const shown = [...new Set([...open.slice(0, 1), ...recent])];
   const { data: tapes } = useSessionTapes(shown);
 
+  // The dashboard alone holds Hide and Show; the list pages only read the plan.
+  const { plan, hidden, hide, show } = useFirstSteps();
+  const stepsShown = !!plan && !hidden;
+  const hideSteps = () => {
+    hide();
+    toast("First steps hidden", {
+      description: "Help, under First Steps, shows them again.",
+      action: { label: "Undo", onClick: show },
+    });
+  };
+
+  // Help's "Show the first steps again" opens /#first-steps. Once the account
+  // is known, show them and drop the hash, so a later Hide survives a reload.
+  const hash = useLocation({ select: (l) => l.hash });
+  const navigate = useNavigate();
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId === undefined || hash.replace(/^#/, "") !== "first-steps") return;
+    show();
+    void navigate({ to: "/", search: true, replace: true });
+  }, [hash, userId, show, navigate]);
+
   const description =
     open.length === 0
       ? "Overview of your usability testing"
@@ -107,6 +132,8 @@ function Dashboard() {
       }
     >
       {open.length > 0 && <OpenSession session={open[0]} tape={tapes?.[open[0].id]} />}
+
+      {stepsShown && <FirstStepsCard plan={plan} onHide={hideSteps} />}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Templates" to="/templates" ready={!!templates.data}>
@@ -147,46 +174,49 @@ function Dashboard() {
         </p>
       )}
 
-      <section className={`${cardClass} overflow-hidden`}>
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 pb-2.5 pt-3.5 sm:px-6">
-          <h2 className="text-[17px] font-bold">Recent sessions</h2>
-          {recent.length > 0 && (
-            <div className="flex flex-wrap items-center gap-4">
-              <TapeKey />
-              <Button asChild variant="ghost" size="sm" className="text-primary">
-                <Link to="/sessions">All sessions</Link>
-              </Button>
-            </div>
+      {/* With no session yet, the first steps already say what to do. */}
+      {!(stepsShown && recent.length === 0) && (
+        <section className={`${cardClass} overflow-hidden`}>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 pb-2.5 pt-3.5 sm:px-6">
+            <h2 className="text-[17px] font-bold">Recent sessions</h2>
+            {recent.length > 0 && (
+              <div className="flex flex-wrap items-center gap-4">
+                <TapeKey />
+                <Button asChild variant="ghost" size="sm" className="text-primary">
+                  <Link to="/sessions">All sessions</Link>
+                </Button>
+              </div>
+            )}
+          </div>
+          {sessionsQuery.isPending ? (
+            <SessionRowsLoading />
+          ) : sessionsQuery.isError ? (
+            <p className="px-6 py-8 text-center text-muted-foreground">
+              The sessions could not be read. Check the connection and reload the page.
+            </p>
+          ) : recent.length === 0 ? (
+            <EmptyState
+              framed={false}
+              variant="sessions"
+              title="No sessions yet"
+              description="A session is one participant going through one template. Create a template first, then a session."
+              action={
+                <Button asChild>
+                  <Link to={templates.data?.length ? "/sessions/new" : "/templates/new"}>
+                    {templates.data?.length ? "New Session" : "New Template"}
+                  </Link>
+                </Button>
+              }
+            />
+          ) : (
+            <ul>
+              {recent.map((s) => (
+                <SessionRow key={s.id} session={s} tape={tapes?.[s.id]} />
+              ))}
+            </ul>
           )}
-        </div>
-        {sessionsQuery.isPending ? (
-          <SessionRowsLoading />
-        ) : sessionsQuery.isError ? (
-          <p className="px-6 py-8 text-center text-muted-foreground">
-            The sessions could not be read. Check the connection and reload the page.
-          </p>
-        ) : recent.length === 0 ? (
-          <EmptyState
-            framed={false}
-            variant="sessions"
-            title="No sessions yet"
-            description="A session is one participant going through one template. Create a template first, then a session."
-            action={
-              <Button asChild>
-                <Link to={templates.data?.length ? "/sessions/new" : "/templates/new"}>
-                  {templates.data?.length ? "New Session" : "New Template"}
-                </Link>
-              </Button>
-            }
-          />
-        ) : (
-          <ul>
-            {recent.map((s) => (
-              <SessionRow key={s.id} session={s} tape={tapes?.[s.id]} />
-            ))}
-          </ul>
-        )}
-      </section>
+        </section>
+      )}
     </PageWrapper>
   );
 }
