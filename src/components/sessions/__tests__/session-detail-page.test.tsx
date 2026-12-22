@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type {
@@ -505,19 +505,71 @@ describe("the session page", () => {
     expect(panel.getByText("I would look for a weekly view")).toBeTruthy();
   });
 
-  it("puts Edit Data, Anonymize and Delete in the header", () => {
+  it("keeps the header actions in one order", () => {
+    Object.assign(world.session, { status: "in_progress", completed_at: null });
     renderPage();
     const actions = within(screen.getByTestId("actions"));
-    expect(actions.getByRole("link", { name: "Edit Data" })).toBeTruthy();
-    expect(actions.getByRole("button", { name: "Anonymize" })).toBeTruthy();
-    expect(actions.getByRole("button", { name: "Delete this session and everything recorded in it" })).toBeTruthy();
+    const inOrder = [
+      actions.getByRole("link", { name: "Observe" }),
+      actions.getByRole("link", { name: "Co-rate" }),
+      actions.getByRole("link", { name: "Live Mode" }),
+      actions.getByRole("link", { name: "Edit Data" }),
+      actions.getByRole("button", { name: "More actions" }),
+    ];
+    inOrder.slice(1).forEach((next, i) => expect(before(inOrder[i], next)).toBe(true));
+  });
+
+  it("names the participant and who ran the session, without a dash", () => {
+    renderPage();
+    expect(screen.getByTestId("description").textContent).toBe("Rita Fernandes, run by Bruno Costa");
     cleanup();
 
-    // An anonymous participant has nothing left to anonymize.
+    world.session.evaluator_name = null as unknown as string;
+    renderPage();
+    expect(screen.getByTestId("description").textContent).toBe("Rita Fernandes");
+  });
+
+  const moreActions = () => screen.getByRole("button", { name: "More actions" });
+  // Radix menus open from the keyboard in jsdom; a bare click does nothing.
+  const openMenu = () => fireEvent.keyDown(moreActions(), { key: "Enter" });
+  const menuItems = () => screen.getAllByRole("menuitem").map((item) => item.textContent);
+
+  it("keeps Anonymize and Delete in the More actions menu", () => {
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Anonymize" })).toBeNull();
+    openMenu();
+    expect(menuItems()).toEqual(["Anonymize", "Delete session"]);
+  });
+
+  it("asks before deleting", () => {
+    renderPage();
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete session" }));
+    expect(screen.getByRole("dialog", { name: "Delete Session" })).toBeTruthy();
+  });
+
+  it("offers no Anonymize for a participant already anonymous", () => {
     world.session.participants.is_anonymous = true;
     renderPage();
-    expect(within(screen.getByTestId("actions")).queryByRole("button", { name: "Anonymize" })).toBeNull();
+    openMenu();
+    expect(menuItems()).toEqual(["Delete session"]);
   });
+
+  it.each(["Anonymize", "Delete session"])(
+    "gives focus back to More actions when the %s dialog is cancelled",
+    async (item) => {
+      renderPage();
+      const trigger = moreActions();
+      openMenu();
+      fireEvent.click(screen.getByRole("menuitem", { name: item }));
+      // The closing menu hands focus around on a timer. Let it finish, as it has
+      // by the time a person presses Cancel, or it would do the dialog's work.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
+    },
+  );
 
   it("offers Observe only while the session is in progress", () => {
     renderPage();

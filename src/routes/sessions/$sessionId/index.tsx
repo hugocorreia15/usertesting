@@ -1,6 +1,5 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PageWrapper } from "@/components/layout/page-wrapper";
-import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOpenSession } from "@/hooks/use-sessions";
 import { useTemplateCodes, useSessionAnswerCodes } from "@/hooks/use-codes";
@@ -9,10 +8,7 @@ import { useRaterScores } from "@/hooks/use-rater-scores";
 import { AutoEventsSummary } from "@/components/charts/auto-events-summary";
 import { ReflectionCard } from "@/components/sessions/reflection-card";
 import { ModerationCard } from "@/components/sessions/moderation-card";
-import {
-  AnonymizeSessionDialog,
-  DeleteSessionDialog,
-} from "@/components/sessions/detail/session-actions";
+import { SessionActions } from "@/components/sessions/detail/session-actions";
 import {
   JoinCodeBanner,
   SessionFacts,
@@ -35,7 +31,6 @@ import {
   ObserverNotesCard,
 } from "@/components/sessions/detail/how-it-was-run";
 import { useSessionModerationEvents } from "@/hooks/use-moderation-events";
-import { PenLine, Play, Eye, Scale } from "lucide-react";
 import { administersSus } from "@/lib/instruments";
 import { participantName } from "@/lib/participant-name";
 import { useAuth } from "@/hooks/use-auth";
@@ -84,67 +79,18 @@ function SessionDetailPage() {
   return (
     <PageWrapper help="sessions"
       title={session.templates.name}
-      description={`${participantName(session)} — ${session.evaluator_name}`}
+      description={[
+        participantName(session),
+        session.evaluator_name && `run by ${session.evaluator_name}`,
+      ]
+        .filter(Boolean)
+        .join(", ")}
       actions={
-        <div className="flex flex-wrap gap-2">
-          {session.status === "in_progress" && (
-            <Button
-              variant="outline"
-              asChild
-              tooltip="Watch this session live, read-only, and add timestamped notes"
-            >
-              <Link to="/sessions/$sessionId/observe" params={{ sessionId }}>
-                <Eye className="mr-2 h-4 w-4" />
-                Observe
-              </Link>
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            asChild
-            tooltip="Score the tasks yourself, without changing the recorded data, to see how far two raters agree"
-          >
-            <Link to="/sessions/$sessionId/corate" params={{ sessionId }}>
-              <Scale className="mr-2 h-4 w-4" />
-              Co-rate
-            </Link>
-          </Button>
-          {session.status !== "completed" && session.user_id === user?.id && (
-            <Button
-              asChild
-              tooltip="Run the session: time each task and log actions, errors and hesitations"
-            >
-              <Link
-                to="/sessions/$sessionId/live"
-                params={{ sessionId }}
-              >
-                <Play className="mr-2 h-4 w-4" />
-                Live Mode
-              </Link>
-            </Button>
-          )}
-          <Button
-            asChild
-            variant="outline"
-            tooltip="Correct the recorded results by hand, for example a miscounted error"
-          >
-            <Link
-              to="/sessions/$sessionId/edit"
-              params={{ sessionId }}
-            >
-              <PenLine className="mr-2 h-4 w-4" />
-              Edit Data
-            </Link>
-          </Button>
-          {session.status === "completed" &&
-            session.participants?.is_anonymous !== true && (
-              <AnonymizeSessionDialog sessionId={sessionId} />
-            )}
-          <DeleteSessionDialog
-            sessionId={sessionId}
-            onDeleted={() => navigate({ to: "/sessions" })}
-          />
-        </div>
+        <SessionActions
+          session={session}
+          userId={user?.id}
+          onDeleted={() => navigate({ to: "/sessions" })}
+        />
       }
     >
       {session.join_code && (

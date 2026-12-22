@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
+import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -7,30 +8,56 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
-import { Loader2, ShieldOff, Trash2 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Eye,
+  Loader2,
+  MoreHorizontal,
+  PenLine,
+  Play,
+  Scale,
+  ShieldOff,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useAnonymizeSession, useDeleteSession } from "@/hooks/use-sessions";
+import type { TestSessionWithRelations } from "@/types";
+
+interface DialogProps {
+  sessionId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The menu that opened the dialog is closed by now, so focus goes here. */
+  returnFocus: RefObject<HTMLButtonElement | null>;
+}
+
+function focusOnClose(returnFocus: RefObject<HTMLElement | null>) {
+  return (e: Event) => {
+    if (!returnFocus.current) return;
+    e.preventDefault();
+    returnFocus.current.focus();
+  };
+}
 
 // Retroactive anonymization: identity lives on the participants row,
 // so this affects ALL of the participant's sessions. Irreversible.
-export function AnonymizeSessionDialog({ sessionId }: { sessionId: string }) {
-  const [open, setOpen] = useState(false);
+export function AnonymizeSessionDialog({
+  sessionId,
+  open,
+  onOpenChange,
+  returnFocus,
+}: DialogProps) {
   const anonymizeSession = useAnonymizeSession();
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          tooltip="Remove this participant's name, email, notes and custom fields from all their sessions. Metrics are kept. Cannot be undone."
-        >
-          <ShieldOff className="mr-2 h-4 w-4" />
-          Anonymize
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent onCloseAutoFocus={focusOnClose(returnFocus)}>
         <DialogHeader>
           <DialogTitle>Anonymize this participant?</DialogTitle>
           <DialogDescription>
@@ -42,7 +69,7 @@ export function AnonymizeSessionDialog({ sessionId }: { sessionId: string }) {
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button
@@ -52,7 +79,7 @@ export function AnonymizeSessionDialog({ sessionId }: { sessionId: string }) {
               try {
                 await anonymizeSession.mutateAsync(sessionId);
                 toast.success("Participant anonymized");
-                setOpen(false);
+                onOpenChange(false);
               } catch (err) {
                 toast.error(
                   err instanceof Error
@@ -79,22 +106,16 @@ export function AnonymizeSessionDialog({ sessionId }: { sessionId: string }) {
 
 export function DeleteSessionDialog({
   sessionId,
+  open,
+  onOpenChange,
+  returnFocus,
   onDeleted,
-}: {
-  sessionId: string;
-  onDeleted: () => void;
-}) {
-  const [open, setOpen] = useState(false);
+}: DialogProps & { onDeleted: () => void }) {
   const deleteSession = useDeleteSession();
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button tooltip="Delete this session and everything recorded in it" variant="destructive" size="icon">
-          <Trash2 className="h-4 w-4" />
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent onCloseAutoFocus={focusOnClose(returnFocus)}>
         <DialogHeader>
           <DialogTitle>Delete Session</DialogTitle>
           <DialogDescription>
@@ -103,7 +124,7 @@ export function DeleteSessionDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button
@@ -113,7 +134,7 @@ export function DeleteSessionDialog({
               try {
                 await deleteSession.mutateAsync(sessionId);
                 toast.success("Session deleted");
-                setOpen(false);
+                onOpenChange(false);
                 onDeleted();
               } catch {
                 toast.error("Failed to delete session");
@@ -132,5 +153,103 @@ export function DeleteSessionDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function SessionActions({
+  session,
+  userId,
+  onDeleted,
+}: {
+  session: TestSessionWithRelations;
+  userId: string | undefined;
+  onDeleted: () => void;
+}) {
+  const sessionId = session.id;
+  const [anonymizing, setAnonymizing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {session.status === "in_progress" && (
+        <Button
+          variant="outline"
+          asChild
+          tooltip="Watch this session live, read-only, and add timestamped notes"
+        >
+          <Link to="/sessions/$sessionId/observe" params={{ sessionId }}>
+            <Eye className="mr-2 h-4 w-4" />
+            Observe
+          </Link>
+        </Button>
+      )}
+      <Button
+        variant="outline"
+        asChild
+        tooltip="Score the tasks yourself, without changing the recorded data, to see how far two raters agree"
+      >
+        <Link to="/sessions/$sessionId/corate" params={{ sessionId }}>
+          <Scale className="mr-2 h-4 w-4" />
+          Co-rate
+        </Link>
+      </Button>
+      {session.status !== "completed" && session.user_id === userId && (
+        <Button
+          asChild
+          tooltip="Run the session: time each task and log actions, errors and hesitations"
+        >
+          <Link to="/sessions/$sessionId/live" params={{ sessionId }}>
+            <Play className="mr-2 h-4 w-4" />
+            Live Mode
+          </Link>
+        </Button>
+      )}
+      <Button
+        asChild
+        variant="outline"
+        tooltip="Correct the recorded results by hand, for example a miscounted error"
+      >
+        <Link to="/sessions/$sessionId/edit" params={{ sessionId }}>
+          <PenLine className="mr-2 h-4 w-4" />
+          Edit Data
+        </Link>
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button ref={menuButton} variant="outline" size="icon" tooltip="More actions">
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {session.status === "completed" &&
+            session.participants?.is_anonymous !== true && (
+              <DropdownMenuItem onSelect={() => setAnonymizing(true)}>
+                <ShieldOff />
+                Anonymize
+              </DropdownMenuItem>
+            )}
+          <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+            <Trash2 />
+            Delete session
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {/* Outside the menu, and always mounted: anonymizing takes its item away
+          while the dialog is still closing. */}
+      <AnonymizeSessionDialog
+        sessionId={sessionId}
+        open={anonymizing}
+        onOpenChange={setAnonymizing}
+        returnFocus={menuButton}
+      />
+      <DeleteSessionDialog
+        sessionId={sessionId}
+        open={deleting}
+        onOpenChange={setDeleting}
+        returnFocus={menuButton}
+        onDeleted={onDeleted}
+      />
+    </div>
   );
 }
