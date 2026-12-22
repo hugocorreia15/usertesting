@@ -27,11 +27,27 @@ function seqColor(rating: number | null) {
   return "text-red-600 dark:text-red-400";
 }
 
-/** One row per task, in the session's order, practice tasks included and marked. */
+/** "reset", or "reset 2 times", after the name of a task that was reset. */
+function ResetBadge({ times = 0 }: { times?: number }) {
+  if (times === 0) return null;
+  return (
+    <Badge variant="outline" className="ml-2 text-xs">
+      {times === 1 ? "reset" : `reset ${times} times`}
+    </Badge>
+  );
+}
+
+/**
+ * One row per task, in the session's order, practice tasks included and marked.
+ * A task that was reset is marked too: its numbers describe only the last
+ * attempt. `resets` counts the resets of each task by its id.
+ */
 export function TaskResultsTable({
   taskResults,
+  resets,
 }: {
   taskResults: TaskResultWithRelations[];
+  resets: ReadonlyMap<string, number>;
 }) {
   return (
     <div className="rounded-md border bg-card">
@@ -59,6 +75,7 @@ export function TaskResultsTable({
                     practice
                   </Badge>
                 )}
+                <ResetBadge times={resets.get(tr.task_id)} />
               </TableCell>
               <TableCell className="capitalize">
                 {tr.completion_status || "—"}

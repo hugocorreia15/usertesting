@@ -65,10 +65,10 @@ function CoRatePage() {
   return (
     <PageWrapper help="co-rating"
       title={`Co-rate: ${session.templates.name}`}
-      description={`${participantName(session)} — primary evaluator ${session.evaluator_name}`}
+      description={`${participantName(session)}, primary evaluator ${session.evaluator_name}`}
       actions={
         <Button variant="outline" asChild>
-          <Link to="/sessions/$sessionId" params={{ sessionId }}>
+          <Link to="/sessions/$sessionId" params={{ sessionId }} search={{ show: "agreement" }}>
             Session details
           </Link>
         </Button>
@@ -78,7 +78,7 @@ function CoRatePage() {
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-dashed bg-card px-4 py-3">
           <Scale className="h-5 w-5 shrink-0 text-primary" />
           <p className="min-w-0 text-sm text-muted-foreground">
-            Independent scoring — record your own judgment of each task. Your
+            Independent scoring: record your own judgment of each task. Your
             scores are compared against the primary evaluator's for inter-rater
             reliability; you are not changing their data.
           </p>

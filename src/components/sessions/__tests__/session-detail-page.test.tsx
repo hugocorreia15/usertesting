@@ -9,7 +9,7 @@ import type {
   TaskResultWithRelations,
   TestSessionWithRelations,
 } from "@/types";
-import type { ModerationEvent } from "@/lib/moderation";
+import type { ModerationEvent, ModerationKind } from "@/lib/moderation";
 
 /**
  * The session page: what it shows, and where. Every hook it reads answers from
@@ -61,11 +61,13 @@ const { world, q, waited, mutation } = vi.hoisted(() => {
 });
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: object) => ({
-    options,
-    useParams: () => ({ sessionId: "s1" }),
-    useSearch: () => world.search,
-  }),
+  // The address is read through the route's validateSearch, as the router does.
+  createFileRoute:
+    () => (options: { validateSearch?: (search: Record<string, unknown>) => unknown }) => ({
+      options,
+      useParams: () => ({ sessionId: "s1" }),
+      useSearch: () => options.validateSearch?.(world.search) ?? world.search,
+    }),
   Link: ({
     to,
     params: _params,
@@ -325,6 +327,10 @@ const before = (a: Node, b: Node) =>
 // Radix tabs switch on mouse down, not on a bare click.
 const openTab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }));
 
+const howItWasRun = () => screen.getByRole("region", { name: "How the session was run" });
+/** A line of How the session was run: the button that opens it, named by its label. */
+const part = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}`) });
+
 beforeAll(() => {
   // jsdom has no ResizeObserver; tooltips and charts measure with one.
   globalThis.ResizeObserver ??= class {
@@ -356,7 +362,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("the session page", () => {
   it("names the template, the participant and the evaluator", () => {
@@ -405,12 +414,31 @@ describe("the session page", () => {
     expect(panel.getByText("40.0s")).toBeTruthy();
   });
 
-  it("shows observer notes and agreement under the results", () => {
+  it("puts How the session was run under the results, one line per part", () => {
     renderPage();
+    expect(before(screen.getByRole("tablist"), screen.getByText("How the session was run"))).toBe(true);
+    const parts = within(howItWasRun())
+      .getAllByRole("button")
+      .filter((b) => b.hasAttribute("aria-expanded"));
+    expect(parts.map((b) => b.textContent)).toEqual([
+      expect.stringMatching(/^Corrections/),
+      expect.stringMatching(/^Observer notes/),
+      expect.stringMatching(/^Agreement/),
+    ]);
     const panel = within(screen.getByRole("tabpanel", { name: "Task Results" }));
-    const table = panel.getByRole("table");
-    expect(before(table, panel.getByText("Observer Notes"))).toBe(true);
-    expect(before(table, panel.getByText("Inter-rater Agreement"))).toBe(true);
+    expect(panel.queryByText("Observer Notes")).toBeNull();
+    expect(panel.queryByText("Inter-rater Agreement")).toBeNull();
+
+    // What the notes and the agreement showed is one click away, under the table.
+    expect(part("Observer notes").textContent).toContain("1 note by carla@example.edu");
+    expect(part("Agreement").textContent).toContain("carla@example.edu: kappa 1.00, almost perfect");
+    fireEvent.click(part("Observer notes"));
+    fireEvent.click(part("Agreement"));
+    const card = within(howItWasRun());
+    const table = screen.getByRole("table");
+    expect(before(table, card.getByText("Asked whether 21 was already the default"))).toBe(true);
+    expect(before(table, card.getByText("(2 shared tasks)"))).toBe(true);
+    expect(card.getByText("Completion (kappa)")).toBeTruthy();
   });
 
   it("offers Live Mode only to whoever runs a session not yet completed", () => {
@@ -454,17 +482,19 @@ describe("the session page", () => {
     expect(screen.getByText(/\/join\/THERMO1$/)).toBeTruthy();
   });
 
-  it("shows how the session was run above the tabs once it is completed", () => {
+  it("shows the corrections under the tabs once the session is completed", () => {
     renderPage();
-    expect(before(screen.getByText("How the session was run"), screen.getByRole("tablist"))).toBe(true);
+    expect(before(screen.getByRole("tablist"), part("Corrections"))).toBe(true);
     cleanup();
 
+    // Before then the notes and the agreement are there, the corrections not.
     Object.assign(world.session, { status: "planned", started_at: null, completed_at: null });
     renderPage();
-    expect(screen.queryByText("How the session was run")).toBeNull();
+    expect(part("Observer notes")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Corrections/ })).toBeNull();
   });
 
-  it("puts the timeline, the auto-captured events and the charts on Task Results", () => {
+  it("puts the timeline and the charts on Task Results, and the auto-captured events under the results", () => {
     world.autoEvents = [
       { id: "ae1", session_id: "s1", event_type: "click", occurred_at: "2026-03-12T10:01:00.000Z", path: "/", detail: null, created_at: AT },
       { id: "ae2", session_id: "s1", event_type: "keydown", occurred_at: "2026-03-12T10:03:00.000Z", path: "/", detail: null, created_at: AT },
@@ -472,9 +502,113 @@ describe("the session page", () => {
     renderPage();
     const panel = within(screen.getByRole("tabpanel", { name: "Task Results" }));
     expect(panel.getByText("Event Timeline")).toBeTruthy();
-    expect(panel.getByText("Auto-captured events")).toBeTruthy();
     expect(panel.getByText("Task Completion Status")).toBeTruthy();
     expect(panel.getByText("Task Performance Radar")).toBeTruthy();
+    expect(panel.queryByText("Auto-captured events")).toBeNull();
+
+    // Every task's actions, the practice task's included: 3 + 4 + 12 + 6.
+    expect(part("Auto-captured events").textContent).toContain("2 events captured, 25 actions counted by hand");
+    fireEvent.click(part("Auto-captured events"));
+    expect(within(howItWasRun()).getByText("Auto total")).toBeTruthy();
+  });
+
+  const event = (seq: number, kind: ModerationKind, task_id: string | null = null): ModerationEvent => ({
+    seq,
+    session_id: "s1",
+    task_id,
+    task_index: null,
+    kind,
+    timer_seconds: null,
+    occurred_at: AT,
+  });
+  /** The table row of a task, found by its name. */
+  const taskRow = (name: string) =>
+    within(within(screen.getByRole("table")).getByText(name).closest("tr")!);
+
+  it("opens Corrections by itself when a task was reset", () => {
+    world.moderation = [event(1, "logging_started"), event(2, "task_reset", "task-3")];
+    renderPage();
+    expect(part("Corrections").getAttribute("aria-expanded")).toBe("true");
+    expect(within(howItWasRun()).getByText("A task was reset")).toBeTruthy();
+    expect(taskRow("Turn on away mode").getByText("reset")).toBeTruthy();
+    expect(within(screen.getByRole("table")).getAllByText(/^reset/)).toHaveLength(1);
+    cleanup();
+
+    world.moderation = [
+      event(1, "logging_started"),
+      event(2, "task_reset", "task-3"),
+      event(3, "task_reset", "task-3"),
+    ];
+    renderPage();
+    expect(taskRow("Turn on away mode").getByText("reset 2 times")).toBeTruthy();
+  });
+
+  it("tells a session nobody recorded from a clean one", () => {
+    renderPage();
+    expect(within(part("Corrections")).getByText("Not recorded for this session")).toBeTruthy();
+    cleanup();
+
+    world.moderation = [event(1, "logging_started")];
+    renderPage();
+    expect(within(part("Corrections")).getByText("None: nothing undone, reset or revisited")).toBeTruthy();
+    expect(part("Corrections").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("opens Corrections for a reset of a task no longer in the protocol", () => {
+    world.moderation = [event(1, "logging_started"), event(2, "task_reset", "gone")];
+    renderPage();
+    expect(part("Corrections").getAttribute("aria-expanded")).toBe("true");
+    expect(within(howItWasRun()).getByText("a task no longer in the protocol")).toBeTruthy();
+    expect(within(screen.getByRole("table")).queryByText(/^reset/)).toBeNull();
+  });
+
+  it("reads only a part it knows from the address", () => {
+    const { validateSearch } = (Route as unknown as {
+      options: { validateSearch?: (search: Record<string, unknown>) => unknown };
+    }).options;
+    expect(validateSearch?.({ show: "agreement" })).toStrictEqual({ show: "agreement" });
+    expect(validateSearch?.({ show: "everything" })).toStrictEqual({});
+  });
+
+  it("opens and scrolls to the part named in the address", () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    world.user = { id: "u-carla" };
+    world.reflections = [reflectionBy("u-carla")];
+    world.search = { show: "agreement" };
+    const { rerender } = render(page());
+    expect(part("Agreement").getAttribute("aria-expanded")).toBe("true");
+    expect(part("Observer notes").getAttribute("aria-expanded")).toBe("false");
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll).toHaveBeenCalledWith({ block: "start" });
+    expect(scroll.mock.contexts[0]).toBe(document.getElementById("run-agreement"));
+
+    rerender(page());
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not scroll past a reflection the co-rater still owes", () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    world.user = { id: "u-carla" };
+    world.search = { show: "agreement" };
+    const { rerender } = render(page());
+    expect(part("Agreement").getAttribute("aria-expanded")).toBe("true");
+    expect(scroll).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(firstQuestion)).toBeTruthy();
+
+    // She submits: the page stays where she is, under what she just unlocked.
+    world.reflections = [reflectionBy("u-carla")];
+    rerender(page());
+    expect(screen.getByText("Yours is in.")).toBeTruthy();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing of the kind on a planned session without notes", () => {
+    Object.assign(world.session, { status: "planned", started_at: null, completed_at: null });
+    world.notes = [];
+    world.scores = [];
+    world.autoEvents = [];
+    renderPage();
+    expect(screen.queryByText("How the session was run")).toBeNull();
   });
 
   it("lists a hesitation with its note and time", () => {

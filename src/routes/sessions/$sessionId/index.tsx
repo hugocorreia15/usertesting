@@ -5,9 +5,8 @@ import { useOpenSession } from "@/hooks/use-sessions";
 import { useTemplateCodes, useSessionAnswerCodes } from "@/hooks/use-codes";
 import { useObserverNotes } from "@/hooks/use-observer-notes";
 import { useRaterScores } from "@/hooks/use-rater-scores";
-import { AutoEventsSummary } from "@/components/charts/auto-events-summary";
+import { useAutoEvents } from "@/hooks/use-auto-events";
 import { ReflectionCard } from "@/components/sessions/reflection-card";
-import { ModerationCard } from "@/components/sessions/moderation-card";
 import { SessionActions } from "@/components/sessions/detail/session-actions";
 import {
   JoinCodeBanner,
@@ -26,23 +25,29 @@ import {
 } from "@/components/sessions/detail/answers-tab";
 import { QuestionnairesTab } from "@/components/sessions/detail/questionnaires-tab";
 import { SessionCharts } from "@/components/sessions/detail/session-charts";
-import {
-  AgreementCard,
-  ObserverNotesCard,
-} from "@/components/sessions/detail/how-it-was-run";
+import { HowItWasRun } from "@/components/sessions/detail/how-it-was-run";
 import { useSessionModerationEvents } from "@/hooks/use-moderation-events";
 import { useSessionReflections } from "@/hooks/use-reflections";
+import { sessionAgreement } from "@/lib/agreement";
 import { administersSus } from "@/lib/instruments";
+import { summarizeModeration } from "@/lib/moderation";
 import { participantName } from "@/lib/participant-name";
 import { reflectionStanding } from "@/lib/reflection";
+import {
+  moderationResults,
+  parseSessionSearch,
+  primaryScores,
+} from "@/lib/session-page";
 import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/sessions/$sessionId/")({
   component: SessionDetailPage,
+  validateSearch: parseSessionSearch,
 });
 
 function SessionDetailPage() {
   const { sessionId } = Route.useParams();
+  const { show } = Route.useSearch();
   const { user, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { data: session, isLoading } = useOpenSession(sessionId);
@@ -67,6 +72,9 @@ function SessionDetailPage() {
   const observerNotes = notesQuery.data;
   const raterScores = scoresQuery.data;
   const moderationEvents = moderationQuery.data;
+  // Not waited for: its line is the last of How the session was run, and
+  // appears when it is read.
+  const { data: autoEvents } = useAutoEvents(session?.id);
 
   // Whether a reflection is owed depends on the reflections, the notes and the
   // scores; the corrections decide what the results are read with. Drawing
@@ -103,6 +111,22 @@ function SessionDetailPage() {
     (a, b) => a.sort_order - b.sort_order,
   ) ?? [];
 
+  // How the session was run. The corrections only once it is completed; the
+  // table marks each reset task, counted by task (a reset of a task since
+  // removed from the protocol marks no row).
+  const completed = session.status === "completed";
+  const summary = completed
+    ? summarizeModeration({
+        events: moderationEvents ?? [],
+        results: moderationResults(taskResults),
+      })
+    : null;
+  const resets = new Map<string, number>();
+  for (const r of summary?.resets ?? []) {
+    if (r.taskId) resets.set(r.taskId, (resets.get(r.taskId) ?? 0) + 1);
+  }
+  const agreements = sessionAgreement(primaryScores(taskResults), raterScores ?? []);
+
   // SUS is opt-in per template (migration 049). Answers already collected keep
   // the tab visible even if the template later opts out, so no recorded data
   // becomes unreachable.
@@ -133,24 +157,19 @@ function SessionDetailPage() {
 
       <SessionFacts session={session} />
 
-      {session.status === "completed" && (
+      {completed && (
         <SessionGlance taskResults={taskResults} susAnswers={session.sus_answers ?? []} />
       )}
 
-      {session.status === "completed" && (
-        <div className="mb-6">
-          <ReflectionCard
-            sessionId={session.id}
-            sessionOwnerId={session.user_id}
-            standing={standing}
-            taskResults={taskResults}
-            observerNotes={observerNotes ?? []}
-            moderationEvents={moderationEvents ?? []}
-          />
-          <div className="mt-6">
-            <ModerationCard events={moderationEvents ?? []} taskResults={taskResults} />
-          </div>
-        </div>
+      {completed && (
+        <ReflectionCard
+          sessionId={session.id}
+          sessionOwnerId={session.user_id}
+          standing={standing}
+          taskResults={taskResults}
+          observerNotes={observerNotes ?? []}
+          moderationEvents={moderationEvents ?? []}
+        />
       )}
 
       <Tabs defaultValue="tasks">
@@ -165,29 +184,9 @@ function SessionDetailPage() {
 
         <TabsContent value="tasks">
           <div className="space-y-6">
-            <TaskResultsTable taskResults={taskResults} />
+            <TaskResultsTable taskResults={taskResults} resets={resets} />
 
             <EventTimelines taskResults={taskResults} />
-
-            <AutoEventsSummary
-              sessionId={session.id}
-              sessionStartedAt={session.started_at}
-              evaluatorActionTotal={taskResults.reduce(
-                (sum, tr) => sum + (tr.action_count ?? 0),
-                0,
-              )}
-            />
-
-            {(raterScores?.length ?? 0) > 0 && (
-              <AgreementCard
-                taskResults={taskResults}
-                raterScores={raterScores!}
-              />
-            )}
-
-            {(observerNotes?.length ?? 0) > 0 && (
-              <ObserverNotesCard notes={observerNotes!} />
-            )}
 
             <SessionCharts taskResults={taskResults} />
           </div>
@@ -222,6 +221,25 @@ function SessionDetailPage() {
           <QuestionnairesTab session={session} />
         </TabsContent>
       </Tabs>
+
+      {/* Keyed by session, so the lines open, and the scroll is decided, afresh
+          for each session the page shows. It never scrolls past a reflection
+          the viewer still owes. */}
+      <HowItWasRun
+        key={session.id}
+        completed={completed}
+        summary={summary}
+        notes={observerNotes ?? []}
+        agreements={agreements}
+        autoEvents={autoEvents ?? []}
+        evaluatorActionTotal={taskResults.reduce(
+          (sum, tr) => sum + (tr.action_count ?? 0),
+          0,
+        )}
+        sessionStartedAt={session.started_at}
+        show={show}
+        scroll={!standing.owed}
+      />
     </PageWrapper>
   );
 }

@@ -410,6 +410,7 @@
   }
   .layer-menu, .layer-dialog { --from: 1; }
   .layer-sheet { --off: 0 !important; }
+  [data-slot="collapsible-content"] { animation: none; }
   @keyframes arrive {
     from { opacity: 0; }
   }
