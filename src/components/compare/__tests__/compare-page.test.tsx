@@ -481,6 +481,33 @@ describe("the tasks of two versions", () => {
     expect(lastSearch()).toEqual({ before: BEFORE, after: AFTER, pairs: [["b-t5", "a-t5"]] });
   });
 
+  it("keeps a pair made by hand through a reload and a swap", () => {
+    show(RENAMED);
+    fireEvent.change(screen.getByLabelText(NAMES[0]), { target: { value: "a-t1" } });
+
+    // What the URL now holds, read again as a reload would.
+    const reload = () => {
+      cleanup();
+      state.search = lastSearch();
+      state.navigate = vi.fn();
+      render(<Page />);
+    };
+    reload();
+    expect(handRow(NAMES[0]).textContent).toContain("In After: Buy a ticket to the airport");
+
+    fireEvent.click(screen.getByRole("button", { name: "Swap before and after" }));
+    // The sides are read by id, so the swapped ids put v2 as Before.
+    reload();
+    expect(picker("Before").value).toBe(AFTER);
+    expect(screen.getByText("4 tasks paired by name, 1 by hand.")).toBeTruthy();
+    const row = handRow("Buy a ticket to the airport");
+    expect(row.textContent).toContain("In After: Buy a single ticket to the airport");
+    expect(within(row).getByRole("button", { name: "Unpair" })).toBeTruthy();
+    expect(cellsOf(rowOf("Buy a ticket to the airport")).task.textContent).toContain(
+      "In After: Buy a single ticket to the airport",
+    );
+  });
+
   it("drops pairs from the URL when the last one is unpaired", () => {
     show(RENAMED, [["b-t1", "a-t1"]]);
     fireEvent.click(within(handRow(NAMES[0])).getByRole("button", { name: "Unpair" }));
