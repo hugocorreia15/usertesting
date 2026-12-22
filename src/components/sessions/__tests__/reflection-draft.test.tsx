@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { SessionReflection } from "@/types";
 
 /**
@@ -134,6 +134,7 @@ beforeEach(() => {
   db.version = 0;
   db.waiting = [];
   db.submitted = null;
+  onlineManager.setOnline(true);
 });
 
 describe("saving a reflection draft", () => {
@@ -181,6 +182,35 @@ describe("saving a reflection draft", () => {
 
     expect(field(SURPRISED).value).toBe("Still being typed here.");
     expect(field(LED).value).toBe("Nothing that I noticed.");
+  });
+
+  it("keeps the typed text when a newer draft arrives during a save that then fails", async () => {
+    db.write(STORED);
+    await open();
+    type(SURPRISED, "Buying a ticket took four tries.");
+    await click("Save draft");
+    await refetch({ surprised: "Written in another tab." });
+    await answer("Offline");
+
+    expect(field(SURPRISED).value).toBe("Buying a ticket took four tries.");
+    expect(button("Save draft").disabled).toBe(false);
+  });
+
+  it("stores with the second save what was typed during the first", async () => {
+    await open();
+    type(SURPRISED, "Buying a ticket took four tries.");
+    await click("Save draft");
+    type(CHANGE, "Name the zone in the task.");
+    await answer();
+    await click("Save draft");
+    await answer();
+
+    expect(db.row).toMatchObject({
+      id: "r1",
+      surprised: "Buying a ticket took four tries.",
+      protocol_change: "Name the zone in the task.",
+    });
+    expect(button("Save draft").disabled).toBe(true);
   });
 
   it("still counts the edit as unsaved after a save that failed", async () => {
@@ -236,6 +266,34 @@ describe("submitting a reflection", () => {
     expect(field(SURPRISED).readOnly).toBe(true);
     await answer("Offline");
 
+    expect(field(SURPRISED).readOnly).toBe(false);
+  });
+
+  it("shows and says that the fields are locked, and stops once they are not", async () => {
+    db.write(STORED);
+    await open();
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("");
+    await submit();
+
+    expect(status.textContent).toBe("Submitting your reflection. The fields are locked until it is done.");
+    expect(field(SURPRISED).className.split(" ")).toContain("opacity-60");
+    await answer("Offline");
+
+    expect(status.textContent).toBe("");
+    expect(field(SURPRISED).className.split(" ")).not.toContain("opacity-60");
+  });
+
+  // By default a mutation started offline is paused, with no answer either way.
+  it("tries at once when the browser is offline, so a failure unlocks the fields", async () => {
+    db.write(STORED);
+    await open();
+    type(SURPRISED, "Buying a ticket took four tries.");
+    onlineManager.setOnline(false);
+    await submit();
+
+    expect(db.waiting).toHaveLength(1);
+    await answer("Failed to fetch");
     expect(field(SURPRISED).readOnly).toBe(false);
   });
 

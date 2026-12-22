@@ -34,6 +34,8 @@ export function useSessionReflections(sessionId: string | undefined) {
 export function useSaveReflection() {
   const qc = useQueryClient();
   return useMutation({
+    // Offline, fail at once instead of pausing: the form waits for an answer.
+    networkMode: "always",
     mutationFn: async (input: {
       sessionId: string;
       userId: string;
@@ -62,6 +64,7 @@ export function useSaveReflection() {
 export function useSubmitReflection() {
   const qc = useQueryClient();
   return useMutation({
+    networkMode: "always",
     mutationFn: async (sessionId: string) => {
       const { error } = await supabase.rpc("submit_session_reflection", {
         sid: sessionId,

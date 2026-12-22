@@ -208,13 +208,16 @@ function ReflectionForm({
   // the one that runs when the window regains focus, and throw away whatever
   // the student had typed but not yet saved. A new version also arrives after
   // your own save, by when you may have typed on, so it only fills the fields
-  // that still hold what was last loaded or sent.
+  // with no unsaved edit: those that still hold what was last loaded or saved
+  // and, while a save is on its way, also what it is sending.
   const loadedVersion = useRef<string | null>(null);
   const synced = useRef<ReflectionAnswers>(EMPTY);
+  const sent = useRef<ReflectionAnswers | null>(null);
   useEffect(() => {
     if (!existing || loadedVersion.current === existing.updated_at) return;
     loadedVersion.current = existing.updated_at;
     const before = synced.current;
+    const sending = sent.current;
     const stored: ReflectionAnswers = {
       surprised: existing.surprised,
       protocol_change: existing.protocol_change,
@@ -224,7 +227,9 @@ function ReflectionForm({
     setAnswers((current) => {
       const next = { ...current };
       for (const { key } of REFLECTION_PROMPTS) {
-        if (current[key] === before[key]) next[key] = stored[key];
+        const untouched =
+          current[key] === before[key] && (!sending || current[key] === sending[key]);
+        if (untouched) next[key] = stored[key];
       }
       return next;
     });
@@ -256,17 +261,20 @@ function ReflectionForm({
 
   const saveDraft = (then?: () => void) => {
     const before = synced.current;
-    synced.current = answers;
+    sent.current = answers;
     save.mutate(
       { sessionId, userId, existingId: existing?.id ?? null, answers },
       {
         onSuccess: () => {
+          sent.current = null;
+          // Unless the refetch after the save has already loaded something.
+          if (synced.current === before) synced.current = answers;
           if (then) then();
           else toast.success("Draft saved. Only you can see it.");
         },
         onError: (e: unknown) => {
           // Nothing was stored, so what was sent is still unsaved.
-          if (synced.current === answers) synced.current = before;
+          sent.current = null;
           setSubmitting(false);
           toast.error(e instanceof Error ? e.message : "Could not save");
         },
@@ -309,6 +317,7 @@ function ReflectionForm({
                 rows={3}
                 value={answers[p.key]}
                 readOnly={submitting}
+                className={submitting ? "opacity-60" : undefined}
                 onChange={(e) =>
                   setAnswers((a) => ({ ...a, [p.key]: e.target.value }))
                 }
@@ -347,6 +356,14 @@ function ReflectionForm({
             Submit reflection
           </Button>
         </div>
+
+        {/* Always there, so that a screen reader hears the text arrive. */}
+        <p role="status" className="text-xs text-muted-foreground empty:sr-only">
+          {submitting &&
+            (submit.isSuccess
+              ? "Submitted. Reload the page to see it."
+              : "Submitting your reflection. The fields are locked until it is done.")}
+        </p>
 
         <ConfirmDialog
           open={confirm}
