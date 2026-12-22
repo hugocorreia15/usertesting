@@ -49,7 +49,13 @@ function HandRow({ pair, onUnpair }: { pair: TaskPair; onUnpair: (beforeId: stri
       </div>
       <div className="flex items-center gap-3">
         <span className="text-xs text-muted-foreground">Paired by hand</span>
-        <Button type="button" variant="outline" size="sm" onClick={() => onUnpair(pair.before.id)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={`Unpair ${pair.before.name}`}
+          onClick={() => onUnpair(pair.before.id)}
+        >
           Unpair
         </Button>
       </div>

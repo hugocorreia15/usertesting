@@ -231,6 +231,17 @@ describe("the compare page", () => {
     expect(sideCalls().every((id) => id === undefined)).toBe(true);
   });
 
+  it("sees the same template in two letter cases, and reads neither side", () => {
+    // A hand-edited link: a UUID names the same template in either case.
+    const id = "abcdef12-3456-4789-8abc-def012345678";
+    state.search = { before: id.toUpperCase(), after: id };
+    render(<Page />);
+    expect(screen.getByText("Before and After are the same template. Pick two different ones.")).toBeTruthy();
+    expect(screen.queryByText("SUS before")).toBeNull();
+    expect(sideCalls().length).toBeGreaterThan(0);
+    expect(sideCalls().every((id) => id === undefined)).toBe(true);
+  });
+
   it("says a template that reads as no row is not available, and names it nowhere", () => {
     state.search = { before: BEFORE, after: HIDDEN };
     render(<Page />);
@@ -471,12 +482,17 @@ describe("the tasks of two versions", () => {
     ]);
     expect(screen.getByText("3 tasks paired by name, 2 by hand.")).toBeTruthy();
     expect(screen.queryByText("Only in Before")).toBeNull();
+    // Each Unpair button names the task it unpairs, so a screen reader can tell them apart.
+    expect(screen.getAllByRole("button", { name: /Unpair/ }).map((b) => b.getAttribute("aria-label"))).toEqual([
+      `Unpair ${NAMES[0]}`,
+      `Unpair ${NAMES[4]}`,
+    ]);
     const row = handRow(NAMES[0]);
     expect(row.textContent).toContain("Buy a ticket to the airport");
     // The table names both tasks of a pair made by hand.
     expect(cellsOf(rowOf(NAMES[0])).task.textContent).toContain("Buy a ticket to the airport");
 
-    fireEvent.click(within(row).getByRole("button", { name: "Unpair" }));
+    fireEvent.click(within(row).getByRole("button", { name: /Unpair/ }));
     expect(state.navigate.mock.calls[0][0]).toMatchObject({ replace: true });
     expect(lastSearch()).toEqual({ before: BEFORE, after: AFTER, pairs: [["b-t5", "a-t5"]] });
   });
@@ -502,7 +518,7 @@ describe("the tasks of two versions", () => {
     expect(screen.getByText("4 tasks paired by name, 1 by hand.")).toBeTruthy();
     const row = handRow("Buy a ticket to the airport");
     expect(row.textContent).toContain("In After: Buy a single ticket to the airport");
-    expect(within(row).getByRole("button", { name: "Unpair" })).toBeTruthy();
+    expect(within(row).getByRole("button", { name: /Unpair/ })).toBeTruthy();
     expect(cellsOf(rowOf("Buy a ticket to the airport")).task.textContent).toContain(
       "In After: Buy a single ticket to the airport",
     );
@@ -510,7 +526,7 @@ describe("the tasks of two versions", () => {
 
   it("drops pairs from the URL when the last one is unpaired", () => {
     show(RENAMED, [["b-t1", "a-t1"]]);
-    fireEvent.click(within(handRow(NAMES[0])).getByRole("button", { name: "Unpair" }));
+    fireEvent.click(within(handRow(NAMES[0])).getByRole("button", { name: /Unpair/ }));
     expect(lastSearch()).toEqual({ before: BEFORE, after: AFTER });
   });
 

@@ -114,7 +114,8 @@ function ComparePage() {
   const beforeCheck = before ? checkId(before, templates) : undefined;
   const afterCheck = after ? checkId(after, templates) : undefined;
   // The same template on both sides compares nothing, so neither side is read.
-  const same = !!before && before === after;
+  // A UUID names one template in either case, so case does not tell them apart.
+  const same = !!before && !!after && before.toLowerCase() === after.toLowerCase();
   const beforeQuery = useComparisonSide(!same && beforeCheck === "read" ? before : undefined);
   const afterQuery = useComparisonSide(!same && afterCheck === "read" ? after : undefined);
 
@@ -182,6 +183,7 @@ function ComparePage() {
       <CompareBody
         before={before}
         after={after}
+        same={same}
         beforeView={beforeView}
         afterView={afterView}
         match={match}
@@ -205,6 +207,7 @@ function Line({ children, className }: { children: string; className?: string })
 function CompareBody({
   before,
   after,
+  same,
   beforeView,
   afterView,
   match,
@@ -213,6 +216,7 @@ function CompareBody({
 }: {
   before?: string;
   after?: string;
+  same: boolean;
   beforeView: SideView;
   afterView: SideView;
   match?: TaskMatch;
@@ -227,7 +231,7 @@ function CompareBody({
     />
   );
   if (!before && !after) return pickTwo;
-  if (before && before === after) {
+  if (same) {
     return <Line>Before and After are the same template. Pick two different ones.</Line>;
   }
 

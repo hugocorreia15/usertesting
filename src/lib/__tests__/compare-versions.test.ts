@@ -646,6 +646,29 @@ describe("compareTask", () => {
   });
 
   describe("errors", () => {
+    it("reads an interval with an end that is not a number as too few to tell, never better or worse", () => {
+      // A count that is not a number makes every end NaN. Lower is better for
+      // errors, so NaN read as "not above 0" would have said Better after.
+      const row = compareTask(
+        PAIR,
+        before([...errors(2, 3, 1, 2), { error_count: Number.NaN, completion_status: "failure" }]),
+        after(errors(0, 1, 0, 0, 1)),
+        "errors",
+      );
+      expect(row.reading).toBe("too_few");
+      expect(row.change).toBeNull();
+      expect(row.low).toBeNull();
+      expect(row.high).toBeNull();
+      expect(changeText(row)).toBe("");
+      expect(intervalText(row)).toBe("");
+      for (const betterWhen of ["higher", "lower"] as const) {
+        expect(readInterval(Number.NaN, Number.NaN, betterWhen)).toBe("too_few");
+        expect(readInterval(-2, Number.NaN, betterWhen)).toBe("too_few");
+        expect(readInterval(Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, betterWhen)).toBe("too_few");
+        expect(readInterval(1, Number.POSITIVE_INFINITY, betterWhen)).toBe("too_few");
+      }
+    });
+
     it("compares the mean errors of the results that ran", () => {
       const row = compareTask(
         PAIR,

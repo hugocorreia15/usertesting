@@ -287,13 +287,15 @@ export const TASK_HEADING: Record<TaskMeasure, string> = {
 /**
  * Read an interval of after − before. One that includes no change, an end
  * at exactly 0 included, cannot tell the versions apart. Otherwise the side
- * of 0 it lies on and the direction of the measure decide.
+ * of 0 it lies on and the direction of the measure decide. An end that is
+ * not a finite number tells nothing: Too few to tell, never better or worse.
  */
 export function readInterval(
   low: number,
   high: number,
   betterWhen: "higher" | "lower",
-): Exclude<Reading, "too_few"> {
+): Reading {
+  if (!Number.isFinite(low) || !Number.isFinite(high)) return "too_few";
   if (low <= 0 && high >= 0) return "unclear";
   const rose = low > 0;
   return rose === (betterWhen === "higher") ? "better" : "worse";
@@ -316,13 +318,21 @@ type RowSides = Pick<ComparisonRow, "nBefore" | "nAfter" | "before" | "after">;
  * side below MIN_PER_SIDE) is Too few to tell. An interval of zero width,
  * which only happens when neither side varies, is not shown: equal sides
  * read No clear difference and different ones Too few to tell, so the
- * strongest reading never rests on the weakest data.
+ * strongest reading never rests on the weakest data. A change or an end
+ * that is not a finite number, which no real input gives, is Too few to
+ * tell too.
  */
 function buildRow(
   common: Omit<ComparisonRow, "change" | "low" | "high" | "reading">,
   c: Change | null,
 ): ComparisonRow {
-  if (!c) {
+  // A change or an end that is not a finite number has nothing to show.
+  if (
+    !c ||
+    !Number.isFinite(c.change) ||
+    !Number.isFinite(c.low) ||
+    !Number.isFinite(c.high)
+  ) {
     return {
       ...common,
       change: null,
