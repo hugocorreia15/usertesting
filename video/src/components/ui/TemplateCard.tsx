@@ -1,5 +1,6 @@
 import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
+import { DEMO } from "../../demo";
 import { EASE_OUT, theme } from "../../theme";
 import { Card, Chip } from "../Card";
 
@@ -22,7 +23,7 @@ export const TemplateCard: React.FC<{
   width?: number;
   delay?: number;
 }> = ({
-  title = "Eye-tracking dashboard · v2",
+  title = DEMO.templateCard.title,
   tasks,
   errors = [],
   width = 900,

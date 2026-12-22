@@ -3,6 +3,7 @@ import { Chapter } from "../../components/Chapter";
 import { Screenshot } from "../../components/Screenshot";
 import { TemplateCard } from "../../components/ui/TemplateCard";
 import { QuestionTypes } from "../../components/ui/SessionBits";
+import { DEMO } from "../../demo";
 import { TUTORIAL } from "../../timeline";
 import { copy } from "../../copy/en";
 
@@ -56,37 +57,7 @@ export const C1Templates: React.FC = () => (
           <TemplateCard
             width={940}
             delay={8}
-            title="Household panel · v2"
-            tasks={[
-              {
-                n: 1,
-                title: "Warm-up: change the room temperature",
-                optimal: "30s",
-                actions: 2,
-                practice: true,
-              },
-              {
-                n: 2,
-                title: "Schedule the morning heating",
-                optimal: "75s",
-                actions: 5,
-                group: "Scheduling",
-              },
-              {
-                n: 3,
-                title: "Set an away mode until Friday",
-                optimal: "60s",
-                actions: 4,
-                group: "Scheduling",
-              },
-              {
-                n: 4,
-                title: "Find yesterday's energy usage",
-                optimal: "45s",
-                actions: 3,
-                group: "Reporting",
-              },
-            ]}
+            tasks={DEMO.templateCard.tasks.map((t, i) => ({ ...t, n: i + 1 }))}
           />
         ),
       },

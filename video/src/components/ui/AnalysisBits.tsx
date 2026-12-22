@@ -218,9 +218,9 @@ export const ObserverCard: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
   const frame = useCurrentFrame();
 
   const notes = [
-    { at: "00:41", text: "Scanned the sidebar twice before opening Study Setup" },
-    { at: "01:18", text: "Read the Cloud badge aloud, then hesitated" },
-    { at: "02:03", text: "Expected drag and drop for the ZIP upload" },
+    { at: "00:41", text: "Looked for the monthly pass under single tickets" },
+    { at: "01:18", text: "Read the price aloud, then hesitated" },
+    { at: "02:03", text: "Expected the ticket to be on the first screen" },
   ];
 
   return (

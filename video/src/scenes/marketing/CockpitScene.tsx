@@ -4,6 +4,7 @@ import { Frame } from "../../components/Frame";
 import { Eyebrow, Headline, SubCaption } from "../../components/Caption";
 import { Keycap } from "../../components/Keycap";
 import { Cockpit } from "../../components/ui/Cockpit";
+import { DEMO } from "../../demo";
 import { EASE_OUT, theme } from "../../theme";
 import { copy } from "../../copy/en";
 
@@ -12,7 +13,7 @@ const ease = Easing.bezier(...EASE_OUT);
 const PRESSES = [
   { label: "A", pressAt: 96, caption: "action" },
   { label: "A", pressAt: 132, caption: "action" },
-  { label: "2", pressAt: 200, caption: "error E2" },
+  { label: "2", pressAt: 200, caption: `error ${DEMO.errorTypes[1].code}` },
   { label: "H", pressAt: 280, caption: "hesitation" },
   { label: "Z", pressAt: 372, caption: "undo" },
 ];
@@ -74,7 +75,7 @@ export const CockpitScene: React.FC = () => {
           timerStart={70}
           timerRate={4.6}
           actionsAt={[96, 132, 168, 210, 244, 300, 340]}
-          errorsAt={[{ frame: 200, code: "E2" }]}
+          errorsAt={[{ frame: 200, code: DEMO.errorTypes[1].code }]}
           hesitationsAt={[280]}
           undoAt={undefined}
           highlight={

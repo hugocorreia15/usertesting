@@ -1,5 +1,6 @@
 import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
+import { DEMO } from "../../demo";
 import { EASE_OUT, theme } from "../../theme";
 
 const ease = Easing.bezier(...EASE_OUT);
@@ -22,7 +23,7 @@ export const EventTimeline: React.FC<{
   width?: number;
   delay?: number;
 }> = ({
-  taskLabel = "Task 2 · Upload and ingest a cloud study",
+  taskLabel = `Task ${DEMO.timelineTask.n} · ${DEMO.timelineTask.title}`,
   durationSeconds = 96,
   events = [
     { at: 12, kind: "hesitation" },

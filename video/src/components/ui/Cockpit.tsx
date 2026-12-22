@@ -1,5 +1,6 @@
 import React from "react";
 import { Easing, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import { DEMO } from "../../demo";
 import { EASE_OUT, theme } from "../../theme";
 import { Card } from "../Card";
 
@@ -21,7 +22,7 @@ export type CockpitProps = {
   taskBody?: string;
   optimalSeconds?: number;
   optimalActions?: number;
-  errorTypes?: { code: string; label: string }[];
+  errorTypes?: readonly { code: string; label: string }[];
   /** Frame at which the task timer starts running. */
   timerStart?: number;
   /** Clock speed. Above 1 compresses a real session into a short scene. */
@@ -40,13 +41,6 @@ export type CockpitProps = {
   /** Which bands to render. Trimming keeps a focused beat legible at size. */
   show?: ("task" | "meters" | "logs")[];
 };
-
-const DEFAULT_ERRORS = [
-  { code: "E1", label: "Navigation error" },
-  { code: "E2", label: "Wrong study selected" },
-  { code: "E3", label: "Upload / ingestion" },
-  { code: "E4", label: "Could not interpret" },
-];
 
 const formatTimer = (seconds: number) => {
   const clamped = Math.max(0, seconds);
@@ -103,13 +97,13 @@ const Panel: React.FC<{
  * action counter moves, errors and hesitations land and can be undone.
  */
 export const Cockpit: React.FC<CockpitProps> = ({
-  taskIndex = 2,
-  taskCount = 6,
-  taskTitle = "Upload and ingest a cloud study",
-  taskBody = "On Study Setup, open the Cloud Studies tab, upload a study ZIP, and wait for ingestion to finish.",
-  optimalSeconds = 60,
-  optimalActions = 4,
-  errorTypes = DEFAULT_ERRORS,
+  taskIndex = 3,
+  taskCount = 5,
+  taskTitle = DEMO.liveTask.title,
+  taskBody = "Say how many minutes each line takes to leave from City Hall.",
+  optimalSeconds = DEMO.liveTask.optimalSeconds,
+  optimalActions = DEMO.liveTask.actions,
+  errorTypes = DEMO.errorTypes,
   timerStart,
   timerRate = 1,
   actionsAt = [],

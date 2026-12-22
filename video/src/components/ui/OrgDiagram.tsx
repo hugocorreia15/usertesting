@@ -1,5 +1,6 @@
 import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
+import { DEMO } from "../../demo";
 import { EASE_OUT, theme } from "../../theme";
 
 const ease = Easing.bezier(...EASE_OUT);
@@ -87,7 +88,7 @@ export const OrgDiagram: React.FC<{
   return (
     <div style={{ width, display: "flex", flexDirection: "column", alignItems: "center" }}>
       <Node
-        title="HCI 2026 · Organization"
+        title={DEMO.org.name}
         sub="Owner sees every project"
         delay={delay}
         width={520}
@@ -117,19 +118,8 @@ export const OrgDiagram: React.FC<{
       />
 
       <div style={{ display: "flex", gap: 60, marginTop: 0 }}>
-        {[
-          {
-            title: "Group · Panel team",
-            sub: "3 members · 2 students",
-            chips: ["Bosch panel v1", "Bosch panel v2"],
-          },
-          {
-            title: "Group · Dashboard team",
-            sub: "2 members · 2 students",
-            chips: ["Tobii dashboard"],
-          },
-        ].map((g, i) => (
-          <div key={g.title} style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+        {DEMO.org.groups.map((g, i) => (
+          <div key={g.name} style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
             <div
               style={{
                 width: 2,
@@ -139,9 +129,9 @@ export const OrgDiagram: React.FC<{
               }}
             />
             <Node
-              title={g.title}
-              sub={g.sub}
-              chips={g.chips}
+              title={g.name}
+              sub="2 students"
+              chips={g.projects}
               delay={delay + 34 + i * 12}
               width={420}
               accent={theme.color.accent}

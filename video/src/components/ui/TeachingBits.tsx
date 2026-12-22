@@ -162,7 +162,7 @@ export const ConsentBuilder: React.FC<{ delay?: number; width?: number }> = ({
             What a participant reads
           </div>
           <div style={{ fontSize: 20, lineHeight: 1.5, color: theme.color.ink }}>
-            We are testing a booking site for a public library. Taking part is
+            We are testing a kiosk in the campus library. Taking part is
             voluntary. You may stop at any time, without giving a reason. We are
             testing the system, not you. Results are reported without your name.
           </div>
@@ -232,9 +232,9 @@ export const ClassTable: React.FC<{ delay?: number; width?: number }> = ({
   const frame = useCurrentFrame();
   const cols = ["Inspection", "Protocol", "Review", "Sessions", "Consent", "Reflected"];
   const rows = [
-    { team: "Group A", cells: ["Merged, 31%", "Clear", "Approved", "6", "6/6", "6/6"], flag: null },
-    { team: "Group B", cells: ["3 of 4 in", "1 warning", "Waiting", "2", "2/2", "1/2"], flag: "Waiting for your review" },
-    { team: "Group C", cells: ["None", "2 warnings", "Off", "4", "1/4", "0/4"], flag: "1 session without consent" },
+    { team: "Team Aurora", cells: ["Merged, 31%", "Clear", "Approved", "6", "6/6", "6/6"], flag: null },
+    { team: "Team Boreal", cells: ["3 of 4 in", "1 warning", "Waiting", "2", "2/2", "1/2"], flag: "Waiting for your review" },
+    { team: "Team Cirrus", cells: ["None", "2 warnings", "Off", "4", "1/4", "0/4"], flag: "1 session without consent" },
   ];
 
   return (

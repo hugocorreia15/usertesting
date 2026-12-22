@@ -7,6 +7,7 @@ import {
   SeqScale,
   ShortcutLegend,
 } from "../../components/ui/SessionBits";
+import { DEMO } from "../../demo";
 import { TUTORIAL } from "../../timeline";
 import { copy } from "../../copy/en";
 
@@ -26,8 +27,8 @@ const cockpit = (
     timerRate={3.4}
     actionsAt={[25, 45, 70, 100, 132, 168]}
     errorsAt={[
-      { frame: 55, code: "E2" },
-      { frame: 140, code: "E1" },
+      { frame: 55, code: DEMO.errorTypes[1].code },
+      { frame: 140, code: DEMO.errorTypes[0].code },
     ]}
     hesitationsAt={[38, 118]}
     highlight={highlight}
