@@ -97,7 +97,7 @@ export function ReflectionCard({
           </CardHeader>
         ) : (
           <CardHeader className="flex items-center gap-1">
-            <CollapsibleTrigger className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <CollapsibleTrigger className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left text-base outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
               <MessageSquareQuote className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="shrink-0 leading-none font-semibold">Reflection</span>{" "}
               <span className="min-w-0 flex-1 text-sm text-muted-foreground">

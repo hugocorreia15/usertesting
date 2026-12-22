@@ -109,7 +109,7 @@ export function ObserverNotesList({ notes }: { notes: ObserverNote[] }) {
 function LedgerLine({ row, children }: { row: LedgerRow; children: ReactNode }) {
   return (
     <Collapsible id={`run-${row.key}`} defaultOpen={row.open} className="border-t first:border-t-0">
-      <CollapsibleTrigger className="group relative flex w-full cursor-pointer items-start gap-x-6 gap-y-0.5 rounded-sm py-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-sm:flex-col max-sm:pr-6">
+      <CollapsibleTrigger className="group relative flex w-full cursor-pointer items-start gap-x-6 gap-y-0.5 rounded-sm py-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-sm:flex-col max-sm:pr-6">
         <span className="w-44 shrink-0 font-medium">{row.label}</span>{" "}
         <span
           className={cn(
