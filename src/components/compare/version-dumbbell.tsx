@@ -82,6 +82,12 @@ const FRAME_HEIGHT = 64;
 const NAME_WIDTH = 120;
 /** About as many letters as NAME_WIDTH holds at 11 px. */
 const NAME_LETTERS = 18;
+/**
+ * Room after the end of the value axis, where its last label is centred:
+ * half of "100%" or "1000s" at 16 px is under 23 px, in the page's font and
+ * in the downloaded figure's. Less, and a PNG cuts the label off.
+ */
+const RIGHT_ROOM = 24;
 
 const AXIS_UNIT: Partial<Record<TaskMeasure, string>> = {
   completion: "%",
@@ -230,7 +236,7 @@ export function VersionDumbbell({
         width="100%"
         height={data.length * ROW_HEIGHT + FRAME_HEIGHT}
       >
-        <ScatterChart margin={CHART_MARGIN}>
+        <ScatterChart margin={{ ...CHART_MARGIN, right: RIGHT_ROOM }}>
           <CartesianGrid
             horizontal={false}
             strokeDasharray="3 3"

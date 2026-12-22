@@ -32,6 +32,8 @@ vi.mock("recharts", async (importOriginal) => {
 afterEach(cleanup);
 
 const M = "\u2212";
+/** Px after the end of the value axis: half of its widest last label, measured in a browser. */
+const RIGHT_ROOM = 24;
 
 // Invented transit ticket app, v1 (Before) and v2 (After).
 function pair(
@@ -331,6 +333,13 @@ describe("VersionDumbbell", () => {
     expect(container.querySelector(".recharts-tooltip-cursor")).toBeNull();
   });
 
+  it("leaves room on the right for the last value of its axis", () => {
+    const { container } = chart();
+    // The chart is 600 px wide here; the last tick label is centred on the
+    // end of the axis, and half of a label such as "140s" must fit after it.
+    const axis = container.querySelector(".recharts-xAxis line.recharts-cartesian-axis-line")!;
+    expect(600 - num(axis, "x2")).toBeGreaterThanOrEqual(RIGHT_ROOM);
+  });
 
   it("says so, with no chart, when no task has a value on both sides", () => {
     const { container } = chart([row(TOP_UP, null, 100)]);
