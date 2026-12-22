@@ -836,7 +836,7 @@ function HelpPage() {
             </p>
             <HelpScreenshot
               src="/help/24-session-run.png"
-              alt="How the session was run, with Corrections open on a reset task, and lines for observer notes and agreement"
+              alt="How the session was run, with Corrections open on a reset task, lines for observer notes and agreement, and below them a session review that waits for your reflection"
               caption="A reset task was attempted twice; its line says so, and its row in the table is marked reset."
             />
             <HelpScreenshot
@@ -866,6 +866,47 @@ function HelpPage() {
                 export.
               </li>
             </ul>
+            <p>
+              <strong>Session review.</strong> In an organization, a completed
+              session also has a review from the instructor, under the results.
+            </p>
+            <ul>
+              <li>
+                The owner of the organization comments on the whole session or
+                on one task, at a time in it if they like, and can give a
+                decision: <em>Fine as it is</em>, <em>Run it again</em> or{" "}
+                <em>Discuss in class</em>. The last two need a reason.
+              </li>
+              <li>
+                Each team member reads it once they have submitted their own
+                reflection, for the same reason teammates' reflections wait.
+                Until then the card shows none of it, and once something has
+                been written it says{" "}
+                <em>
+                  There is a review thread on this session. Submit your
+                  reflection above to read it.
+                </em>
+              </li>
+              <li>
+                The team can then reply, or write first with{" "}
+                <em>Ask your instructor</em>.
+              </li>
+              <li>
+                <strong>Posts stay as written.</strong> Nothing is edited or
+                deleted. A new decision is added below the old one, and the
+                latest counts.
+              </li>
+              <li>
+                A project moved to another organization does not take its
+                reviews along.
+              </li>
+              <li>The thread is included in the data export.</li>
+            </ul>
+            <HelpScreenshot
+              src="/help/31-session-review.png"
+              alt="An instructor's review of a session: a comment on the schedule task at 1:04, a reply from the team, and the decision Discuss in class"
+              caption="Reviewing a session. The team reads this after submitting their reflections."
+            />
           </HelpSection>
 
           {/* ── 14. Anonymizing ────────────────────────────────────── */}
@@ -938,7 +979,17 @@ function HelpPage() {
                 rater, an observer, and a submitted reflection. Order is only
                 expected once a protocol has four measured tasks.
               </li>
+              <li>
+                <strong>Reviewed</strong>: of the completed sessions, how many
+                you have given a decision on.
+              </li>
             </ul>
+            <p>
+              A project with a session whose latest review post is from the
+              team says so under <em>Needs attention</em>, with a link to that
+              session, and comes first with the projects waiting for your
+              review. Unlike the columns, this includes pilot sessions.
+            </p>
             <p>
               Pilot sessions are not counted, because they rehearse a protocol
               before approval. The overview shows only what you are already

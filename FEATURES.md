@@ -631,6 +631,39 @@ Five tabs (Tasks, Errors and hesitations, Answers, Questionnaires, Charts); NASA
 "How the session was run" sits under the results, one line per part, each opening to its details.
 Anonymize and delete moved to a "More actions" menu. No migration; help sections Analytics, Co-rating, Reflection, Anonymizing and During-task, and pictures 06, 07, 20, 21, 22, 24, 28 and 30.
 
+### P3.24 Instructor review of a session (BUILT, not published)
+The instructor gate answers the protocol once, before the study, and nothing
+let an instructor respond to what a team then did with a participant. A
+completed session in an organization now has a review on its page. The owner of
+the organization comments on the whole session or on one task, at a time in it,
+and gives a decision: Fine as it is, Run it again or Discuss in class, the last
+two with a reason. The team (whoever ran the session, owns its template, is
+assigned to it or is in its team) replies, or writes first to ask for a review.
+Migration 068 adds `session_review_messages`, the export gains
+`session_reviews`, and help section 13 explains it, with picture 31.
+**Migration 068 has not been applied to production.**
+
+Decisions:
+
+- **A new table, not observer notes.** An author can delete their own note, and
+  any note marks a session as observed in the class overview. Students also see
+  notes inside the reflection form, so a review written as a note would be read
+  before they reflect. A note has no author role and no decision either.
+- **Read after reflecting, as with teammates' reflections.** The instructor
+  reads and writes at any time. Everyone else reads the thread only after
+  submitting their own reflection on the session, so nobody writes theirs after
+  reading what the instructor thought. Until then the card says only whether
+  something is there.
+- **Append-only.** Nothing is edited or deleted. A new decision is a new post,
+  and the latest one counts.
+- **Each post keeps the organization it was written in**, and is read and
+  counted only while the session is in that one, or in none. Otherwise a
+  project's creator could move it to an organization of their own and post as
+  its instructor.
+- **Waiting means the team spoke last.** The class overview gains a "Reviewed"
+  column (sessions with a decision, pilots left out) and names the sessions
+  waiting for a reply, pilots included.
+
 ## Backlog (candidate features, ranked 2026-07-15)
 
 1. **Inter-rater reliability mode — SHIPPED** — a co-rater scores a

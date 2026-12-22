@@ -125,6 +125,9 @@ instructor comment on a completed session.
 **Why.** L5's formative assessment is iterative, not a single gate.
 **Shape.** Reuse `observer_notes`; add an instructor-visible review thread on
 the session with a decision.
+**Built, 2026-12-22, not yet published** (`FEATURES.md` P3.24). Observer notes
+were not reused, because their author can delete them and a decision must be
+kept.
 
 ### D. Moderation-quality metrics the student can see
 **Gap.** Nothing shows a student how their moderation went.

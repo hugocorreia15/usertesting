@@ -16,7 +16,8 @@
  * Where the real app would hide rows from the viewer, the fixtures leave them
  * out, so a screenshot never shows something row-level security would refuse.
  * Bruno's unsubmitted pass in inspection I2 is stored without anyone else's
- * findings, and his reflection on S1 without anyone else's draft.
+ * findings, and his reflection on S1 without anyone else's draft. The review
+ * thread on S1 is kept from him, because he has not submitted that reflection.
  */
 
 import type {
@@ -32,6 +33,7 @@ import type {
   Participant,
   RaterScore,
   SessionReflection,
+  SessionReviewMessage,
   TaskResultWithRelations,
   TemplateMember,
   TemplateWithRelations,
@@ -306,6 +308,46 @@ const reflections: SessionReflection[] = [
     created_at: at(42),
     updated_at: at(42),
   },
+];
+
+// The instructor's review threads (migration 068). The first is on S1, the
+// second on a museum session where the team spoke last.
+const reviewPost = (
+  seq: number,
+  session_id: string,
+  author: "ana" | "carla" | "eva",
+  hours: number,
+  body: string,
+  over: Partial<SessionReviewMessage> = {},
+): SessionReviewMessage => ({
+  id: `srm${seq}`,
+  seq,
+  session_id,
+  author_id: USERS[author].id,
+  author_role: author === "ana" ? "instructor" : "team",
+  body,
+  decision: null,
+  task_id: null,
+  timer_seconds: null,
+  created_at: at(hours),
+  ...over,
+});
+const s1Review = [
+  reviewPost(
+    1,
+    "s1",
+    "ana",
+    43,
+    "Here you pointed at the Save icon before she found it. That is a hint, so this task was assisted. Mark it partial and say so in the report.",
+    { task_id: "k2", timer_seconds: 64 },
+  ),
+  reviewPost(2, "s1", "carla", 45, "I noted the same moment. We will mark it partial and add a line to the report."),
+  reviewPost(3, "s1", "ana", 46, "Bring this to Thursday's class. Two other teams helped at the schedule step too.", {
+    decision: "discuss",
+  }),
+];
+const museumReview = [
+  reviewPost(4, "mus1", "eva", 54, "We changed the wording of task 2 after this session. Is the new version still leading?"),
 ];
 
 // ── heuristic inspection ──────────────────────────────────────
@@ -723,6 +765,22 @@ export const DB: Record<string, unknown[]> = {
   rater_scores: [...raterScores, ...museumScores],
   session_reflections: [
     ...reflections,
+    // Carla submitted hers on S1, so she reads the review and answers it.
+    seenBy(
+      {
+        id: "rf-s1c",
+        session_id: "s1",
+        user_id: USERS.carla.id,
+        surprised: "She expected the schedule to save by itself, and went back twice to check that it had.",
+        protocol_change: "The schedule task should say which days count as weekdays.",
+        may_have_led: "I nodded when she looked up at us on the schedule screen.",
+        submitted_at: at(44),
+        created_at: at(43.5),
+        updated_at: at(44),
+      },
+      "ana",
+      "carla",
+    ),
     { id: "rf-l1", session_id: "lib1", user_id: USERS.carla.id, surprised: "x", protocol_change: "x", may_have_led: "x", submitted_at: at(53), created_at: at(53), updated_at: at(53) },
     { id: "rf-m1", session_id: "mus1", user_id: USERS.eva.id, surprised: "x", protocol_change: "x", may_have_led: "x", submitted_at: at(53), created_at: at(53), updated_at: at(53) },
     { id: "rf-m2", session_id: "mus2", user_id: USERS.carla.id, surprised: "x", protocol_change: "x", may_have_led: "x", submitted_at: at(59), created_at: at(59), updated_at: at(59) },
@@ -737,6 +795,11 @@ export const DB: Record<string, unknown[]> = {
       created_at: at(101),
       updated_at: at(101),
     },
+  ],
+  // Read by the instructor and by those who have submitted a reflection.
+  session_review_messages: [
+    ...s1Review.map((m) => seenBy(m, "ana", "carla")),
+    ...museumReview.map((m) => seenBy(m, "ana", "eva")),
   ],
   heuristic_sets: heuristicSets,
   heuristics,

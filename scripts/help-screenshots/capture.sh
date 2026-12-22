@@ -294,3 +294,10 @@ if want 30; then
   scroll_to_text "Tasks" 16
   shoot 30-session-events.png
 fi
+
+if want 31; then
+  # Waits for the composer, which appears once the thread has been read.
+  visit "/sessions/s1?as=ana" "Post comment"
+  scroll_to_text "Session review" 16
+  shoot 31-session-review.png
+fi

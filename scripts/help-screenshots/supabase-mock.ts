@@ -65,6 +65,43 @@ function withCounts(table: string, row: Row, counted: string[]): Row {
   return out;
 }
 
+/**
+ * Whether the signed-in person ran the session, owns its study, is assigned to
+ * it or is in its team, as on_session_team() in migration 068 answers. Like
+ * that function, it reads the rows whoever may see them.
+ */
+function onSessionTeam(sid: unknown): boolean {
+  const rows = (table: string) => (DB[table] ?? []) as Row[];
+  const s = rows("test_sessions").find((r) => r.id === sid);
+  const t = s && rows("templates").find((r) => r.id === s.template_id);
+  if (!s || !t) return false;
+  const mine = (r: Row) => r.user_id === user.id;
+  return (
+    mine(s) ||
+    mine(t) ||
+    rows("template_members").some((r) => r.template_id === t.id && mine(r)) ||
+    rows("org_groups").some((g) => g.id === t.org_group_id && (g.org_group_members as Row[]).some(mine))
+  );
+}
+
+/** What the database functions answer; any other one answers null. */
+function answer(name: string, args?: Row): unknown {
+  switch (name) {
+    // Named, because some RPCs decide whether the application renders at all.
+    // has_accepted_legal returning null would leave the demo un-gated only by
+    // the accident that the gate tests for false rather than for falsy.
+    case "has_accepted_legal":
+      return DEMO_LEGAL_ACCEPTED;
+    // Every post counts, whoever may read it.
+    case "session_review_count":
+      return ((DB.session_review_messages ?? []) as Row[]).filter((r) => r.session_id === args?.sid).length;
+    case "on_session_team":
+      return onSessionTeam(args?.sid);
+    default:
+      return null;
+  }
+}
+
 function query(table: string) {
   // A row the signed-in person would not be given is left out, unless it is
   // asked for by its code: that is how a participant without an account gets in.
@@ -164,14 +201,7 @@ const channel = {
 
 export const supabase = {
   from: (table: string) => query(table),
-  // Named, because some RPCs decide whether the application renders at all.
-  // has_accepted_legal returning null would leave the demo un-gated only by
-  // the accident that the gate tests for false rather than for falsy.
-  rpc: (name: string) =>
-    Promise.resolve({
-      data: name === "has_accepted_legal" ? DEMO_LEGAL_ACCEPTED : null,
-      error: null,
-    }),
+  rpc: (name: string, args?: Row) => Promise.resolve({ data: answer(name, args), error: null }),
   channel: () => channel,
   removeChannel: async () => "ok",
   getChannels: () => [],

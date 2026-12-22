@@ -16,7 +16,7 @@ export const HELP_SECTIONS = {
   inspection: "10. Heuristic Inspection",
   review: "11. Instructor Review & Consent",
   "co-rating": "12. Observing & Co-rating",
-  reflection: "13. Reflection After a Session",
+  reflection: "13. Reflection and Review After a Session",
   "data-protection": "14. Anonymizing Participant Data",
   "class-overview": "15. Class Overview",
   "session-summary": "16. Summarising a Study",
