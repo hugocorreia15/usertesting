@@ -1,0 +1,386 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ComponentType, ReactNode } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import type {
+  ObserverNote,
+  RaterScore,
+  SessionReflection,
+  TaskResultWithRelations,
+  TestSessionWithRelations,
+} from "@/types";
+import type { ModerationEvent } from "@/lib/moderation";
+
+/**
+ * The session page: what it shows, and where. Every hook it reads answers from
+ * `world`, so a test changes only the part of the session it is about. The study
+ * is invented: a thermostat app, run by Bruno Costa with Rita Fernandes.
+ */
+const { world, q, mutation } = vi.hoisted(() => {
+  const world = {
+    session: null as unknown as TestSessionWithRelations,
+    user: { id: "u-bruno" } as { id: string } | null,
+    notes: [] as ObserverNote[] | undefined,
+    scores: [] as RaterScore[] | undefined,
+    reflections: [] as SessionReflection[] | undefined,
+    moderation: [] as ModerationEvent[] | undefined,
+    autoEvents: [] as unknown[] | undefined,
+    codes: [] as unknown[] | undefined,
+    answerCodes: [] as unknown[] | undefined,
+    search: {} as Record<string, unknown>,
+  };
+  /** A query as the page reads it: pending until it has data. */
+  const q = <T,>(data: T | undefined) => ({
+    data,
+    status: data === undefined ? "pending" : "success",
+  });
+  const mutation = () => ({ mutate: () => {}, mutateAsync: async () => {}, isPending: false });
+  return { world, q, mutation };
+});
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: object) => ({
+    options,
+    useParams: () => ({ sessionId: "s1" }),
+    useSearch: () => world.search,
+  }),
+  Link: ({
+    to,
+    params: _params,
+    hash: _hash,
+    search: _search,
+    children,
+    ...rest
+  }: {
+    to?: string;
+    params?: unknown;
+    hash?: string;
+    search?: unknown;
+    children?: ReactNode;
+  }) => (
+    <a href={to} {...rest}>
+      {children}
+    </a>
+  ),
+  useNavigate: () => vi.fn(),
+}));
+vi.mock("@/components/layout/page-wrapper", () => ({
+  PageWrapper: ({
+    title,
+    description,
+    actions,
+    children,
+  }: {
+    title: string;
+    description?: ReactNode;
+    actions?: ReactNode;
+    children: ReactNode;
+  }) => (
+    <main>
+      <h1>{title}</h1>
+      <div data-testid="description">{description}</div>
+      <div data-testid="actions">{actions}</div>
+      {children}
+    </main>
+  ),
+}));
+vi.mock("@/hooks/use-sessions", () => ({
+  useOpenSession: () => ({ data: world.session, isLoading: false }),
+  useDeleteSession: mutation,
+  useAnonymizeSession: mutation,
+  useRecordConsent: mutation,
+}));
+vi.mock("@/hooks/use-codes", () => ({
+  useTemplateCodes: () => q(world.codes),
+  useSessionAnswerCodes: () => q(world.answerCodes),
+  useTagAnswer: mutation,
+  useUntagAnswer: mutation,
+}));
+vi.mock("@/hooks/use-observer-notes", () => ({
+  useObserverNotes: () => q(world.notes),
+}));
+vi.mock("@/hooks/use-rater-scores", () => ({
+  useRaterScores: () => q(world.scores),
+}));
+vi.mock("@/hooks/use-moderation-events", () => ({
+  useSessionModerationEvents: () => q(world.moderation),
+}));
+vi.mock("@/hooks/use-reflections", () => ({
+  useSessionReflections: () => q(world.reflections),
+  useSaveReflection: mutation,
+  useSubmitReflection: mutation,
+}));
+vi.mock("@/hooks/use-auto-events", () => ({
+  useAutoEvents: () => q(world.autoEvents),
+}));
+vi.mock("@/hooks/use-auth", () => ({
+  useAuth: () => ({ user: world.user }),
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+import { Route } from "@/routes/sessions/$sessionId/index";
+
+const Page = (Route as unknown as { options: { component: ComponentType } }).options.component;
+
+const AT = "2026-03-12T10:00:00.000Z";
+
+function result(
+  n: number,
+  name: string,
+  over: Partial<TaskResultWithRelations> & { practice?: boolean } = {},
+) {
+  const { practice = false, ...rest } = over;
+  return {
+    id: `tr-${n}`,
+    session_id: "s1",
+    task_id: `task-${n}`,
+    completion_status: "success",
+    time_seconds: 30,
+    action_count: 4,
+    error_count: 0,
+    hesitation_count: 0,
+    seq_rating: 6,
+    sort_order: n,
+    notes: null,
+    created_at: AT,
+    template_tasks: {
+      id: `task-${n}`,
+      template_id: "t-thermo",
+      group_id: null,
+      sort_order: n,
+      name,
+      description: null,
+      optimal_time_seconds: 30,
+      optimal_actions: 4,
+      is_practice: practice,
+      created_at: AT,
+      from_problem_id: null,
+      task_questions: [],
+    },
+    error_logs: [],
+    hesitation_logs: [],
+    task_question_answers: [],
+    ...rest,
+  };
+}
+
+/** A completed session of an invented thermostat study. */
+function makeSession(): TestSessionWithRelations {
+  return {
+    id: "s1",
+    template_id: "t-thermo",
+    participant_id: "p-rita",
+    evaluator_name: "Bruno Costa",
+    status: "completed",
+    started_at: AT,
+    completed_at: "2026-03-12T10:24:00.000Z",
+    notes: null,
+    user_id: "u-bruno",
+    org_id: null,
+    join_code: null,
+    current_task_index: 3,
+    task_order_strategy: "fixed",
+    is_pilot: false,
+    consent_accepted_at: "2026-03-12T09:58:00.000Z",
+    consent_method: "join_form",
+    consent_text: "This study tests a thermostat app. You can stop at any time.",
+    consent_text_kept: true,
+    created_at: AT,
+    templates: {
+      id: "t-thermo",
+      name: "Thermostat app",
+      instruments: ["sus"],
+      consent_text: "This study tests a thermostat app. You can stop at any time.",
+    },
+    participants: { id: "p-rita", name: "Rita Fernandes", is_anonymous: false },
+    task_results: [
+      result(0, "Open the app", { practice: true, action_count: 3, error_count: 2, time_seconds: 20 }),
+      result(1, "Set the living room to 21 °C", { action_count: 4, time_seconds: 25, seq_rating: 7 }),
+      result(2, "Create a weekday heating schedule", {
+        completion_status: "failure",
+        time_seconds: 95,
+        action_count: 12,
+        error_count: 3,
+        hesitation_count: 2,
+        seq_rating: 2,
+        hesitation_logs: [
+          { id: "h1", task_result_id: "tr-2", timestamp_seconds: 12, note: "Scrolled the schedule", created_at: AT },
+        ],
+        error_logs: [
+          {
+            id: "e1",
+            task_result_id: "tr-2",
+            error_type_id: "et-1",
+            timestamp_seconds: 40,
+            description: null,
+            created_at: AT,
+            template_error_types: { code: "E1", label: "Wrong control" },
+          },
+          {
+            id: "e2",
+            task_result_id: "tr-2",
+            error_type_id: null,
+            timestamp_seconds: null,
+            description: null,
+            created_at: AT,
+            template_error_types: null,
+          },
+        ],
+      }),
+      result(3, "Turn on away mode", {
+        completion_status: "partial",
+        time_seconds: 48,
+        action_count: 6,
+        error_count: 1,
+        seq_rating: 4,
+      }),
+    ],
+    interview_answers: [],
+    sus_answers: [4, 2, 4, 2, 3, 3, 4, 2, 3, 3].map((score, i) => ({
+      id: `sus-${i + 1}`,
+      session_id: "s1",
+      question_number: i + 1,
+      score,
+      created_at: AT,
+    })),
+    instrument_answers: [],
+  } as unknown as TestSessionWithRelations;
+}
+
+const carlaNote: ObserverNote = {
+  id: "n1",
+  session_id: "s1",
+  author_id: "u-carla",
+  author_email: "carla@example.edu",
+  note: "Asked whether 21 was already the default",
+  task_index: 1,
+  created_at: "2026-03-12T10:05:00.000Z",
+};
+
+const carlaScore = (task: number, over: Partial<RaterScore>): RaterScore => ({
+  id: `rs-${task}`,
+  session_id: "s1",
+  task_id: `task-${task}`,
+  rater_id: "u-carla",
+  rater_email: "carla@example.edu",
+  completion_status: "success",
+  action_count: 4,
+  error_count: 0,
+  hesitation_count: 0,
+  seq_rating: 7,
+  created_at: AT,
+  updated_at: AT,
+  ...over,
+});
+
+const renderPage = () =>
+  render(
+    <TooltipProvider>
+      <Page />
+    </TooltipProvider>,
+  );
+
+/** True when `a` comes before `b` in the page. */
+const before = (a: Node, b: Node) =>
+  (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+// Radix tabs switch on mouse down, not on a bare click.
+const openTab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }));
+
+beforeAll(() => {
+  // jsdom has no ResizeObserver; tooltips and charts measure with one.
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  Element.prototype.scrollIntoView ??= () => {};
+});
+
+beforeEach(() => {
+  Object.assign(world, {
+    session: makeSession(),
+    user: { id: "u-bruno" },
+    notes: [carlaNote],
+    scores: [
+      carlaScore(1, {}),
+      carlaScore(2, { completion_status: "failure", action_count: 11, error_count: 3, hesitation_count: 1, seq_rating: 2 }),
+    ],
+    reflections: [],
+    moderation: [],
+    autoEvents: [],
+    codes: [],
+    answerCodes: [],
+    search: {},
+  });
+});
+
+afterEach(cleanup);
+
+describe("the session page", () => {
+  it("names the template, the participant and the evaluator", () => {
+    renderPage();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Thermostat app");
+    const description = screen.getByTestId("description").textContent;
+    expect(description).toContain("Rita Fernandes");
+    expect(description).toContain("Bruno Costa");
+  });
+
+  it("shows one table row per task and badges the practice task", () => {
+    renderPage();
+    const body = screen.getByRole("table").querySelector("tbody")!;
+    expect(within(body).getAllByRole("row")).toHaveLength(4);
+    expect(screen.getAllByText("practice")).toHaveLength(1);
+  });
+
+  it("opens the reflection form for the person who ran it", () => {
+    renderPage();
+    expect(screen.getByLabelText("What happened that you did not expect?")).toBeTruthy();
+  });
+
+  it("lists the six tabs", () => {
+    renderPage();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "Task Results",
+      "Questions",
+      "Error Log",
+      "Hesitations",
+      "Interview",
+      "SUS",
+    ]);
+  });
+
+  it("shows the SUS score on its tab", () => {
+    renderPage();
+    openTab("SUS");
+    expect(within(screen.getByRole("tabpanel")).getByText("65.0")).toBeTruthy();
+  });
+
+  it("lists an error with its type and time", () => {
+    renderPage();
+    openTab("Error Log");
+    const panel = within(screen.getByRole("tabpanel"));
+    expect(panel.getByText("E1: Wrong control")).toBeTruthy();
+    expect(panel.getByText("40.0s")).toBeTruthy();
+  });
+
+  it("shows observer notes and agreement under the results", () => {
+    renderPage();
+    const panel = within(screen.getByRole("tabpanel", { name: "Task Results" }));
+    const table = panel.getByRole("table");
+    expect(before(table, panel.getByText("Observer Notes"))).toBe(true);
+    expect(before(table, panel.getByText("Inter-rater Agreement"))).toBe(true);
+  });
+
+  it("offers Live Mode only to whoever runs a session not yet completed", () => {
+    Object.assign(world.session, { status: "planned", started_at: null, completed_at: null });
+    renderPage();
+    expect(screen.getByRole("link", { name: "Live Mode" })).toBeTruthy();
+    cleanup();
+
+    world.user = { id: "u-dana" };
+    renderPage();
+    expect(screen.getByRole("link", { name: "Co-rate" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Live Mode" })).toBeNull();
+  });
+});
