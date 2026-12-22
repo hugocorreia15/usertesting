@@ -70,6 +70,8 @@ const invitation = (over: Record<string, unknown> = {}) => ({
   user_id: "u1",
   is_active: true,
   expires_at: null,
+  max_responses: null,
+  response_count: 0,
   created_at: "2026-12-03T10:00:00Z",
   templates: { name: "Example: a recipe app" },
   ...over,
@@ -169,6 +171,24 @@ describe("useFirstSteps", () => {
       templateName: "Example: a recipe app",
       is_pilot: false,
     });
+  });
+
+  const linkStep = (over: Record<string, unknown>) => {
+    state.templates = loaded([template({ template_tasks: [{ count: 2 }] })]);
+    state.invitations = loaded([invitation(over)]);
+    return renderHook(useFirstSteps).result.current.plan?.steps[1];
+  };
+
+  it("does not count another account's link left in the cache", () => {
+    expect(linkStep({ user_id: "u2" })).toMatchObject({ id: "session", state: "current" });
+  });
+
+  it("does not count a link whose responses are all used up", () => {
+    expect(linkStep({ max_responses: 1, response_count: 1 })).toMatchObject({ id: "session", state: "current" });
+  });
+
+  it("counts a capped link that still has responses left", () => {
+    expect(linkStep({ max_responses: 3, response_count: 1 })).toMatchObject({ id: "session", state: "done" });
   });
 
   it("counts only links that are still open, and names the link's template", () => {

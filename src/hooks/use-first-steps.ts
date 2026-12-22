@@ -57,9 +57,18 @@ function isOwnCompleted(s: SessionRow, userId: string): boolean {
   return s.user_id === userId && !s.is_pilot && s.status === "completed";
 }
 
-/** A link someone can still open: not switched off, and not past its date. */
-function isOpen(inv: InvitationRow, now: number): boolean {
-  return inv.is_active && (inv.expires_at === null || Date.parse(inv.expires_at) > now);
+/**
+ * A link of one's own that someone can still open: not switched off, not past
+ * its date, and not used up. The query already asks for one's own only; checking
+ * again keeps another account's cached rows out, as for sessions.
+ */
+function isOpen(inv: InvitationRow, userId: string, now: number): boolean {
+  return (
+    inv.user_id === userId &&
+    inv.is_active &&
+    (inv.expires_at === null || Date.parse(inv.expires_at) > now) &&
+    (inv.max_responses === null || inv.response_count < inv.max_responses)
+  );
 }
 
 function toStepTemplate(row: TemplateListRow): StepTemplate {
@@ -139,7 +148,7 @@ export function useFirstSteps(): FirstSteps {
       templates: templates.data.map(toStepTemplate),
       sessions: sessionRows.map(toStepSession),
       invitations: ((invitations.data ?? []) as InvitationRow[])
-        .filter((inv) => isOpen(inv, now))
+        .filter((inv) => isOpen(inv, userId, now))
         .map(toStepInvitation),
       memberships,
     });
