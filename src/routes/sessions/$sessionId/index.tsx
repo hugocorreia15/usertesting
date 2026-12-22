@@ -224,7 +224,7 @@ function SessionDetailPage() {
 
       {/* Keyed by session, so the lines open, and the scroll is decided, afresh
           for each session the page shows. It never scrolls past a reflection
-          the viewer still owes. */}
+          the viewer still owes; a session not completed shows none. */}
       <HowItWasRun
         key={session.id}
         completed={completed}
@@ -238,7 +238,7 @@ function SessionDetailPage() {
         )}
         sessionStartedAt={session.started_at}
         show={show}
-        scroll={!standing.owed}
+        scroll={!(completed && standing.owed)}
       />
     </PageWrapper>
   );

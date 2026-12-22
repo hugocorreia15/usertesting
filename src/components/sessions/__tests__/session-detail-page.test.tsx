@@ -110,6 +110,8 @@ vi.mock("@/components/layout/page-wrapper", () => ({
 }));
 vi.mock("@/hooks/use-sessions", () => ({
   useOpenSession: () => ({ data: world.session, isLoading: false }),
+  // The co-rate page reads the session this way.
+  useSession: () => ({ data: world.session, isLoading: false }),
   useDeleteSession: mutation,
   useAnonymizeSession: mutation,
   useRecordConsent: mutation,
@@ -125,6 +127,7 @@ vi.mock("@/hooks/use-observer-notes", () => ({
 }));
 vi.mock("@/hooks/use-rater-scores", () => ({
   useRaterScores: (id?: string) => waited("scores", id),
+  useUpsertRaterScore: mutation,
 }));
 vi.mock("@/hooks/use-moderation-events", () => ({
   useSessionModerationEvents: (id?: string) => waited("moderation", id),
@@ -143,8 +146,10 @@ vi.mock("@/hooks/use-auth", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { Route } from "@/routes/sessions/$sessionId/index";
+import { Route as CoRateRoute } from "@/routes/sessions/$sessionId/corate";
 
 const Page = (Route as unknown as { options: { component: ComponentType } }).options.component;
+const CoRatePage = (CoRateRoute as unknown as { options: { component: ComponentType } }).options.component;
 
 const AT = "2026-03-12T10:00:00.000Z";
 
@@ -602,6 +607,18 @@ describe("the session page", () => {
     expect(scroll).not.toHaveBeenCalled();
   });
 
+  it("scrolls to the part named in the address on a session still running, where no reflection is shown", () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    Object.assign(world.session, { status: "in_progress", completed_at: null });
+    world.user = { id: "u-carla" };
+    world.search = { show: "agreement" };
+    renderPage();
+    expect(screen.queryByLabelText(firstQuestion)).toBeNull();
+    expect(part("Agreement").getAttribute("aria-expanded")).toBe("true");
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(document.getElementById("run-agreement"));
+  });
+
   it("shows nothing of the kind on a planned session without notes", () => {
     Object.assign(world.session, { status: "planned", started_at: null, completed_at: null });
     world.notes = [];
@@ -953,5 +970,28 @@ describe("the session page", () => {
     world.session = null as unknown as TestSessionWithRelations;
     renderPage();
     expect(screen.getByText("Session not found.")).toBeTruthy();
+  });
+});
+
+/** The co-rate page shares this harness: the same session, read with `useSession`. */
+describe("the co-rate page", () => {
+  const renderCoRate = () =>
+    render(
+      <TooltipProvider>
+        <CoRatePage />
+      </TooltipProvider>,
+    );
+
+  it("names the participant and the primary evaluator, and never a missing name", () => {
+    world.user = { id: "u-carla" };
+    renderCoRate();
+    expect(screen.getByTestId("description").textContent).toBe(
+      "Rita Fernandes, primary evaluator Bruno Costa",
+    );
+    cleanup();
+
+    world.session.evaluator_name = null as unknown as string;
+    renderCoRate();
+    expect(screen.getByTestId("description").textContent).toBe("Rita Fernandes");
   });
 });

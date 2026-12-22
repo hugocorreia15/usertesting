@@ -65,7 +65,12 @@ function CoRatePage() {
   return (
     <PageWrapper help="co-rating"
       title={`Co-rate: ${session.templates.name}`}
-      description={`${participantName(session)}, primary evaluator ${session.evaluator_name}`}
+      description={[
+        participantName(session),
+        session.evaluator_name && `primary evaluator ${session.evaluator_name}`,
+      ]
+        .filter(Boolean)
+        .join(", ")}
       actions={
         <Button variant="outline" asChild>
           <Link to="/sessions/$sessionId" params={{ sessionId }} search={{ show: "agreement" }}>
