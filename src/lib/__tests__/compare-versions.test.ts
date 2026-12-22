@@ -1860,4 +1860,24 @@ describe("comparisonTable", () => {
     expect(plain.rows).toHaveLength(10);
     expect(plain.rows[0].slice(0, 2)).toEqual(["task", "Completion"]);
   });
+
+  it("writes the UEQ-S range and negative scores with a plain minus", () => {
+    const ueq = (prefix: string, scores: [number, number][]) =>
+      scores.map(([p, h], i) =>
+        session(`${prefix}${i}`, { instrument_answers: ueqAnswers(p, h) }),
+      );
+    const low = comparisonTable(
+      side(template("v1", ["ueq_s"], v1.template_tasks), ueq("b", [[-2, -1], [-1, -2], [-2, -2], [-1, -1]])),
+      side(template("v2", ["ueq_s"], v2.template_tasks), ueq("a", [[1, 0], [0, 1], [1, 1], [0, 0]])),
+      match,
+    );
+    const rows = low.rows.filter((r) => String(r[1]).startsWith("UEQ-S"));
+    expect(rows).toHaveLength(3);
+    for (const r of rows) expect(r[5]).toBe("-3 to +3");
+    // The page keeps its typographic minus.
+    expect(MEASURES.ueq_overall.unit).toBe("\u22123 to +3");
+    const csv = toCsv(low);
+    expect(csv).toContain("questionnaire,UEQ-S pragmatic quality,,,,-3 to +3,4,-1.5,4,0.5,");
+    expect(csv).not.toContain("\u2212");
+  });
 });

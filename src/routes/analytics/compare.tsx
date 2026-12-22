@@ -146,8 +146,10 @@ function ComparePage() {
   const download = () => {
     if (!readyBefore || !readyAfter || !match) return;
     const csv = toCsv(comparisonTable(readyBefore, readyAfter, match));
+    // A byte order mark tells Excel the file is UTF-8, so accented task names
+    // stay whole. Only here: the R and SPSS zip shares toCsv and goes without.
     downloadBlob(
-      new Blob([csv], { type: "text/csv;charset=utf-8" }),
+      new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }),
       `compare-${slug(readyBefore.template.name)}-vs-${slug(readyAfter.template.name)}.csv`,
     );
   };

@@ -595,6 +595,81 @@ describe("the tasks of two versions", () => {
     expect(lines).toHaveLength(1 + 1 + 5 * 5);
   });
 
+  /** The downloaded file as it is on disk, a byte order mark included. */
+  async function downloaded(): Promise<{ bytes: Uint8Array; text: string }> {
+    fireEvent.click(screen.getByRole("button", { name: "Download table (CSV)" }));
+    expect(downloadBlob).toHaveBeenCalledTimes(1);
+    const [blob] = vi.mocked(downloadBlob).mock.calls[0];
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    // Blob.text() drops a leading byte order mark, so the bytes are decoded here, keeping it.
+    return { bytes, text: new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) };
+  }
+
+  it("starts the CSV with one byte order mark, so Excel reads its accents", async () => {
+    show();
+    const { bytes, text } = await downloaded();
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(text.startsWith("\uFEFF")).toBe(true);
+    expect(text.startsWith("\uFEFF\uFEFF")).toBe(false);
+    expect(text.slice(1).split("\n")[0]).toMatch(/^section,measure,/);
+  });
+
+  it("writes the UEQ-S range with a plain minus, and no U+2212 anywhere", async () => {
+    const withUeq = (s: LoadedSide): LoadedSide => ({ ...s, template: { ...s.template!, instruments: ["sus", "ueq_s"] } });
+    state.sides[BEFORE] = withUeq(taskSide(BEFORE, "Transit ticket app", tasksOf("b", NAMES), 5, "before"));
+    state.sides[AFTER] = withUeq(taskSide(AFTER, "Transit ticket app v2", tasksOf("a", NAMES), 4, "after"));
+    state.search = { before: BEFORE, after: AFTER };
+    render(<Page />);
+    const { text } = await downloaded();
+    const ueq = text.split("\n").filter((line) => line.includes("UEQ-S"));
+    expect(ueq).toHaveLength(3);
+    for (const line of ueq) expect(line.split(",")[5]).toBe("-3 to +3");
+    expect(text).not.toContain(M);
+  });
+
+  /** One CSV line split into its cells, by the quoting rules of RFC 4180. */
+  function cells(line: string): string[] {
+    const out: string[] = [];
+    let cell = "";
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (quoted) {
+        if (c === '"' && line[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else if (c === '"') quoted = false;
+        else cell += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ",") {
+        out.push(cell);
+        cell = "";
+      } else cell += c;
+    }
+    out.push(cell);
+    return out;
+  }
+
+  it("quotes a task name that holds a comma and a double quote", async () => {
+    const name = 'Pay with "Tap and go", then keep the receipt';
+    const names = [name, ...NAMES.slice(1)];
+    state.sides[BEFORE] = taskSide(BEFORE, "Transit ticket app", tasksOf("b", names), 5, "before");
+    state.sides[AFTER] = taskSide(AFTER, "Transit ticket app v2", tasksOf("a", names), 4, "after");
+    state.search = { before: BEFORE, after: AFTER };
+    render(<Page />);
+    const { text } = await downloaded();
+    const lines = text.split("\n").filter((line) => line.includes("Tap and go"));
+    // The task on each of the five measures.
+    expect(lines).toHaveLength(5);
+    const quoted = '"Pay with ""Tap and go"", then keep the receipt"';
+    for (const line of lines) {
+      expect(line).toContain(`,${quoted},${quoted},name,`);
+      const row = cells(line);
+      expect(row).toHaveLength(15);
+      expect(row.slice(0, 5)).toEqual(["task", row[1], name, name, "name"]);
+    }
+  });
+
   it("keeps the download off until both sides are loaded", () => {
     state.sides[BEFORE] = taskSide(BEFORE, "Transit ticket app", tasksOf("b", NAMES), 5, "before");
     state.search = { before: BEFORE, after: AFTER };

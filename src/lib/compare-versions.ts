@@ -828,10 +828,16 @@ const TASK_MEASURES: readonly TaskMeasure[] = [
 /**
  * The unit column. Where the change is in another unit than the sides'
  * values, it says so, so that a time change of −37 is not read as seconds.
+ * The UEQ-S range takes a plain "-": the page's typographic minus has no
+ * place in a file that spreadsheets and R read.
  */
+const CSV_UEQ_RANGE = "-3 to +3";
 const CSV_UNITS: Partial<Record<ComparisonRow["measure"], string>> = {
   completion: "% (change in points)",
   time: "s (change in %)",
+  ueq_pragmatic: CSV_UEQ_RANGE,
+  ueq_hedonic: CSV_UEQ_RANGE,
+  ueq_overall: CSV_UEQ_RANGE,
 };
 
 /**
