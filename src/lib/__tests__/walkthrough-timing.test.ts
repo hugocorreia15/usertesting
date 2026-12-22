@@ -60,6 +60,25 @@ describe("walkthrough timing", () => {
     expect(played).toEqual(inOrder);
   });
 
+  // The order above reads only the slots; this reads what each one shows.
+  it("shows in each slot the scene of that chapter", () => {
+    const read = (path: string) => readFileSync(resolve(__dirname, "../../../video/src", path), "utf8");
+    const tutorial = read("Tutorial.tsx");
+    const files = new Map(
+      [...tutorial.matchAll(/import \{ (\w+) \} from "\.\/(scenes\/tutorial\/\w+)";/g)].map((m) => [m[1], m[2]]),
+    );
+    const slots = [...tutorial.matchAll(/durationInFrames=\{TUTORIAL\.(\w+)\}[^>]*>\s*<(\w+) \/>/g)];
+    const shown = slots.map(([, slot, scene]) => {
+      if (slot === "intro" || slot === "outro") return [slot, scene];
+      return [slot, read(`${files.get(scene)}.tsx`).match(/chapter="(\w+)"/)?.[1]];
+    });
+    expect(shown).toEqual([
+      ["intro", "Intro"],
+      ...TUTORIAL_CHAPTERS.map(({ key }) => [key, key]),
+      ["outro", "Outro"],
+    ]);
+  });
+
   it("refuses a chapter whose visuals do not match its beats", () => {
     expect(() => assertVisualCount("sessions", 3)).not.toThrow();
     expect(() => assertVisualCount("sessions", 2)).toThrow("Chapter sessions has 2 visuals for 3 beats");
