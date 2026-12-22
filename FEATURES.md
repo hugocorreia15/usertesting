@@ -139,8 +139,8 @@ nothing.
 ### P2.8 Polish grab-bag — SHIPPED
 Template duplication (deep copy incl. groups/tasks/questions/error
 types/fields/code book, never session data nor archived rows); chart PNG (3x)/SVG export
-button on all 16 titled charts (session detail, analytics, template
-overview) for paper figures; media capture hardening (photos downscaled
+button on all 17 titled charts (session detail, analytics, template
+overview, version comparison) for paper figures; media capture hardening (photos downscaled
 to 1600 px JPEG q0.8, size caps 5/20/50 MB, recording auto-stop 3 min
 audio / 2 min video, localized notes); Latin-square explainer in the
 help page; CI actions bumped to v5.
@@ -421,7 +421,7 @@ Decisions:
 
 The four open questions of the plan were answered on 2026-12-21, all as
 recommended: two templates, a geometric typical time, no PDF, and no "New
-version" action that keeps a copy in its project for now. Help section 5
+version" action that keeps a copy in its project for now. Help section 6
 explains the page, with picture 27.
 
 ### P3.15 Organization settings dialog — SHIPPED
@@ -582,7 +582,7 @@ To do before it is live: apply 065 to production, run
 `scripts/verify/during-task-answers.sql`, merge, deploy `session-summary`, and
 try it once on a real tablet.
 
-### P3.22 First steps for a new account (BUILT, not published)
+### P3.22 First steps for a new account: SHIPPED
 A new evaluator landed on four zero counters and "No sessions yet", with nothing
 to say that a template comes first or where the results appear. The dashboard
 now shows the way from an empty account to the results of a first session in
@@ -623,7 +623,7 @@ nobody to pick. Help section 1, "First Steps", explains it, with picture 29; the
 other sections moved down one. No migration: the steps are worked out from the
 templates, sessions, links and organizations the user already reads.
 
-### P3.23 Session page in the order of a visit (BUILT, not published)
+### P3.23 Session page in the order of a visit: SHIPPED
 A glance at the top: tasks succeeded, errors, hesitations, SUS and the session's tape.
 The reflection comes under the session at a glance, open until it is submitted, then folded to one line.
 Five tabs (Tasks, Errors and hesitations, Answers, Questionnaires, Charts); NASA-TLX and UEQ-S answers are no longer out of reach in a study without SUS.

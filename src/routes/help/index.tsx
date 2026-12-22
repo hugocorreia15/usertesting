@@ -79,7 +79,8 @@ function HelpPage() {
                 dashboard
               </Link>{" "}
               shows the steps from an empty account to the results of a first
-              session. The steps are ticked off by what exists in your own account:
+              session. Each one is ticked off by what exists in your own account, not
+              by a click:
             </p>
             <ul>
               <li>a template with a task;</li>
