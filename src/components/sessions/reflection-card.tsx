@@ -54,6 +54,7 @@ const EMPTY: ReflectionAnswers = { surprised: "", protocol_change: "", may_have_
 export function ReflectionCard({
   sessionId,
   sessionOwnerId,
+  inOrganization,
   standing,
   taskResults,
   observerNotes,
@@ -61,6 +62,8 @@ export function ReflectionCard({
 }: {
   sessionId: string;
   sessionOwnerId: string | null;
+  /** Without one there is no instructor, so nothing here speaks of one. */
+  inOrganization: boolean;
   standing: ReflectionStanding;
   taskResults: TaskResultWithRelations[];
   observerNotes: ObserverNote[];
@@ -125,6 +128,7 @@ export function ReflectionCard({
               <ReflectionForm
                 sessionId={sessionId}
                 userId={user.id}
+                inOrganization={inOrganization}
                 existing={mine}
                 taskResults={taskResults}
                 observerNotes={observerNotes}
@@ -187,6 +191,7 @@ export function ReflectionCard({
 function ReflectionForm({
   sessionId,
   userId,
+  inOrganization,
   existing,
   taskResults,
   observerNotes,
@@ -194,6 +199,7 @@ function ReflectionForm({
 }: {
   sessionId: string;
   userId: string;
+  inOrganization: boolean;
   existing: SessionReflection | null;
   taskResults: TaskResultWithRelations[];
   observerNotes: ObserverNote[];
@@ -372,7 +378,7 @@ function ReflectionForm({
             size="sm"
             tooltip={
               complete
-                ? "Freeze your reflection and share it with your instructor"
+                ? `Freeze your reflection and share it with your ${inOrganization ? "instructor" : "team"}`
                 : "Answer each question with at least a sentence first"
             }
             disabled={!complete || save.isPending || submitting}
@@ -395,7 +401,11 @@ function ReflectionForm({
           open={confirm}
           onOpenChange={setConfirm}
           title="Submit your reflection?"
-          description="It will be frozen and your instructor will be able to read it. You will then be able to read your instructor's review of this session, and what teammates wrote once they have submitted theirs."
+          description={
+            inOrganization
+              ? "It will be frozen and your instructor will be able to read it. You will then be able to read your instructor's review of this session, and what teammates wrote once they have submitted theirs."
+              : "It will be frozen. You will then be able to read what teammates wrote once they have submitted theirs."
+          }
           confirmLabel="Submit"
           onConfirm={doSubmit}
         />

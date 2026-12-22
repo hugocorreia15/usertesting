@@ -66,9 +66,11 @@ describe("ClassOverview", () => {
     render(<ClassOverview orgId="org" />);
     fireEvent.focus(screen.getByText("Reviewed"));
     expect(
-      (await screen.findAllByText("Completed sessions you have given a decision on.")).length,
+      (await screen.findAllByText("Completed sessions an instructor has given a decision on.")).length,
     ).toBeGreaterThan(0);
-    expect(screen.getByText("1/2")).toBeTruthy();
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers.indexOf("Reviewed")).toBe(headers.indexOf("Sessions") + 1);
+    expect(screen.getAllByRole("cell")[headers.indexOf("Reviewed")].textContent).toBe("1/2");
   });
 
   it("links the waiting line to the session", () => {

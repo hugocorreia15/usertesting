@@ -344,6 +344,7 @@ function Composer({
   // before it.
   const sending = useRef(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const [timeLeft, setTimeLeft] = useState(false);
   const taskId = draft.about === WHOLE_SESSION ? null : draft.about;
   const moment = parseMoment(draft.time);
   const input = { body: draft.body, taskId, timerSeconds: moment.seconds };
@@ -383,7 +384,6 @@ function Composer({
           setDraft(EMPTY_DRAFT);
           toast.success(done);
         },
-        onError: (e: unknown) => toast.error(messageOf(e) ?? "Could not post"),
         onSettled: () => {
           sending.current = false;
           returnFocus();
@@ -401,8 +401,9 @@ function Composer({
     <div className="space-y-3">
       {instructor && (
         <p className="text-xs text-muted-foreground">
-          Each team member reads this only after submitting their own reflection, so your
-          review cannot shape what they write.
+          Owners of the organization aside, everyone who can open this session reads this
+          only after submitting their own reflection, so your review cannot shape what they
+          write.
           {reflectionsSubmitted !== undefined &&
             ` Reflections submitted: ${reflectionsSubmitted}.`}
         </p>
@@ -444,14 +445,25 @@ function Composer({
                 readOnly={post.isPending}
                 aria-invalid={!!badTime}
                 aria-describedby={badTime ? "review-time-error" : undefined}
-                onChange={(e) => setDraft((d) => ({ ...d, time: e.target.value }))}
+                onBlur={() => setTimeLeft(true)}
+                onChange={(e) => {
+                  setTimeLeft(false);
+                  setDraft((d) => ({ ...d, time: e.target.value }));
+                }}
               />
             </div>
           )}
         </div>
       )}
       {badTime && (
-        <p id="review-time-error" role="alert" className="text-xs text-destructive">
+        // Shown while typing and read out once the field is left. The key puts
+        // it in the page anew then, which is what makes an alert speak.
+        <p
+          key={timeLeft ? "left" : "typing"}
+          id="review-time-error"
+          role={timeLeft ? "alert" : undefined}
+          className="text-xs text-destructive"
+        >
           {badTime}
         </p>
       )}
@@ -520,9 +532,8 @@ function Composer({
       )}
 
       <p className="text-xs text-muted-foreground">
-        {instructor
-          ? "Posts stay as written. To change a decision, give a new one."
-          : "Posts stay as written."}
+        Posts stay as written, so leave out the participant's name.
+        {instructor && " To change a decision, give a new one."}
       </p>
     </div>
   );

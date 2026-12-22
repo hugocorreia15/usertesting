@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { readReviewPosts } from "@/hooks/use-session-review";
 import {
   classOverview,
   type ClassData,
@@ -89,14 +90,7 @@ export function useClassOverview(orgId: string | undefined, enabled = true) {
                 .in("session_id", completedIds),
             )
           : none<{ session_id: string; submitted_at: string | null }>(),
-        completedIds.length
-          ? rows<SessionReviewRow>(
-              supabase
-                .from("session_review_messages")
-                .select("session_id, seq, author_role, decision")
-                .in("session_id", completedIds),
-            )
-          : none<SessionReviewRow>(),
+        readReviewPosts<SessionReviewRow>(completedIds, "session_id, seq, author_role, decision"),
         templateIds.length
           ? rows<InspectionRow>(
               supabase

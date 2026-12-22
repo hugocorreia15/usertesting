@@ -225,6 +225,7 @@ function SessionView({
         <ReflectionCard
           sessionId={session.id}
           sessionOwnerId={session.user_id}
+          inOrganization={session.org_id !== null}
           standing={standing}
           taskResults={taskResults}
           observerNotes={observerNotes}

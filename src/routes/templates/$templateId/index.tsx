@@ -8,16 +8,6 @@ import { useTemplate, useDeleteTemplate, useDuplicateTemplate } from "@/hooks/us
 import { useSessionsByTemplateWithRelations, useSessionsRealtime } from "@/hooks/use-sessions";
 import { exportTemplatePdf } from "@/lib/export-template-pdf";
 import { exportReportPdf } from "@/lib/export-report-pdf";
-import { exportDataZip, exportDataJson } from "@/lib/export-data";
-import { fetchAutoEventsForSessions } from "@/hooks/use-auto-events";
-import { fetchObserverNotesForSessions } from "@/hooks/use-observer-notes";
-import { fetchReflectionsForSessions } from "@/hooks/use-reflections";
-import { fetchReviewEvents } from "@/hooks/use-review-events";
-import { fetchSessionReviewsForSessions } from "@/hooks/use-session-review";
-import { fetchInspectionsForExport } from "@/hooks/use-inspections";
-import { fetchSynthesisForExport } from "@/hooks/use-synthesis";
-import { fetchModerationEventsForSessions } from "@/hooks/use-moderation-events";
-import { fetchRaterScoresForSessions } from "@/hooks/use-rater-scores";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,6 +34,7 @@ import {
   useAssignTemplateMember,
   useUnassignTemplateMember,
 } from "@/hooks/use-orgs";
+import { exportStudyData } from "@/hooks/export-study-data";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "sonner";
 
@@ -115,30 +106,7 @@ function TemplateDetailPage() {
       toast.info("No sessions to export");
       return;
     }
-    try {
-      const ids = sessions.map((s) => s.id);
-      const autoEvents = await fetchAutoEventsForSessions(ids).catch(() => []);
-      const observerNotes = await fetchObserverNotesForSessions(ids).catch(
-        () => [],
-      );
-      const raterScores = await fetchRaterScoresForSessions(ids).catch(
-        () => [],
-      );
-      const reflections = await fetchReflectionsForSessions(ids).catch(() => []);
-      const reviewEvents = await fetchReviewEvents(template.id).catch(() => []);
-      const inspection = await fetchInspectionsForExport(template.id).catch(() => ({}));
-      const synthesis = await fetchSynthesisForExport(template.id).catch(() => ({}));
-      const moderationEvents = await fetchModerationEventsForSessions(ids).catch(() => []);
-      const sessionReviews = await fetchSessionReviewsForSessions(ids).catch(() => []);
-      const extras = {
-        autoEvents, observerNotes, raterScores, reflections, reviewEvents, moderationEvents, sessionReviews,
-        ...inspection, ...synthesis,
-      };
-      if (format === "csv") exportDataZip(template, sessions, extras);
-      else exportDataJson(template, sessions, extras);
-    } catch {
-      toast.error("Failed to export data");
-    }
+    await exportStudyData(template, sessions, format);
   };
 
   if (templateLoading)

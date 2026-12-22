@@ -654,15 +654,16 @@ Decisions:
   submitting their own reflection on the session, so nobody writes theirs after
   reading what the instructor thought. Until then the card says only whether
   something is there.
-- **Append-only.** Nothing is edited or deleted. A new decision is a new post,
-  and the latest one counts.
+- **Append-only, for as long as the session exists.** No post is edited or
+  removed on its own. A new decision is a new post, and the latest one counts.
+  Deleting the session, which whoever ran it can do, deletes its review.
 - **Each post keeps the organization it was written in**, and is read and
   counted only while the session is in that one, or in none. Otherwise a
   project's creator could move it to an organization of their own and post as
   its instructor.
 - **Waiting means the team spoke last.** The class overview gains a "Reviewed"
-  column (sessions with a decision, pilots left out) and names the sessions
-  waiting for a reply, pilots included.
+  column (sessions with a decision, pilots left out), says how many sessions wait
+  for a reply, pilots included, and links to the oldest.
 
 ## Backlog (candidate features, ranked 2026-07-15)
 

@@ -878,8 +878,9 @@ function HelpPage() {
                 <em>Discuss in class</em>. The last two need a reason.
               </li>
               <li>
-                Each team member reads it once they have submitted their own
-                reflection, for the same reason teammates' reflections wait.
+                Everyone else who can open the session, on its team or not,
+                reads it once they have submitted their own reflection, for the
+                same reason teammates' reflections wait.
                 Until then the card shows none of it, and once something has
                 been written it says{" "}
                 <em>
@@ -892,20 +893,25 @@ function HelpPage() {
                 <em>Ask your instructor</em>.
               </li>
               <li>
-                <strong>Posts stay as written.</strong> Nothing is edited or
-                deleted. A new decision is added below the old one, and the
-                latest counts.
+                <strong>Posts stay as written.</strong> A post cannot be edited
+                or removed on its own, so leave out the participant's name. A
+                new decision is added below the old one, and the latest counts.
+                Deleting the session deletes its review too.
               </li>
               <li>
                 A project moved to another organization does not take its
                 reviews along.
               </li>
-              <li>The thread is included in the data export.</li>
+              <li>
+                The data export has the posts that the person exporting can
+                read. A session they have not reflected on adds none, unless
+                they own the organization.
+              </li>
             </ul>
             <HelpScreenshot
               src="/help/31-session-review.png"
               alt="An instructor's review of a session: a comment on the schedule task at 1:04, a reply from the team, and the decision Discuss in class"
-              caption="Reviewing a session. The team reads this after submitting their reflections."
+              caption="Reviewing a session. Everyone else reads this after submitting their own reflection."
             />
           </HelpSection>
 
@@ -935,6 +941,11 @@ function HelpPage() {
               participant captured stay private: they are only visible to
               whoever ran the session.
             </p>
+            <p>
+              Anonymizing changes the participant's record. A name typed in a
+              note, a reflection or a session review stays as it was written, so
+              leave names out of them.
+            </p>
           </HelpSection>
 
           {/* ── 15. Class overview ─────────────────────────────────── */}
@@ -952,7 +963,7 @@ function HelpPage() {
             </p>
             <HelpScreenshot
               src="/help/23-class-overview.png"
-              alt="The class overview table, one row per project with inspection, protocol, review, sessions, consent, order, co-rating, observation and reflection"
+              alt="The class overview table, one row per project with inspection, protocol, review, sessions, sessions reviewed, consent, order, co-rating, observation and reflection"
               caption="Four teams at different stages. The first row is waiting for your review."
             />
             <p>
@@ -972,16 +983,16 @@ function HelpPage() {
                 <strong>Review</strong>: where the instructor review stands.
               </li>
               <li>
+                <strong>Reviewed</strong>: of the completed sessions, how many
+                an instructor has given a decision on.
+              </li>
+              <li>
                 <strong>Consent</strong>, <strong>Order</strong>,{" "}
                 <strong>Co-rated</strong>, <strong>Observed</strong>,{" "}
                 <strong>Reflected</strong>: of the completed sessions, how many
                 have consent on file, a counterbalanced task order, a second
                 rater, an observer, and a submitted reflection. Order is only
                 expected once a protocol has four measured tasks.
-              </li>
-              <li>
-                <strong>Reviewed</strong>: of the completed sessions, how many
-                you have given a decision on.
               </li>
             </ul>
             <p>

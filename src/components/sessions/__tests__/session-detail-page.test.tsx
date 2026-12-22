@@ -875,7 +875,8 @@ describe("the session page", () => {
     renderPage();
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete session" }));
-    expect(screen.getByRole("dialog", { name: "Delete Session" })).toBeTruthy();
+    const dialog = screen.getByRole("dialog", { name: "Delete Session" });
+    expect(dialog.textContent).toContain("(task results, answers, logs, reflections and the session review)");
   });
 
   it("offers no Anonymize for a participant already anonymous", () => {
@@ -1203,17 +1204,20 @@ describe("the session page", () => {
     expect(comment().value).toBe("");
   });
 
-  it("says on submitting a reflection that it opens the instructor's review", () => {
+  it.each([
+    [
+      "o1",
+      "It will be frozen and your instructor will be able to read it. You will then be able to read your instructor's review of this session, and what teammates wrote once they have submitted theirs.",
+    ],
+    [null, "It will be frozen. You will then be able to read what teammates wrote once they have submitted theirs."],
+  ])("says what submitting a reflection opens, with an instructor only in an organization: %s", (org_id, text) => {
+    world.session = { ...makeSession(), org_id };
     renderPage();
     for (const box of screen.getAllByRole("textbox")) {
       fireEvent.change(box, { target: { value: "On the schedule task she never found Save." } });
     }
     fireEvent.click(screen.getByRole("button", { name: "Submit reflection" }));
-    expect(
-      screen.getByText(
-        "It will be frozen and your instructor will be able to read it. You will then be able to read your instructor's review of this session, and what teammates wrote once they have submitted theirs.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(text)).toBeTruthy();
   });
 
   it("keeps the folded reflection a heading, around its button", () => {

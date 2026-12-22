@@ -12,8 +12,11 @@ type Reply = { data: unknown; error: { message: string } | null };
 const db = vi.hoisted(() => ({
   log: [] as unknown[][],
   reply: { data: null, error: null } as { data: unknown; error: { message: string } | null },
+  /** Answers given before `reply`, one per read. */
+  pages: [] as { data: unknown; error: { message: string } | null }[],
 }));
 
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/lib/supabase", () => ({
   supabase: {
     rpc: async (...args: unknown[]): Promise<Reply> => {
@@ -23,9 +26,10 @@ vi.mock("@/lib/supabase", () => ({
     from: (table: string) => {
       db.log.push(["from", table]);
       const chain: Record<string, unknown> = {
-        then: (resolve: (r: Reply) => unknown) => Promise.resolve(db.reply).then(resolve),
+        then: (resolve: (r: Reply) => unknown) =>
+          Promise.resolve(db.pages.shift() ?? db.reply).then(resolve),
       };
-      for (const method of ["select", "eq", "in", "order"]) {
+      for (const method of ["select", "eq", "in", "order", "range"]) {
         chain[method] = (...args: unknown[]) => {
           db.log.push([method, ...args]);
           return chain;
@@ -36,8 +40,10 @@ vi.mock("@/lib/supabase", () => ({
   },
 }));
 
+import { toast } from "sonner";
 import {
   fetchSessionReviewsForSessions,
+  readReviewPosts,
   useOnSessionTeam,
   usePostSessionReview,
   useSessionReview,
@@ -50,8 +56,10 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 
 beforeEach(() => {
+  vi.clearAllMocks();
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   db.log.length = 0;
+  db.pages = [];
   db.reply = { data: null, error: null };
 });
 afterEach(() => {
@@ -132,6 +140,21 @@ describe("while the thread is read again after a post", () => {
     await act(() => vi.advanceTimersByTimeAsync(1_100));
     expect(result.current.post.isSuccess).toBe(true);
   });
+
+  it("says at once that a post failed, also after the page is left", async () => {
+    vi.useFakeTimers();
+    const { result, unmount } = renderHook(() => usePostSessionReview(), { wrapper });
+    db.reply = { data: null, error: { message: "session not found" } };
+    act(() =>
+      result.current.mutate({
+        sessionId: "s1", body: "text", decision: null, taskId: null, timerSeconds: null,
+      }),
+    );
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith("session not found");
+  });
 });
 
 describe("useSessionReview", () => {
@@ -202,17 +225,48 @@ describe("useOnSessionTeam", () => {
   });
 });
 
+describe("readReviewPosts", () => {
+  const asked = (method: string) => db.log.filter(([m]) => m === method).map(([, ...args]) => args);
+
+  it("goes on until a page is short", async () => {
+    const page = (n: number) => ({ data: Array.from({ length: n }, (_, i) => ({ seq: i })), error: null });
+    db.pages = [page(1000), page(1000), page(3)];
+    await expect(readReviewPosts(["s1"], "seq")).resolves.toHaveLength(2003);
+    expect(asked("range")).toEqual([[0, 999], [1000, 1999], [2000, 2999]]);
+  });
+
+  it("asks about a hundred sessions at a time", async () => {
+    const ids = Array.from({ length: 201 }, (_, i) => `s${i}`);
+    db.reply = { data: [{ seq: 1 }], error: null };
+    await expect(readReviewPosts(ids, "seq")).resolves.toHaveLength(3);
+    const lists = asked("in").map(([, list]) => list as string[]);
+    expect(lists.map((l) => l.length)).toEqual([100, 100, 1]);
+    expect(lists.flat()).toEqual(ids);
+  });
+
+  it("fails when a later page cannot be read, rather than give a part", async () => {
+    db.pages = [{ data: Array.from({ length: 1000 }, () => ({})), error: null }];
+    db.reply = { data: null, error: { message: "timeout" } };
+    await expect(readReviewPosts(["s1"], "seq")).rejects.toMatchObject({ message: "timeout" });
+  });
+});
+
 describe("fetchSessionReviewsForSessions", () => {
   it("makes no request for no sessions", async () => {
     await expect(fetchSessionReviewsForSessions([])).resolves.toEqual([]);
     expect(db.log).toEqual([]);
   });
 
-  it("reads the posts of these sessions in order", async () => {
+  it("reads every column of the posts of these sessions", async () => {
     db.reply = { data: [{ id: "m1" }], error: null };
     await expect(fetchSessionReviewsForSessions(["s1", "s2"])).resolves.toEqual([{ id: "m1" }]);
-    expect(db.log).toContainEqual(["in", "session_id", ["s1", "s2"]]);
-    expect(db.log).toContainEqual(["order", "seq", { ascending: true }]);
+    expect(db.log).toEqual([
+      ["from", "session_review_messages"],
+      ["select", "*"],
+      ["in", "session_id", ["s1", "s2"]],
+      ["order", "seq", { ascending: true }],
+      ["range", 0, 999],
+    ]);
   });
 
   it("fails when they cannot be read", async () => {

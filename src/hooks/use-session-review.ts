@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { reviewText } from "@/lib/session-review";
 import type { SessionReviewDecision, SessionReviewMessage } from "@/types";
@@ -85,6 +86,11 @@ export function usePostSessionReview() {
       if (error) throw error;
       return data as string;
     },
+    // Here and not in the component: it is said before the wait below, and to
+    // someone who has left the page.
+    onError: (error: { message?: string }) => {
+      toast.error(error.message || "Could not post");
+    },
     onSettled: async (_data, _error, input) => {
       void qc.invalidateQueries({ queryKey: countKey(input.sessionId) });
       void qc.invalidateQueries({ queryKey: ["class-overview"] });
@@ -100,16 +106,35 @@ export function usePostSessionReview() {
   });
 }
 
-/** For exports: every post the viewer may read across these sessions. */
-export async function fetchSessionReviewsForSessions(
-  sessionIds: string[],
-): Promise<SessionReviewMessage[]> {
-  if (sessionIds.length === 0) return [];
-  const { data, error } = await supabase
-    .from("session_review_messages")
-    .select("*")
-    .in("session_id", sessionIds)
-    .order("seq", { ascending: true });
-  if (error) throw error;
-  return (data ?? []) as SessionReviewMessage[];
+const SESSIONS_PER_READ = 100;
+const POSTS_PER_READ = 1000;
+
+/**
+ * `columns` of every post the viewer may read across these sessions. One answer
+ * holds at most a thousand rows and says nothing when it leaves some out, so
+ * this asks for the next page until one is short; and the ids travel in the
+ * address, so a long list goes in parts. In order within a session.
+ */
+export async function readReviewPosts<T>(sessionIds: string[], columns: string): Promise<T[]> {
+  const posts: T[] = [];
+  for (let i = 0; i < sessionIds.length; i += SESSIONS_PER_READ) {
+    const ids = sessionIds.slice(i, i + SESSIONS_PER_READ);
+    for (let from = 0; ; from += POSTS_PER_READ) {
+      const { data, error } = await supabase
+        .from("session_review_messages")
+        .select(columns)
+        .in("session_id", ids)
+        .order("seq", { ascending: true })
+        .range(from, from + POSTS_PER_READ - 1);
+      if (error) throw error;
+      const page = (data ?? []) as T[];
+      posts.push(...page);
+      if (page.length < POSTS_PER_READ) break;
+    }
+  }
+  return posts;
 }
+
+/** For exports: every column of those posts. */
+export const fetchSessionReviewsForSessions = (sessionIds: string[]) =>
+  readReviewPosts<SessionReviewMessage>(sessionIds, "*");

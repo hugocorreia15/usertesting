@@ -173,9 +173,19 @@ describe("a post is stored once", () => {
       return { data: null, error: { message: "Failed to fetch" } };
     };
     press("Post comment");
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Failed to fetch"));
-    expect(screen.getByRole("listitem").textContent).toContain("Let her find it.");
+    expect((await screen.findByRole("listitem")).textContent).toContain("Let her find it.");
+    expect(toast.error).toHaveBeenCalledWith("Failed to fetch");
     expect(box().value).toBe("Let her find it.");
+  });
+
+  it("says that it failed before the thread has been read again", async () => {
+    await open();
+    db.onRead = held().reply;
+    db.onPost = async () => ({ data: null, error: { message: "Failed to fetch" } });
+    press("Fine as it is");
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Failed to fetch"));
+    expect(button("Fine as it is").disabled).toBe(true);
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -192,7 +202,8 @@ describe("the keyboard after a post", () => {
     fireEvent.change(box(), { target: { value: "Let her find it." } });
     db.onPost = async () => ({ data: null, error: { message: "timeout" } });
     press("Post comment");
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await waitFor(() => expect(button("Post comment").disabled).toBe(false));
+    expect(toast.error).toHaveBeenCalled();
     expect(document.activeElement).toBe(box());
 
     db.onPost = null;

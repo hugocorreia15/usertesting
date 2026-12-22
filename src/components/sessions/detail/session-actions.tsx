@@ -144,7 +144,8 @@ export function DeleteSessionDialog({
           <DialogTitle>Delete Session</DialogTitle>
           <DialogDescription>
             This will permanently delete this session and all its data (task
-            results, answers, logs). This action cannot be undone.
+            results, answers, logs, reflections and the session review). This
+            action cannot be undone.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

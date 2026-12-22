@@ -122,6 +122,9 @@ describe("validateReviewPost", () => {
   it("limits the length", () => {
     expect(post({ body: "a".repeat(4000) })).toBeNull();
     expect(post({ body: "a".repeat(4001) })).toBe("Keep it under 4,000 characters.");
+    // Counted as the database counts them: one for each, not two.
+    expect(post({ body: "\u{1F600}".repeat(4000) })).toBeNull();
+    expect(post({ body: "\u{1F600}".repeat(4001) })).toBe("Keep it under 4,000 characters.");
   });
 
   it("measures the text that will be sent", () => {

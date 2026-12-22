@@ -101,12 +101,12 @@ const COLUMNS: { key: string; label: string; tip: string }[] = [
   { key: "protocol", label: "Protocol", tip: "Warnings the protocol review still raises: leading tasks, missing success criteria or baselines." },
   { key: "review", label: "Review", tip: "Instructor review status. Sessions run before approval are pilots." },
   { key: "sessions", label: "Sessions", tip: "Completed sessions, not counting pilots." },
+  { key: "reviewed", label: "Reviewed", tip: "Completed sessions an instructor has given a decision on." },
   { key: "consent", label: "Consent", tip: "Completed sessions with consent on file." },
   { key: "order", label: "Order", tip: "Sessions with shuffled or Latin square task order. Only expected from four measured tasks." },
   { key: "corated", label: "Co-rated", tip: "Sessions scored by a second rater, and the mean Cohen's kappa on completion." },
   { key: "observed", label: "Observed", tip: "Sessions where someone else took observer notes." },
   { key: "reflected", label: "Reflected", tip: "Sessions with at least one submitted reflection." },
-  { key: "reviewed", label: "Reviewed", tip: "Completed sessions you have given a decision on." },
 ];
 
 function ProjectTable({ projects }: { projects: ProjectStatus[] }) {
@@ -204,6 +204,9 @@ function ProjectTable({ projects }: { projects: ProjectStatus[] }) {
                 )}
               </TableCell>
               <TableCell>
+                <RatioCell ratio={p.reviewed} />
+              </TableCell>
+              <TableCell>
                 <RatioCell ratio={p.consent} required />
               </TableCell>
               <TableCell>
@@ -226,9 +229,6 @@ function ProjectTable({ projects }: { projects: ProjectStatus[] }) {
               </TableCell>
               <TableCell>
                 <RatioCell ratio={p.reflected} />
-              </TableCell>
-              <TableCell>
-                <RatioCell ratio={p.reviewed} />
               </TableCell>
             </TableRow>
           ))}

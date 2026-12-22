@@ -163,7 +163,7 @@ const posts = () => within(screen.getByRole("list")).getAllByRole("listitem");
 const settle = (how: "onSuccess" | "onError", arg?: unknown) =>
   act(() => {
     const callbacks = calls.mutate.mock.lastCall![1];
-    callbacks[how](arg);
+    callbacks[how]?.(arg);
     callbacks.onSettled?.();
   });
 
@@ -193,10 +193,14 @@ describe("the instructor", () => {
     expect(screen.getByText("No decision yet")).toBeTruthy();
     expect(
       screen.getByText(
-        "Each team member reads this only after submitting their own reflection, so your review cannot shape what they write. Reflections submitted: 2.",
+        "Owners of the organization aside, everyone who can open this session reads this only after submitting their own reflection, so your review cannot shape what they write. Reflections submitted: 2.",
       ),
     ).toBeTruthy();
-    expect(screen.getByText("Posts stay as written. To change a decision, give a new one.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Posts stay as written, so leave out the participant's name. To change a decision, give a new one.",
+      ),
+    ).toBeTruthy();
     for (const name of ["Post comment", "Run it again", "Discuss in class"]) {
       expect(button(name).disabled, name).toBe(true);
     }
@@ -241,10 +245,18 @@ describe("the instructor", () => {
     render(card());
     write("Here.");
     pick(TASK_2);
+    typeTime("1");
+    typeTime("1:");
     typeTime("1:5");
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Write the time as minutes and seconds, like 1:05.",
-    );
+    const text = "Write the time as minutes and seconds, like 1:05.";
+    // Shown at once, but read out only when the field is left, not at each key.
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.blur(time()!);
+    expect(screen.getByRole("alert").textContent).toBe(text);
+    typeTime("1:5x");
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
     for (const name of ["Post comment", "Fine as it is", "Run it again", "Discuss in class"]) {
       expect(button(name).disabled, name).toBe(true);
     }
@@ -286,13 +298,12 @@ describe("the instructor", () => {
     expect(toast.success).toHaveBeenCalledWith("Decision posted");
   });
 
-  it("keeps the text of a failed post and says what the server said", () => {
+  it("keeps the text of a failed post", () => {
     render(card());
     write("Let her find the days alone.");
     press("Post comment");
-    // postgrest-js gives a plain object, not an Error.
+    // The hook says why; see use-session-review.test.tsx.
     settle("onError", { message: "that task is not part of this session" });
-    expect(toast.error).toHaveBeenCalledWith("that task is not part of this session");
     expect(textBox()!.value).toBe("Let her find the days alone.");
   });
 
@@ -414,7 +425,7 @@ describe("the team", () => {
     expect(screen.queryByText("Decision")).toBeNull();
     expect(screen.queryByRole("button", { name: "Fine as it is" })).toBeNull();
     expect(textBox()!.placeholder).toBe("Reply to your instructor");
-    expect(screen.getByText("Posts stay as written.")).toBeTruthy();
+    expect(screen.getByText("Posts stay as written, so leave out the participant's name.")).toBeTruthy();
     expect(screen.queryByText(/To change a decision/)).toBeNull();
     write("We will.");
     press("Post reply");
@@ -583,7 +594,7 @@ describe("what is not known yet, or cannot be read", () => {
   it("leaves the number of reflections out for an instructor when they cannot be read", () => {
     world.reflections = failed("timeout");
     render(card());
-    expect(screen.getByText(/^Each team member reads this only after/).textContent).not.toContain(
+    expect(screen.getByText(/reads this only after submitting/).textContent).not.toContain(
       "Reflections submitted",
     );
     expect(button("Fine as it is").disabled).toBe(false);

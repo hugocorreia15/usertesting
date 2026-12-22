@@ -96,7 +96,8 @@ export function validateReviewPost(input: {
   timerSeconds: number | null;
 }): string | null {
   const body = reviewText(input.body);
-  if (body.length > MAX_REVIEW_LENGTH) return "Keep it under 4,000 characters.";
+  // By character, as length() in the database: an emoji is two of .length.
+  if ([...body].length > MAX_REVIEW_LENGTH) return "Keep it under 4,000 characters.";
   if (!body) {
     if (input.decision === null) return "Write something first.";
     if (input.decision === "redo") return "Say what to do differently first.";

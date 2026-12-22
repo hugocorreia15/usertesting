@@ -338,10 +338,10 @@ const s1Review = [
     "s1",
     "ana",
     43,
-    "Here you pointed at the Save icon before she found it. That is a hint, so this task was assisted. Mark it partial and say so in the report.",
+    "Here you pointed at the Save icon, and the schedule still was not saved. Failure is the right result, but she had help before it. Say so in the report.",
     { task_id: "k2", timer_seconds: 64 },
   ),
-  reviewPost(2, "s1", "carla", 45, "I noted the same moment. We will mark it partial and add a line to the report."),
+  reviewPost(2, "s1", "carla", 45, "I noted the same moment. The result stays, and we will add a line about the hint to the report."),
   reviewPost(3, "s1", "ana", 46, "Bring this to Thursday's class. Two other teams helped at the schedule step too.", {
     decision: "discuss",
   }),
