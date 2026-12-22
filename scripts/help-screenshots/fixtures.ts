@@ -418,6 +418,8 @@ const problems: InspectionProblem[] = [
   // problems nobody predicted, so predictions covered only four of seven (57%).
   test_outcome: (["confirmed", "not_observed", "confirmed", "untested", "confirmed", "untested", "confirmed", "untested", "untested"] as const)[i],
   outcome_note: null,
+  // Migration 069. One already has its issue, so the picture shows both states.
+  issue_url: id === "p1" ? "https://github.com/hci2026/delta/issues/12" : null,
   // Migration 058. These were all merged by hand.
   assisted: false,
   created_at: at(27),
@@ -479,7 +481,8 @@ const groups = [
   id: id as string,
   org_id: ORG_ID,
   name: name as string,
-  repo_url: i < 2 ? `https://github.com/hci2026/${(id as string).replace("grp-", "")}` : null,
+  // Delta has one too: the thermostat study takes its issues there.
+  repo_url: i < 2 || id === "grp-delta" ? `https://github.com/hci2026/${(id as string).replace("grp-", "")}` : null,
   created_at: T0,
   org_group_members: (members as { id: string; email: string }[]).map((m) => ({
     group_id: id as string,

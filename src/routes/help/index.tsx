@@ -568,7 +568,11 @@ function HelpPage() {
               on that project — a pair or trio per template is the typical
               classroom setup. Each template can also carry a{" "}
               <strong>repository URL</strong> (set in the template form),
-              shown as a Repository button on its detail page.
+              shown as a Repository button on its detail page. With a GitHub
+              repository address, the problems under an inspection's{" "}
+              <em>After testing</em> can be opened as issues there (see
+              Heuristic Inspection). A team's group can carry the link instead,
+              and a template's own link wins.
             </p>
             <p>
               A typical class: the professor creates the organization and one
@@ -669,6 +673,42 @@ function HelpPage() {
               src="/help/25-after-testing.png"
               alt="The After testing card, with predicted problems marked as hit or not observed and problems found only in testing"
               caption="Closing the loop: which predictions participants hit, and what testing found that the inspection missed."
+            />
+            <p>
+              <strong>Turning a problem into an issue.</strong> Each problem in{" "}
+              <em>After testing</em> has an <em>Open issue</em> button. It
+              prepares an issue for the study's repository with what is known
+              about the problem, such as its wording, severity, heuristic, where
+              it was found and how many sessions showed it, and a link back here
+              that opens only for people who can see this study. Check the text,
+              then choose <em>Open on GitHub</em>: GitHub shows a new issue
+              already filled in, and nothing is created until you submit it
+              there. Once the issue exists, paste its address back, and it stays
+              beside the problem on the inspection's page for when you test again. With a
+              repository that is not on GitHub, or with none, you can copy the
+              text instead. Predicted problems from an inspection of a comparable
+              product have no button, because they belong to someone else's
+              design; the problems your own testing found still have one.
+            </p>
+            <p>
+              Nothing about participants goes in: no names, answers, notes,
+              recordings or session dates. In the problem's wording, the names of
+              the study's participants, email addresses, phone numbers and links
+              are replaced. The button stays off when you can't see every session
+              of the study and who took part in it, because their names could not
+              be checked. Read the text before you submit, because many student
+              repositories are public and not everything can be caught, for
+              example: a nickname, a first or last name of two letters used on
+              its own, a number of fewer than nine digits such as a short phone
+              number or many IP addresses, a site address with no{" "}
+              <em>http</em> or <em>www</em> and nothing after the domain, or the
+              name of somebody who has since been anonymized or whose session was
+              deleted.
+            </p>
+            <HelpScreenshot
+              src="/help/32-open-issue.png"
+              alt="The dialog for opening an issue, with the text that will be sent and the note that participants' names, answers, notes and recordings are never included"
+              caption="What goes to GitHub, before it goes."
             />
             <p>
               <strong>Suggested groupings.</strong> If an organization turns them

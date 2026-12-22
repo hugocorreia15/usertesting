@@ -301,3 +301,17 @@ if want 31; then
   scroll_to_text "Session review" 16
   shoot 31-session-review.png
 fi
+
+if want 32; then
+  visit "/inspections/i1?as=bruno" "After testing"
+  # The buttons are off until the participants' names have been read.
+  button="[...document.querySelectorAll('li')].find(li => li.textContent.includes('ERR_SYNC_402') && li.textContent.includes('Open issue')).querySelectorAll('button')"
+  open="[...$button].find(b => b.textContent.trim() === 'Open issue')"
+  $AB wait --fn "!!($open) && !($open).hasAttribute('aria-disabled')" >/dev/null
+  $AB eval "($open).click()" >/dev/null
+  # The team's repository is read on its own, and may arrive after the dialog.
+  $AB wait --text "What will be sent" >/dev/null
+  $AB wait --text "Goes to" >/dev/null
+  settle
+  shoot 32-open-issue.png
+fi

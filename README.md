@@ -45,6 +45,7 @@ The study and the people in the pictures are invented.
 - Heuristic inspection before testing: each evaluator records findings against a heuristic set alone, and nobody can read another pass until every pass is submitted, so an inspection cannot become one person's opinion repeated.
 - Merging findings into an agreed problem list, with any-two agreement and problem coverage, so a team can see whether their passes were really independent.
 - After testing, each predicted problem is marked hit or not observed and problems only testing found are added, giving thoroughness and validity against the team's own sessions as the criterion.
+- A problem can be opened as an issue in the team's GitHub repository, filled in from the problem and with nothing about participants in it, and the issue's address is kept beside the problem for the retest.
 
 ### Classrooms and research teams
 

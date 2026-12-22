@@ -665,6 +665,12 @@ Decisions:
   column (sessions with a decision, pilots left out), says how many sessions wait
   for a reply, pilots included, and links to the oldest.
 
+### P3.25 Problems to GitHub issues (BUILT, not published)
+A problem under an inspection's After testing can be opened as an issue in the study's or its team's repository: GitHub's own form, filled in and submitted by a person, and the issue's address is kept beside the problem. Avalux holds no token.
+The text is written from an allowlist of facts (title, severity, heuristic, place, counts, task and study names, a link back), never from participants' answers, notes or recordings, and participants' names, emails, phone numbers and links found in it are replaced.
+Migration 069 holds the two `issue_url` columns and `study_session_count`, which keeps the button off unless every session of the study is visible.
+To do before it is live: apply 069 to production, check that the API answers `study_session_count`, publish.
+
 ## Backlog (candidate features, ranked 2026-07-15)
 
 1. **Inter-rater reliability mode — SHIPPED** — a co-rater scores a
@@ -675,8 +681,8 @@ Decisions:
    hesitation/SEQ counts vs the primary evaluator; rater_scores export
    table. Stats in src/lib/agreement.ts (pure, tested against the
    textbook kappa=0.4 example).
-2. **Findings → GitHub issues** — projects carry repo links; one-click
-   "create issue" from a coded quote or error cluster closes the
+2. **Findings → GitHub issues: BUILT**, see P3.25. Projects carry repo
+   links; a problem opens as a filled-in issue, closing the
    finding → issue → fix → retest loop for student teams.
 3. **Cross-iteration comparison: SHIPPED**, see P3.21. Compare two
    templates (design v1 vs v2): SUS delta with CIs, per-task time/error
