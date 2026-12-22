@@ -438,6 +438,25 @@ export interface SessionReflection {
   updated_at: string;
 }
 
+export type SessionReviewDecision = "fine" | "redo" | "discuss";
+
+/** One post in the instructor review of a session (068). Append-only. */
+export interface SessionReviewMessage {
+  id: string;
+  /** Orders the thread; the current decision is the one with the highest. */
+  seq: number;
+  session_id: string;
+  /** Null once the account is deleted. */
+  author_id: string | null;
+  author_role: "instructor" | "team";
+  body: string;
+  decision: SessionReviewDecision | null;
+  task_id: string | null;
+  /** Time on that task's timer. */
+  timer_seconds: number | null;
+  created_at: string;
+}
+
 export interface ObserverNote {
   id: string;
   session_id: string;
