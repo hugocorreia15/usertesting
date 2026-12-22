@@ -2,7 +2,8 @@
  * An invented second version of the transit ticket app, for the page that
  * compares two versions. Diogo copied Bruno's study with Duplicate after the
  * ticket screens were redesigned, kept the five tasks and their names, and
- * tested the new design with seven new invented people, after one pilot.
+ * tested the new design with seven new invented people, after a pilot with
+ * an eighth.
  *
  * Buying, the monthly pass and the refund are faster and have fewer errors;
  * the departures and showing the ticket, whose screens did not change, are
@@ -19,7 +20,7 @@ import type {
   TestSessionWithRelations,
 } from "@/types";
 import { at, USERS } from "./base";
-import { transitParticipants, transitTemplate } from "./transit";
+import { transitTemplate } from "./transit";
 
 const TPL = "tpl-transit-v2";
 const OWNER = USERS.diogo;
@@ -84,6 +85,8 @@ const people: [name: string, age: number, gender: string, occupation: string, le
   ["Beatriz Lopes", 38, "Female", "Architect", "high", "beatriz.l@example.test"],
   ["Jonas Weber", 27, "Male", "Barista", "medium", "jonas.w@example.test"],
   ["Mei Tanaka", 63, "Female", "Retired nurse", "medium"],
+  // The pilot's, whose session is left out of the comparison.
+  ["Tiago Neves", 30, "Male", "Shop assistant", "medium", "tiago.n@example.test"],
 ];
 
 const transitV2Participants: Participant[] = people.map(([name, age, gender, occupation, level, email], i) => ({
@@ -98,7 +101,8 @@ const transitV2Participants: Participant[] = people.map(([name, age, gender, occ
   user_id: OWNER.id,
   auth_user_id: null,
   is_anonymous: false,
-  created_at: at(250 + i),
+  // Before the pilot, which comes first.
+  created_at: at(245 + i * 0.1),
 }));
 
 // ── sessions ──────────────────────────────────────────────────
@@ -233,11 +237,8 @@ const v2Session = (
   instrument_answers: [],
 });
 
-/**
- * The pilot first, with someone who had only started a session of the first
- * version, then the seven sessions that count.
- */
-const pilot = v2Session("tr2-pilot", transitParticipants[5], 246, finished[2], SUS[2], true);
+/** The pilot first, with the eighth person, then the seven sessions that count. */
+const pilot = v2Session("tr2-pilot", transitV2Participants[7], 246, finished[2], SUS[2], true);
 
 export const transitV2Sessions: TestSessionWithRelations[] = [
   pilot,
