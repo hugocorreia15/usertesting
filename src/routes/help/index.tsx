@@ -855,8 +855,8 @@ function HelpPage() {
                 submitted theirs too.
               </li>
               <li>
-                Organization owners read submitted reflections, never drafts,
-                and those written while the session was in their organization,
+                Organization owners never read drafts. They read the submitted
+                reflections written while the session was in their organization,
                 or in none. A project moved between organizations shows its new
                 owner no reflections written before the move. Submitted
                 reflections are included in the data export.
