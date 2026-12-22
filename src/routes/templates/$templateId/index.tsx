@@ -17,6 +17,7 @@ import {
 import { TemplateOverviewTab } from "@/components/templates/template-overview-tab";
 import type { OrgRole } from "@/lib/review-gate";
 import { TemplateSessionsTab } from "@/components/templates/template-sessions-tab";
+import { SharedLinksCard } from "@/components/templates/shared-links-card";
 import { SessionSummaryCard } from "@/components/sessions/session-summary-card";
 import { ParticipantTextAiCard } from "@/components/templates/participant-text-ai-card";
 import { useSynthesis } from "@/hooks/use-synthesis";
@@ -362,6 +363,10 @@ function TemplateDetailPage() {
                   problemsWritten={synthesis?.testProblems.length ?? 0}
                 />
               )}
+              <SharedLinksCard
+                templateId={templateId}
+                fields={template.template_participant_fields ?? []}
+              />
               <TemplateSessionsTab sessions={sessions ?? []} />
             </div>
           )}

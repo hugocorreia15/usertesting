@@ -16,6 +16,7 @@ interface ConfirmDialogProps {
   title: string;
   description: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   onConfirm: () => void;
   variant?: "destructive";
   /** Where the keyboard goes on closing, when what opened the dialog is gone. */
@@ -28,6 +29,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = "Delete",
+  cancelLabel = "Cancel",
   onConfirm,
   variant = "destructive",
   returnFocus,
@@ -51,7 +53,7 @@ export function ConfirmDialog({
         </DialogHeader>
         <DialogFooter className="mt-2 gap-2 space-x-2 sm:gap-0">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {cancelLabel}
           </Button>
           <Button
             variant={variant}

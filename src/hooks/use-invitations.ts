@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { setParticipantCodes, supabase } from "@/lib/supabase";
 import type { SessionInvitation, TemplateParticipantField } from "@/types";
+import type { InvitationAcceptedAnswer, InvitationAnswerCount } from "@/types/database";
 import { orderSessionTasks, type TaskOrderStrategy } from "@/lib/task-order";
 import {
   ConsentTextChangedError,
@@ -43,6 +44,72 @@ export function useMyInvitations({ enabled = true }: { enabled?: boolean } = {})
       if (error) throw error;
       return data as (SessionInvitation & { templates: { name: string } })[];
     },
+  });
+}
+
+/**
+ * The links of one study, newest first, with what each accepts. Only the ones
+ * the signed-in user created: nobody else may read them (migration 050).
+ */
+export function useTemplateInvitations(templateId: string | undefined) {
+  return useQuery({
+    queryKey: ["invitations", "template", templateId],
+    enabled: !!templateId,
+    queryFn: async () => {
+      const userId = await getCurrentUserId();
+      const { data, error } = await supabase
+        .from("session_invitations")
+        .select("*, invitation_accepted_answers(*)")
+        .eq("template_id", templateId!)
+        // Not only row-level security: a code supplied in this tab would let
+        // somebody else's link be read too (048).
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data as (SessionInvitation & {
+        invitation_accepted_answers: InvitationAcceptedAnswer[];
+      })[];
+    },
+  });
+}
+
+/**
+ * How many places were taken with each accepted answer. A number each: the
+ * claims themselves are read by no client (migration 071).
+ */
+export function useInvitationClaims(invitationId: string | undefined) {
+  return useQuery({
+    queryKey: ["invitation-claims", invitationId],
+    enabled: !!invitationId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("invitation_answer_counts", {
+        p_invitation_id: invitationId!,
+      });
+      if (error) throw error;
+      return data as InvitationAnswerCount[];
+    },
+  });
+}
+
+/** Changes a limit in place: a row made again would start counting from zero. */
+export function useUpdateAnswerCap() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, cap }: { id: string; cap: number | null }) => {
+      const { data, error } = await supabase
+        .from("invitation_accepted_answers")
+        .update({ cap })
+        .eq("id", id)
+        .select("id");
+      if (error) throw error;
+      // An update that row-level security lets nothing of is no error.
+      if (!data?.length) throw new Error("No limit was changed");
+    },
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["invitations"] }),
+        qc.invalidateQueries({ queryKey: ["invitation-claims"] }),
+      ]),
   });
 }
 
