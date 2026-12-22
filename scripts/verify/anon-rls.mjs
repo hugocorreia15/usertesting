@@ -64,6 +64,8 @@ const MUST_BE_EMPTY = [
   "instrument_answers",
   "interview_answers",
   "session_invitations",
+  "invitation_accepted_answers",
+  "invitation_claims",
 ];
 
 /** Definition tables: only rows belonging to a public template may appear. */
