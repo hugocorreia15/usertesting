@@ -17,6 +17,7 @@ import {
   JoinCodeBanner,
   SessionFacts,
 } from "@/components/sessions/detail/session-facts";
+import { SessionGlance } from "@/components/sessions/detail/session-glance";
 import { TaskResultsTable } from "@/components/sessions/detail/task-results-table";
 import {
   ErrorLogPanel,
@@ -151,6 +152,10 @@ function SessionDetailPage() {
       )}
 
       <SessionFacts session={session} />
+
+      {session.status === "completed" && (
+        <SessionGlance taskResults={taskResults} susAnswers={session.sus_answers ?? []} />
+      )}
 
       {session.status === "completed" && (
         <div className="mb-6">

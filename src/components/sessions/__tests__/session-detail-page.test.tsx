@@ -528,4 +528,35 @@ describe("the session page", () => {
     renderPage();
     expect(within(screen.getByTestId("actions")).getByRole("link", { name: "Observe" })).toBeTruthy();
   });
+
+  const glance = () => screen.getByRole("region", { name: "Session at a glance" });
+  /** A figure of the glance: the `dd` that follows its term. */
+  const figure = (term: string) => within(glance()).getByText(term).nextElementSibling!.textContent;
+
+  it("shows a completed session at a glance", () => {
+    renderPage();
+    // Without the practice task: 3 tasks, of which 1 succeeded and 1 partly.
+    expect(figure("Succeeded")).toBe("1 of 3, 1 partly");
+    expect(figure("Errors")).toBe("4");
+    expect(figure("Hesitations")).toBe("2");
+    expect(figure("SUS")).toBe("65.0 OK");
+    expect(before(screen.getByText("Completed"), glance())).toBe(true);
+    expect(before(glance(), screen.getByLabelText("What happened that you did not expect?"))).toBe(true);
+  });
+
+  it("takes the glance's figures from the table's counts, not from the marks", () => {
+    const tr = world.session.task_results;
+    tr[2].error_logs = tr[2].error_logs.slice(0, 1);
+    tr[3].error_count = 0;
+    renderPage();
+    expect(figure("Errors")).toBe("3");
+    // The tape draws what was logged: one error and one hesitation.
+    expect(within(glance()).getByText("1 error, 1 hesitation")).toBeTruthy();
+  });
+
+  it("has no glance before the session is completed", () => {
+    Object.assign(world.session, { status: "in_progress", completed_at: null });
+    renderPage();
+    expect(screen.queryByRole("region", { name: "Session at a glance" })).toBeNull();
+  });
 });
