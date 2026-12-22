@@ -338,10 +338,14 @@ export const Cockpit: React.FC<CockpitProps> = ({
               fontSize: 23 * scale,
               fontWeight: 600,
               color:
-                fromOptimal > 0 ? theme.color.warningInk : theme.color.inkMuted,
+                fromOptimal > 0
+                  ? theme.color.destructive
+                  : fromOptimal === 0
+                    ? theme.color.good
+                    : theme.color.inkMuted,
             }}
           >
-            {fromOptimal >= 0 ? "+" : ""}
+            {fromOptimal > 0 ? "+" : ""}
             {fromOptimal} from optimal
           </div>
         </Panel>

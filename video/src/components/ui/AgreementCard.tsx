@@ -67,12 +67,10 @@ export const AgreementCard: React.FC<{ delay?: number; width?: number }> = ({
               </span>
               <span
                 style={{
+                  width: 150,
                   fontSize: 20,
-                  fontWeight: 700,
-                  padding: "6px 14px",
-                  borderRadius: theme.radius.pill,
-                  backgroundColor: theme.part.participants.soft,
-                  color: theme.part.participants.strong,
+                  fontWeight: 500,
+                  color: theme.color.inkMuted,
                 }}
               >
                 {row.note}

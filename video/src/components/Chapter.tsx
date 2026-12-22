@@ -118,14 +118,6 @@ const Beat: React.FC<{
 
   return (
     <AbsoluteFill style={{ opacity }}>
-      {/* Plain ground behind the words: under a drifting shape the eyebrow of
-          a session chapter falls below 4.5 to 1. It fades out inside the
-          frame, so it leaves no edge across the shapes. */}
-      <AbsoluteFill
-        style={{
-          background: `radial-gradient(ellipse 640px 560px at 380px 440px, ${theme.color.ground} 65%, ${theme.color.ground}00 100%)`,
-        }}
-      />
       <div
         style={{
           position: "absolute",
@@ -189,6 +181,29 @@ const Beat: React.FC<{
 };
 
 /**
+ * Plain ground behind the words: under a drifting shape the eyebrow of a session
+ * chapter falls below 4.5 to 1. It is drawn once for the whole run of beats, so
+ * the shapes do not come back between two of them, and it fades out inside the
+ * frame, so it leaves no edge across the shapes.
+ */
+const TextGround: React.FC = () => {
+  const frame = useCurrentFrame();
+
+  return (
+    <AbsoluteFill
+      style={{
+        opacity: interpolate(frame, [0, 14], [0, 1], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+          easing: ease,
+        }),
+        background: `radial-gradient(ellipse 640px 560px at 380px 440px, ${theme.color.ground} 65%, ${theme.color.ground}00 100%)`,
+      }}
+    />
+  );
+};
+
+/**
  * A tutorial chapter: a title card, then evenly divided beats.
  * The words come from `copy`; `visuals[i]` goes with beat `i`.
  * The visual for each beat gets its own local clock, so animations inside a
@@ -213,6 +228,10 @@ export const Chapter: React.FC<{
         layout="none"
       >
         <ChapterIntro n={n} title={title} lead={lead} duration={CHAPTER_INTRO_FRAMES} part={part} />
+      </Sequence>
+
+      <Sequence from={beatStart(chapter, 0) - start} name="Text ground" layout="none">
+        <TextGround />
       </Sequence>
 
       {beats.map((beat, i) => (

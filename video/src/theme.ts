@@ -58,6 +58,9 @@ export const theme = {
     /** Warnings written as text: `warning` itself is about 2 to 1 on white. */
     warningInk: "#b45309",
     danger: "#dc2626",
+    /** `--color-destructive` and `--color-good`, where the app writes them as text. */
+    destructive: "#c81e1e",
+    good: "#0f766e",
     /** Grounds for white text, as on the cockpit's buttons in `task-navigator.tsx`. */
     button: { success: "#008236", partial: "#a65f00" },
     lamp: "#f5b841",
