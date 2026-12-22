@@ -306,11 +306,11 @@ export const copy = {
           },
           {
             heading: "A model can suggest problems",
-            body: "It's off by default. It reads what your team wrote and logged, and participants' answers only if the study and their consent text allow it.",
+            body: "It's off by default. It reads observer notes and the moderator's corrections, and participants' answers only if the study and their consent text allow it.",
           },
           {
             heading: "You decide what to keep",
-            body: "Nothing is added until you accept it. Your team can ask only after it writes a problem of its own.",
+            body: "Nothing is added until you accept it. Your team can ask the model only after it writes a problem of its own.",
           },
         ],
       },

@@ -153,7 +153,7 @@ export const RoleCards: React.FC<{ delay?: number }> = ({ delay = 0 }) => {
     {
       role: "Member",
       color: theme.part.analytics.strong,
-      can: ["Edit shared templates", "Read their sessions", "Tag and code answers"],
+      can: ["Edit shared templates", "Read every shared session", "Tag and code answers"],
     },
     {
       role: "Student",
