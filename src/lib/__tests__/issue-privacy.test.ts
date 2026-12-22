@@ -40,8 +40,8 @@ describe("redactPersonal", () => {
     expect(redactPersonal(`${decomposed} gave up`, people))
       .toEqual({ text: "[name removed] gave up", removed: 1 });
     expect(redactPersonal("Inês gave up", [`${decomposed} Duarte`]).text).toBe("[name removed] gave up");
-    // A combining mark with no composed form must not count as the end of a word.
-    expect(redactPersonal("Sam\u0303\u0303 screen", people).removed).toBe(0);
+    // A combining mark with no composed form goes with the name it sits on.
+    expect(redactPersonal("Sam\u0303\u0303 screen", people).text).toBe("[name removed] screen");
   });
 
   it("finds a name whose lower case is longer than the letter", () => {
@@ -59,6 +59,57 @@ describe("redactPersonal", () => {
     expect(redactPersonal("Anything at all", [".*"]).removed).toBe(0);
   });
 
+  it.each([
+    "(555) 123-4567",
+    "+351 (912) 345 678",
+    "(+351) 912 345 678",
+    "555 - 123 - 4567",
+  ])("takes the whole of the phone number %s", (phone) => {
+    expect(redactPersonal(`Call ${phone} now`, [])).toEqual({ text: "Call [phone removed] now", removed: 1 });
+  });
+
+  it.each(["2026-12-22", "2026-12-22 14:30", "2026-12-22T14:30:05", "22/12/2026 14:30", "22.12.2026 14:30", "2026-12-22 - 2026-12-23"])(
+    "keeps the date %s",
+    (date) => {
+      expect(redactPersonal(`Seen ${date} twice`, [])).toEqual({ text: `Seen ${date} twice`, removed: 0 });
+    },
+  );
+
+  it("still finds a phone number next to a date", () => {
+    expect(redactPersonal("On 2026-12-22 912 345 678 rang", []).text).toBe("On 2026-12-22 [phone removed] rang");
+  });
+
+  it("matches a name whatever the accents, and leaves the text's own accents alone", () => {
+    expect(redactPersonal("Ação: Ines não viu", people).text).toBe("Ação: [name removed] não viu");
+    expect(redactPersonal("Inês não viu", ["Ines Duarte"]).text).toBe("[name removed] não viu");
+    expect(redactPersonal("É o João.", ["Joao"]).text).toBe("É o [name removed].");
+    expect(redactPersonal("🙂 inci é", ["İnci"]).text).toBe("🙂 [name removed] é");
+    expect(redactPersonal("민준 gave up, Zoë too", ["민준", "Zoe"]).text).toBe("[name removed] gave up, [name removed] too");
+  });
+
+  it("splits a name written surname first", () => {
+    expect(redactPersonal("Duarte gave up, Inês too", ["Duarte, Inês"]).removed).toBe(2);
+    expect(redactPersonal("Duarte, Inês", ["Duarte, Inês"])).toEqual({ text: "[name removed]", removed: 1 });
+  });
+
+  it("treats a www address as a link", () => {
+    expect(redactPersonal("See www.example.test/x now", []).text).toBe("See [link removed] now");
+    expect(redactPersonal("Mail a@www.example.test", []).text).toBe("Mail [email removed]");
+  });
+
+  it.each([
+    ["(mail a@example.test).", "(mail [email removed])."],
+    ["(a@example.test)", "([email removed])"],
+    ['"a@example.test", she said', '"[email removed]", she said'],
+    ["Ask a@example.test?!", "Ask [email removed]?!"],
+    ["(see https://example.test/a).", "(see [link removed])."],
+    ["<https://example.test/a>;", "<[link removed]>;"],
+    ["“www.example.test”:", "“[link removed]”:"],
+    ["[at https://example.test/a_(b)]", "[at [link removed]]"],
+  ])("leaves the punctuation around a match in %s", (input, expected) => {
+    expect(redactPersonal(input, []).text).toBe(expected);
+  });
+
   it("stays fast on long input", () => {
     const n = 100_000;
     const inputs = [
@@ -70,6 +121,14 @@ describe("redactPersonal", () => {
       "12345678 x ".repeat(n / 10),
       "http".repeat(n / 4),
       "Inês Duart ".repeat(n / 10),
+      "1".repeat(n),
+      "1   ".repeat(n / 4),
+      "(".repeat(n),
+      "www.".repeat(n / 4),
+      `https://${")".repeat(n)}`,
+      `a@b.c${".)".repeat(n / 2)}`,
+      "2026-12-22 ".repeat(n / 10),
+      "é\u0301".repeat(n / 2),
     ];
     const started = performance.now();
     for (const input of inputs) redactPersonal(input, people);
