@@ -48,6 +48,12 @@
 -- loses anything they read now. That is the only write to existing rows: no
 -- answer, submitted_at or updated_at changes.
 
+-- Adding the column waits for an exclusive lock, and everything else on the
+-- table queues behind that wait. Give up after five seconds and run it again
+-- later. SET LOCAL lasts for the transaction the file is run in; outside one it
+-- only warns, and there is no limit.
+SET LOCAL lock_timeout = '5s';
+
 -- ── 1. the column ────────────────────────────────────────────
 
 ALTER TABLE session_reflections

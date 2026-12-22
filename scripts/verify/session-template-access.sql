@@ -31,7 +31,7 @@
 -- PL/pgSQL is not a reliable place to change roles.
 --
 -- Run against a database without 067, checks 6 to 8, 10 to 12, 15, 16, 18, 19,
--- 24, 26, 27, 31, 40, 41, 43 and 49 fail.
+-- 24, 26, 27, 28, 31, 40, 41, 43, 49 and 50 fail.
 -- Those are the holes. The others pass with and without it.
 
 BEGIN;
@@ -506,7 +506,7 @@ RESET ROLE;
 
 -- ── who may call what ───────────────────────────────────────
 DO $grants$
-DECLARE v_open text; v_shut text; f regprocedure;
+DECLARE v_open text; v_shut text; f regprocedure; g regprocedure;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM _fx WHERE k = 'B') THEN RETURN; END IF;
 
@@ -535,10 +535,20 @@ BEGIN
     CASE WHEN f IS NULL THEN 'the function does not exist' ELSE 'exists' END);
 
   -- ── 28. what a participant needs stays open ───────────────
+  -- ── 50. and the one the templates insert policy asks ──────
+  g := to_regprocedure('public.can_create_template_in(uuid,uuid)');
+  INSERT INTO _result VALUES (50, 'anon cannot ask can_create_template_in, a signed-in user can',
+    CASE WHEN g IS NOT NULL AND NOT has_function_privilege('anon', g, 'EXECUTE')
+          AND has_function_privilege('authenticated', g, 'EXECUTE')
+         THEN 'PASS' ELSE 'FAIL' END,
+    CASE WHEN g IS NULL THEN 'the function does not exist' ELSE 'exists' END);
+
   INSERT INTO _result VALUES (28, 'anon keeps the consent clause and the join helpers',
     CASE WHEN has_function_privilege('anon', 'ai_consent_clause()', 'EXECUTE')
           AND has_function_privilege('anon', 'anon_invite_owner()', 'EXECUTE')
           AND has_function_privilege('anon', 'anon_can_read_template(uuid)', 'EXECUTE')
+          -- 067's own helper, missing without it: false there, not an error.
+          AND coalesce(has_function_privilege('anon', to_regprocedure('public.anon_invite_is_for_template(uuid)'), 'EXECUTE'), false)
           AND has_function_privilege('anon', 'consume_invitation(text)', 'EXECUTE')
          THEN 'PASS' ELSE 'FAIL' END, '');
 END $grants$;
