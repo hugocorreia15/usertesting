@@ -172,10 +172,12 @@ function SessionsPage() {
                             <ExternalLink />
                             Open
                           </DropdownMenuItem>
-                          <DropdownMenuItem variant="destructive" onSelect={() => setDeleteTarget(s)}>
-                            <Trash2 />
-                            Delete
-                          </DropdownMenuItem>
+                          {s.user_id === user?.id && (
+                            <DropdownMenuItem variant="destructive" onSelect={() => setDeleteTarget(s)}>
+                              <Trash2 />
+                              Delete
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     }

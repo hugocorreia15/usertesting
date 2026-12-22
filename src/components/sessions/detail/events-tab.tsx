@@ -45,14 +45,14 @@ export function EventsTab({
             </p>
             {withEvents.map(({ tr, events }) => (
               <section key={tr.id} className="space-y-2">
-                <p className="min-w-0 break-words text-sm font-semibold">
+                <h3 className="min-w-0 break-words text-sm font-semibold">
                   {tr.template_tasks.name}
                   {tr.template_tasks.is_practice && (
                     <Badge variant="outline" className="ml-2 text-xs">
                       practice
                     </Badge>
                   )}
-                </p>
+                </h3>
                 <div className="max-w-md">
                   <EventTimeline
                     durationSeconds={

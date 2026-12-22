@@ -90,21 +90,24 @@ export function ReflectionCard({
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center gap-2 text-base">
               <MessageSquareQuote className="h-4 w-4 text-muted-foreground" />
-              Reflection
+              <h2>Reflection</h2>
               <HelpButton section="reflection" />
               {mine && !mine.submitted_at && <Badge variant="outline">Draft</Badge>}
             </CardTitle>
           </CardHeader>
         ) : (
           <CardHeader className="flex items-center gap-1">
-            <CollapsibleTrigger className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left text-base outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
-              <MessageSquareQuote className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span className="shrink-0 leading-none font-semibold">Reflection</span>{" "}
-              <span className="min-w-0 flex-1 text-sm text-muted-foreground">
-                {describeReflections(standing)}
-              </span>
-              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-            </CollapsibleTrigger>
+            {/* The heading goes around the button: inside one, it would be lost. */}
+            <h2 className="flex min-w-0 flex-1">
+              <CollapsibleTrigger className="group flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md text-left text-base outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                <MessageSquareQuote className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="shrink-0 leading-none font-semibold">Reflection</span>{" "}
+                <span className="min-w-0 flex-1 text-sm text-muted-foreground">
+                  {describeReflections(standing)}
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+              </CollapsibleTrigger>
+            </h2>
             <HelpButton section="reflection" />
           </CardHeader>
         )}

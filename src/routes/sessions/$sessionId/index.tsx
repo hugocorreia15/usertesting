@@ -31,8 +31,19 @@ import {
   parseSessionSearch,
   primaryScores,
   questionnairesShown,
+  type LedgerKey,
 } from "@/lib/session-page";
 import { useAuth } from "@/hooks/use-auth";
+import type { ModerationEvent } from "@/lib/moderation";
+import type {
+  AnswerCode,
+  AutoEvent,
+  ObserverNote,
+  RaterScore,
+  SessionReflection,
+  TemplateCode,
+  TestSessionWithRelations,
+} from "@/types";
 
 export const Route = createFileRoute("/sessions/$sessionId/")({
   component: SessionDetailPage,
@@ -43,9 +54,7 @@ function SessionDetailPage() {
   const { sessionId } = Route.useParams();
   const { show } = Route.useSearch();
   const { user, isLoading: authLoading } = useAuth();
-  const navigate = useNavigate();
   const { data: session, isLoading } = useOpenSession(sessionId);
-  const [tab, setTab] = useState("tasks");
 
   // Qualitative coding: the code book + every tag on this session's answers
   const { data: codes } = useTemplateCodes(session?.template_id);
@@ -94,12 +103,60 @@ function SessionDetailPage() {
   if (!session) return <p className="p-6 text-muted-foreground">Session not found.</p>;
   if (!ready) return <p className="p-6 text-muted-foreground">Loading...</p>;
 
+  return (
+    <SessionView
+      key={session.id}
+      session={session}
+      userId={user?.id}
+      codes={codes}
+      answerCodes={answerCodes}
+      observerNotes={observerNotes ?? []}
+      raterScores={raterScores ?? []}
+      moderationEvents={moderationEvents ?? []}
+      reflections={reflectionsQuery.data ?? []}
+      autoEvents={autoEvents ?? []}
+      show={show}
+    />
+  );
+}
+
+/**
+ * The page of one session, drawn once everything it waits for has answered.
+ * Keyed by session, so the selected tab, the reflection card, typed answers,
+ * open dialogs and the scroll to `?show=` never carry from one to the next.
+ */
+function SessionView({
+  session,
+  userId,
+  codes,
+  answerCodes,
+  observerNotes,
+  raterScores,
+  moderationEvents,
+  reflections,
+  autoEvents,
+  show,
+}: {
+  session: TestSessionWithRelations;
+  userId: string | undefined;
+  codes: TemplateCode[] | undefined;
+  answerCodes: AnswerCode[] | undefined;
+  observerNotes: ObserverNote[];
+  raterScores: RaterScore[];
+  moderationEvents: ModerationEvent[];
+  reflections: SessionReflection[];
+  autoEvents: AutoEvent[];
+  show: LedgerKey | undefined;
+}) {
+  const navigate = useNavigate();
+  const [tab, setTab] = useState("tasks");
+
   const standing = reflectionStanding({
-    userId: user?.id,
+    userId,
     sessionOwnerId: session.user_id,
-    observerNotes: observerNotes ?? [],
-    raterScores: raterScores ?? [],
-    reflections: reflectionsQuery.data ?? [],
+    observerNotes,
+    raterScores,
+    reflections,
   });
 
   const taskResults = session.task_results?.sort(
@@ -112,7 +169,7 @@ function SessionDetailPage() {
   const completed = session.status === "completed";
   const summary = completed
     ? summarizeModeration({
-        events: moderationEvents ?? [],
+        events: moderationEvents,
         results: moderationResults(taskResults),
       })
     : null;
@@ -120,7 +177,7 @@ function SessionDetailPage() {
   for (const r of summary?.resets ?? []) {
     if (r.taskId) resets.set(r.taskId, (resets.get(r.taskId) ?? 0) + 1);
   }
-  const agreements = sessionAgreement(primaryScores(taskResults), raterScores ?? []);
+  const agreements = sessionAgreement(primaryScores(taskResults), raterScores);
 
   const showQuestionnaires = questionnairesShown({
     instruments: session.templates?.instruments,
@@ -147,7 +204,7 @@ function SessionDetailPage() {
       actions={
         <SessionActions
           session={session}
-          userId={user?.id}
+          userId={userId}
           onDeleted={() => navigate({ to: "/sessions" })}
         />
       }
@@ -168,13 +225,16 @@ function SessionDetailPage() {
           sessionOwnerId={session.user_id}
           standing={standing}
           taskResults={taskResults}
-          observerNotes={observerNotes ?? []}
-          moderationEvents={moderationEvents ?? []}
+          observerNotes={observerNotes}
+          moderationEvents={moderationEvents}
         />
       )}
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="!h-auto w-full flex-wrap justify-start gap-1 p-1.5 sm:w-fit">
+        {/* Names what the tabs hold, so their headings have a parent. */}
+        <h2 className="sr-only">Results</h2>
+        {/* Tighter beside the sidebar, where the five would not fit a line. */}
+        <TabsList className="!h-auto w-full flex-wrap justify-start gap-1 p-1.5 sm:w-fit sm:max-lg:gap-0.5 sm:max-lg:*:px-1.5">
           <TabsTrigger value="tasks">Tasks</TabsTrigger>
           <TabsTrigger value="events">Errors and hesitations</TabsTrigger>
           <TabsTrigger value="answers">Answers</TabsTrigger>
@@ -214,16 +274,14 @@ function SessionDetailPage() {
         )}
       </Tabs>
 
-      {/* Keyed by session, so the lines open, and the scroll is decided, afresh
-          for each session the page shows. It never scrolls past a reflection
-          the viewer still owes; a session not completed shows none. */}
+      {/* It never scrolls past a reflection the viewer still owes; a session
+          not completed shows none. */}
       <HowItWasRun
-        key={session.id}
         completed={completed}
         summary={summary}
-        notes={observerNotes ?? []}
+        notes={observerNotes}
         agreements={agreements}
-        autoEvents={autoEvents ?? []}
+        autoEvents={autoEvents}
         evaluatorActionTotal={taskResults.reduce(
           (sum, tr) => sum + (tr.action_count ?? 0),
           0,

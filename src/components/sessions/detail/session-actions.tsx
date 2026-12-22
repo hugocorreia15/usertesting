@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +43,30 @@ function focusOnClose(returnFocus: RefObject<HTMLElement | null>) {
     e.preventDefault();
     returnFocus.current.focus();
   };
+}
+
+/**
+ * Whether the reader last moved with a pointer rather than with Tab.
+ * `:focus-visible` cannot tell: it stays true through the focus that a menu and
+ * a dialog move by script, even when the mouse opened them.
+ */
+function useByPointer() {
+  const byPointer = useRef(false);
+  useEffect(() => {
+    const pointer = () => {
+      byPointer.current = true;
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Tab") byPointer.current = false;
+    };
+    document.addEventListener("pointerdown", pointer, true);
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("pointerdown", pointer, true);
+      document.removeEventListener("keydown", key, true);
+    };
+  }, []);
+  return byPointer;
 }
 
 // Retroactive anonymization: identity lives on the participants row,
@@ -169,6 +193,7 @@ export function SessionActions({
   const [anonymizing, setAnonymizing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const byPointer = useByPointer();
 
   return (
     <div className="flex flex-wrap gap-2">
@@ -215,41 +240,56 @@ export function SessionActions({
           Edit Data
         </Link>
       </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button ref={menuButton} variant="outline" size="icon" tooltip="More actions">
-            <MoreHorizontal className="h-4 w-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {session.status === "completed" &&
-            session.participants?.is_anonymous !== true && (
-              <DropdownMenuItem onSelect={() => setAnonymizing(true)}>
-                <ShieldOff />
-                Anonymize
-              </DropdownMenuItem>
-            )}
-          <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
-            <Trash2 />
-            Delete session
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {/* Outside the menu, and always mounted: anonymizing takes its item away
-          while the dialog is still closing. */}
-      <AnonymizeSessionDialog
-        sessionId={sessionId}
-        open={anonymizing}
-        onOpenChange={setAnonymizing}
-        returnFocus={menuButton}
-      />
-      <DeleteSessionDialog
-        sessionId={sessionId}
-        open={deleting}
-        onOpenChange={setDeleting}
-        returnFocus={menuButton}
-        onDeleted={onDeleted}
-      />
+      {/* Both are the owner's alone on the server, so nobody else gets the menu. */}
+      {session.user_id === userId && (
+        <>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              ref={menuButton}
+              variant="outline"
+              size="icon"
+              tooltip="More actions"
+              // A menu or dialog closed with the mouse hands focus back, which
+              // would open the tooltip again. Keyboard focus still shows it.
+              onFocus={(e) => {
+                if (byPointer.current) e.preventDefault();
+              }}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {session.status === "completed" &&
+              session.participants?.is_anonymous !== true && (
+                <DropdownMenuItem onSelect={() => setAnonymizing(true)}>
+                  <ShieldOff />
+                  Anonymize
+                </DropdownMenuItem>
+              )}
+            <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+              <Trash2 />
+              Delete session
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {/* Outside the menu, and always mounted: anonymizing takes its item away
+            while the dialog is still closing. */}
+        <AnonymizeSessionDialog
+          sessionId={sessionId}
+          open={anonymizing}
+          onOpenChange={setAnonymizing}
+          returnFocus={menuButton}
+        />
+        <DeleteSessionDialog
+          sessionId={sessionId}
+          open={deleting}
+          onOpenChange={setDeleting}
+          returnFocus={menuButton}
+          onDeleted={onDeleted}
+        />
+        </>
+      )}
     </div>
   );
 }

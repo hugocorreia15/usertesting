@@ -65,7 +65,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute:
     () => (options: { validateSearch?: (search: Record<string, unknown>) => unknown }) => ({
       options,
-      useParams: () => ({ sessionId: "s1" }),
+      useParams: () => ({ sessionId: world.session?.id ?? "s1" }),
       useSearch: () => options.validateSearch?.(world.search) ?? world.search,
     }),
   Link: ({
@@ -875,6 +875,49 @@ describe("the session page", () => {
     expect(menuItems()).toEqual(["Delete session"]);
   });
 
+  it("has no More actions for anyone but the person who ran the session", () => {
+    // Both actions are the owner's alone on the server.
+    world.user = { id: "u-dana" };
+    renderPage();
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Co-rate" })).toBeTruthy();
+  });
+
+  it("offers no Anonymize before the session is completed", () => {
+    Object.assign(world.session, { status: "in_progress", completed_at: null });
+    renderPage();
+    openMenu();
+    expect(menuItems()).toEqual(["Delete session"]);
+  });
+
+  it("gives focus back to More actions when anonymizing is confirmed", async () => {
+    renderPage();
+    const trigger = moreActions();
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Anonymize" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Anonymize" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  // jsdom fires no tooltip on a real focus() either way; the event is enough.
+  it.each([
+    ["the mouse, then Escape", 0, () => fireEvent.keyDown(document.body, { key: "Escape" })],
+    ["the mouse alone", 0, () => {}],
+    ["the mouse, then Tab", 1, () => fireEvent.keyDown(document.body, { key: "Tab" })],
+  ])(
+    "names More actions when focus arrives after %s: %i tooltip",
+    (_how, tooltips, then) => {
+      // A closing menu or dialog hands focus back after a mouse action too.
+      renderPage();
+      fireEvent.pointerDown(document.body);
+      then();
+      fireEvent.focus(moreActions());
+      expect(screen.queryAllByRole("tooltip")).toHaveLength(tooltips);
+    },
+  );
+
   it.each(["Anonymize", "Delete session"])(
     "gives focus back to More actions when the %s dialog is cancelled",
     async (item) => {
@@ -1092,6 +1135,85 @@ describe("the session page", () => {
       expect(first.value).toBe(typed);
       unmount();
     }
+  });
+
+  const headings = () =>
+    screen.getAllByRole("heading").map((h) => `${h.tagName} ${h.textContent}`);
+
+  it("has one heading per part, in the order of the page", () => {
+    renderPage();
+    const around = (...inside: string[]) => [
+      "H1 Thermostat app",
+      "H2 Reflection",
+      "H2 Results",
+      ...inside,
+      "H2 How the session was run",
+    ];
+    expect(headings()).toEqual(around());
+    openTab("Answers");
+    expect(headings()).toEqual(around("H3 Task questions", "H3 Interview"));
+    openTab("Errors and hesitations");
+    expect(headings()).toEqual(around("H3 Create a weekday heating schedule"));
+  });
+
+  it("keeps the folded reflection a heading, around its button", () => {
+    world.reflections = [reflectionBy("u-bruno")];
+    renderPage();
+    const heading = screen.getByRole("heading", { level: 2, name: /^Reflection/ });
+    expect(heading.contains(reflectionTrigger())).toBe(true);
+  });
+
+  it("starts the next session afresh: the Tasks tab and an empty form", () => {
+    const { rerender } = render(page());
+    fireEvent.change(screen.getByLabelText(firstQuestion), {
+      target: { value: "On the schedule task she never found Save." },
+    });
+    openTab("Questionnaires");
+
+    // Everything about the other session is read already, so no "Loading..." between.
+    world.session = { ...makeSession(), id: "s2" };
+    rerender(page());
+    expect((screen.getByLabelText(firstQuestion) as HTMLTextAreaElement).value).toBe("");
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Tasks");
+  });
+
+  it("gives up the scroll once a reflection has become owed", () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    world.user = { id: "u-carla" };
+    world.search = { show: "agreement" };
+    world.notes = [];
+    world.failing = ["scores"];
+    const { rerender } = render(page());
+    expect(scroll).not.toHaveBeenCalled();
+
+    // The scores are read: she took part, so she owes one, and Agreement appears.
+    world.failing = [];
+    rerender(page());
+    expect(screen.getByLabelText(firstQuestion)).toBeTruthy();
+    expect(part("Agreement").getAttribute("aria-expanded")).toBe("true");
+    expect(scroll).not.toHaveBeenCalled();
+
+    world.reflections = [reflectionBy("u-carla")];
+    rerender(page());
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("keeps Corrections closed once the reader closes it", () => {
+    world.moderation = [event(1, "logging_started"), event(2, "task_reset", "task-3")];
+    const { rerender } = render(page());
+    fireEvent.click(part("Corrections"));
+    rerender(page());
+    expect(part("Corrections").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("leaves practice tasks out of the glance's tape", () => {
+    world.session.task_results[0].error_logs = [
+      { id: "e0", task_result_id: "tr-0", error_type_id: null, timestamp_seconds: 5, description: null, created_at: AT, template_error_types: null },
+    ];
+    renderPage();
+    expect(
+      within(glance()).getByText("2 errors, 1 hesitation logged (1 without a time)"),
+    ).toBeTruthy();
   });
 
   it("says a session that cannot be read is not found, though the queries it waits for never start", () => {

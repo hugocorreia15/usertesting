@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Activity, ChevronDown } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -109,7 +109,7 @@ export function ObserverNotesList({ notes }: { notes: ObserverNote[] }) {
 function LedgerLine({ row, children }: { row: LedgerRow; children: ReactNode }) {
   return (
     <Collapsible id={`run-${row.key}`} defaultOpen={row.open} className="border-t first:border-t-0">
-      <CollapsibleTrigger className="group relative flex w-full cursor-pointer items-start gap-x-6 gap-y-0.5 rounded-sm py-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-sm:flex-col max-sm:pr-6">
+      <CollapsibleTrigger className="group relative flex w-full cursor-pointer items-start gap-x-6 gap-y-0.5 rounded-sm py-3 text-left outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50 max-sm:flex-col max-sm:pr-6">
         <span className="w-44 shrink-0 font-medium">{row.label}</span>{" "}
         <span
           className={cn(
@@ -137,8 +137,9 @@ function LedgerLine({ row, children }: { row: LedgerRow; children: ReactNode }) 
  * of the numbers. Nothing at all when no part has anything to say.
  *
  * `show` (from `?show=`) opens one line and, when `scroll` allows it, brings
- * it to the top of the screen once. `scroll` is read on arrival only: a
- * reflection submitted later in the visit does not send the page down.
+ * it to the top of the screen once. The first time `scroll` is false, on arrival
+ * or later, the page gives up for the visit: it never goes past a reflection
+ * that has become owed, and submitting one does not send the page down.
  */
 export function HowItWasRun({
   completed,
@@ -174,16 +175,17 @@ export function HowItWasRun({
     show,
   });
 
-  const [scrollOnArrival] = useState(scroll);
-  const scrolled = useRef(false);
+  // Set once the page has scrolled, or must no longer.
+  const settled = useRef(false);
   // The auto-captured events are not waited for, so their line can appear
   // after the page is drawn: the scroll waits for the line it is sent to.
   const target = rows.some((r) => r.key === show) ? show : undefined;
   useEffect(() => {
-    if (!scrollOnArrival || !target || scrolled.current) return;
-    scrolled.current = true;
+    if (!scroll) settled.current = true;
+    if (!target || settled.current) return;
+    settled.current = true;
     document.getElementById(`run-${target}`)?.scrollIntoView({ block: "start" });
-  }, [scrollOnArrival, target]);
+  }, [scroll, target]);
 
   if (rows.length === 0) return null;
 
@@ -205,7 +207,7 @@ export function HowItWasRun({
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           <Activity className="h-4 w-4 text-muted-foreground" />
-          How the session was run
+          <h2>How the session was run</h2>
           <HelpButton section="reflection" />
         </CardTitle>
       </CardHeader>
