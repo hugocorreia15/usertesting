@@ -7,9 +7,11 @@ import type { SessionReflection } from "@/types";
  * Session reflections (migration 053).
  *
  * The list this returns is whatever row-level security lets the viewer see:
- * always their own; a teammate's only after submitting their own; and, for an
- * organization owner, every submitted one. The hook does not filter, because
- * filtering here would suggest the rule lives in the client. It does not.
+ * always their own; a teammate's only after submitting their own; and, for the
+ * owner of the organization the session is in, the submitted ones written while
+ * it was in that organization, or in none (migration 070). The hook does not
+ * filter, because filtering here would suggest the rule lives in the client. It
+ * does not.
  */
 
 const key = (sessionId: string) => ["reflections", sessionId] as const;

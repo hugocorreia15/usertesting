@@ -24,6 +24,7 @@ import {
   sessionWouldBePilot,
   type OrgRole,
 } from "@/lib/review-gate";
+import { CANNOT_RUN_TEMPLATE, mayRunTemplate } from "@/lib/template-access";
 import { AlertTriangle } from "lucide-react";
 import { NoParticipantsHint } from "@/components/sessions/no-participants-hint";
 import { TaskSelector } from "@/components/sessions/task-selector";
@@ -54,6 +55,10 @@ export const Route = createFileRoute("/sessions/new")({
     participantId: (search.participantId as string) || undefined,
   }),
 });
+
+/** The database refuses with 42501 a template the person may not run. */
+const failure = (error: unknown, otherwise: string) =>
+  (error as { code?: string } | null)?.code === "42501" ? CANNOT_RUN_TEMPLATE : otherwise;
 
 function NewSessionPage() {
   const navigate = useNavigate();
@@ -119,9 +124,13 @@ function NewSessionPage() {
   const willBePilot =
     !!selectedTemplate && sessionWouldBePilot(selectedTemplate, gateOrgRole);
 
-  const canCreateDirect = templateId && participantId && selectedTaskIds.length > 0;
+  const mayRun = !selectedTemplate || mayRunTemplate(selectedTemplate, user?.id, myOrgs);
+  // The chosen one stays in the list, so that a link to it still shows its name.
+  const offered = templates?.filter((t) => t.id === templateId || mayRunTemplate(t, user?.id, myOrgs));
+
+  const canCreateDirect = templateId && participantId && selectedTaskIds.length > 0 && mayRun;
   const canGenerateLink =
-    templateId && selectedTaskIds.length > 0 && linksAllowed;
+    templateId && selectedTaskIds.length > 0 && linksAllowed && mayRun;
 
   const getOrderedSelectedIds = () => {
     return orderedTasks.filter((t) => selectedTaskIds.includes(t.id)).map((t) => t.id);
@@ -150,8 +159,8 @@ function NewSessionPage() {
           params: { sessionId: session.id },
         });
       }
-    } catch {
-      toast.error("Failed to create session");
+    } catch (error) {
+      toast.error(failure(error, "Failed to create session"));
     }
   };
 
@@ -169,8 +178,8 @@ function NewSessionPage() {
       const url = `${window.location.origin}/join/${invitation.code}`;
       setGeneratedLink(url);
       toast.success("Personal link generated");
-    } catch {
-      toast.error("Failed to generate link");
+    } catch (error) {
+      toast.error(failure(error, "Failed to generate link"));
     }
   };
 
@@ -187,8 +196,8 @@ function NewSessionPage() {
       const url = `${window.location.origin}/join/${invitation.code}`;
       setSharedLink(url);
       toast.success("Shared link generated");
-    } catch {
-      toast.error("Failed to generate link");
+    } catch (error) {
+      toast.error(failure(error, "Failed to generate link"));
     }
   };
 
@@ -209,13 +218,14 @@ function NewSessionPage() {
                 <SelectValue placeholder="Select a template" />
               </SelectTrigger>
               <SelectContent>
-                {templates?.map((t) => (
+                {offered?.map((t) => (
                   <SelectItem key={t.id} value={t.id}>
                     {t.name}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {!mayRun && <p className="text-sm text-destructive">{CANNOT_RUN_TEMPLATE}</p>}
           </div>
 
           {selectedTemplate && orderedTasks.length > 0 && (

@@ -51,7 +51,7 @@ beforeEach(() => {
   h.search = { templateId: "t1", participantId: "p1" };
   h.participants = [{ id: "p1", name: "Sam Invented" }];
   h.fetching = false;
-  h.template = { id: "t1", name: "Ticket app", org_id: null, template_tasks: [{ id: "k1" }] };
+  h.template = { id: "t1", name: "Ticket app", user_id: "u1", org_id: null, template_tasks: [{ id: "k1" }] };
   h.orgs = [];
 });
 afterEach(cleanup);
