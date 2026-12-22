@@ -263,6 +263,18 @@ if want 26; then
   shoot 26-session-summary.png
 fi
 
+if want 27; then
+  visit "/analytics/compare?as=diogo&before=tpl-transit&after=tpl-transit-v2" "SUS after"
+  # Time shows both a clear change and none; on Completion every task reads
+  # No clear difference. The SUS tiles, the whole chart and the first rows
+  # of the table fit in one picture.
+  $AB find role button click --name "Time" >/dev/null
+  $AB wait --text "Typical time (geometric mean)" >/dev/null
+  charts_grow
+  scroll_to_text "Questionnaires" 16
+  shoot 27-compare-versions.png
+fi
+
 if want 28; then
   visit "/sessions/tr-s1?as=bruno" "Task Results"
   # The badge's name ends in the date, so the name is matched in part.

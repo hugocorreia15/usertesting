@@ -37,6 +37,7 @@ The study and the people in the pictures are invented.
 - A dashboard that opens on the session still under way, and a small tape of errors and hesitations beside every session in the lists.
 - Per-task event timelines plotting logged errors and hesitations over task time.
 - Analytics dashboards for completion, time on task, efficiency, and questionnaire scores.
+- Comparing two versions of a design tested with the same tasks: the SUS difference and the change on each task, with 95% intervals that say plainly when the sessions cannot tell the versions apart.
 - Self-contained PDF report export and raw data export (flat CSVs or JSON) for external statistical analysis.
 
 ### Inspection and synthesis

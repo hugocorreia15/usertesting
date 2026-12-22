@@ -9,8 +9,8 @@
  * the departures and showing the ticket, whose screens did not change, are
  * about the same.
  *
- * Only Diogo sees this version, and no help picture is taken as him, so the
- * pictures of everyone else stay as they are.
+ * Only Diogo sees this version, and only picture 27, of the comparison, is
+ * taken as him, so the pictures of everyone else stay as they are.
  */
 
 import type {

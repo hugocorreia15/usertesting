@@ -321,6 +321,72 @@ function HelpPage() {
               alt="Analytics page with task completion chart"
               caption="Template-wide analytics across sessions."
             />
+            <div>
+              <p className="font-medium">Comparing two versions</p>
+              <p>
+                After a redesign, test the new version with the same tasks and
+                put the two side by side. <em>Compare two versions</em>, beside
+                the template picker on Analytics, or{" "}
+                <em>Compare with another version</em> on a template’s overview,
+                opens a page with a <em>Before</em> and an <em>After</em>. It
+                compares SUS, and NASA-TLX and UEQ-S where both versions asked
+                them, then each task on completion, time, errors, actions and
+                ease (SEQ), with a 95% interval for every change.{" "}
+                <em>Download table (CSV)</em> saves every row of the page.
+              </p>
+              <ul>
+                <li>
+                  <strong>Making the second version.</strong> Open the
+                  template, press <em>Duplicate</em> and rename the copy, for
+                  example to “Ticket app v2”. If the new design changed the
+                  optimal times and actions, change them too. Then run its
+                  sessions. Tasks are paired by name, so a copy pairs
+                  completely. A task renamed or added in the new version can be
+                  paired by hand or left out.
+                </li>
+                <li>
+                  <strong>In a class.</strong> The copy starts private to you.
+                  Share it with the organization and ask the instructor to add
+                  your team to it. If it needs the instructor’s approval,
+                  sessions run before the approval are pilots, and the page
+                  leaves them out.
+                </li>
+                <li>
+                  <strong>Readings.</strong> <em>Better after</em> or{" "}
+                  <em>Worse after</em>: the whole interval is on one side of no
+                  change. Lower is better for time, errors, actions and
+                  NASA-TLX. <em>No clear difference</em>: the interval includes
+                  no change, so these sessions cannot tell the versions apart.
+                  It does not show they are the same. <em>Too few to tell</em>:
+                  fewer than two values on a side, or every value the same on
+                  each side but different between them, so there is no interval
+                  to read.
+                </li>
+                <li>
+                  <strong>Time</strong> is a typical time, the geometric mean,
+                  not the average shown on Analytics. A few slow participants
+                  pull an average up, and with five or so people per version
+                  that can decide the result. The change is a percentage.
+                </li>
+                <li>
+                  <strong>What counts.</strong> Completed sessions that are not
+                  pilots, without practice tasks, as on Analytics. On this
+                  page, errors leave out tasks that were skipped. Actions and
+                  ease keep them, as the action averages on Analytics do.
+                </li>
+                <li>
+                  <strong>The same person in both.</strong> The intervals
+                  assume different people tested each version. If someone took
+                  part in both, the page says how many, because they had seen
+                  the tasks before.
+                </li>
+              </ul>
+            </div>
+            <HelpScreenshot
+              src="/help/27-compare-versions.png"
+              alt="Two versions of the ticket app compared task by task"
+              caption="Comparing two versions: SUS and each task, with 95% intervals."
+            />
           </HelpSection>
 
           {/* ── 6. Exports ───────────────────────────────────────── */}

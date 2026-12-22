@@ -419,6 +419,10 @@ tool's development.
 
 Session review threads, cross-iteration comparison, consent versioning.
 
+| Item | State |
+|---|---|
+| Cross-iteration comparison | Done on 2026-12-22: `/analytics/compare` puts two versions of a study side by side, SUS and each task with 95% intervals (FEATURES P3.21) |
+
 ---
 
 ## What changed, and why

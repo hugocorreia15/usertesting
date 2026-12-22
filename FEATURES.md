@@ -379,6 +379,50 @@ carry the automated processing clause, so the rule only gets narrower. Sessions
 from before 066 are not backfilled, because nothing proves which text they saw,
 and say the text was not kept. Help section 10 explains it, with picture 28.
 
+### P3.21 Comparing two versions of a design: SHIPPED
+Backlog item 3. A team that tested v1 and then v2 with the same tasks opens
+`/analytics/compare?before=<id>&after=<id>`, from "Compare two versions" on
+Analytics or "Compare with another version" on a template's Overview tab. It
+shows the SUS difference with its 95% interval, NASA-TLX and UEQ-S where both
+versions asked them, and per task the change in completion, time, errors,
+actions and ease, as a dumbbell chart and a table. "Download table (CSV)"
+writes every row. No migration and no server code. The pure functions are in
+`src/lib/compare-versions.ts` and `src/lib/stats.ts`.
+
+Decisions:
+
+- **Two templates, not sessions tagged by version (D1).** Duplicate already
+  copies a protocol whole, each version keeps its own optimal times and
+  actions, and Analytics, the report, the export, the review gate and the class
+  overview stay correct untouched.
+- **Tasks paired by name, then by hand, never by position (D2).** Names are
+  compared ignoring case, repeated spaces and accents. Pairs made by hand live
+  in the URL, so a reload or a shared link keeps them.
+- **A page of its own under Analytics (D3)**, rather than a mode of the
+  Analytics page or a template tab.
+- **Statistics (D4):** two-sided 95%, independent groups, no p-values. Welch
+  intervals for means, the adjusted Wald interval for completion, and for time
+  a geometric mean ("typical time") with the change as a percentage, from a
+  Welch interval on the logs. Each change reads Better after, Worse after, No
+  clear difference or Too few to tell. Fewer than two values on a side, or no
+  spread on either side, never reads better or worse.
+- **The same sessions as Analytics (D5):** completed, not pilots, no practice
+  tasks. Pilots left out are counted in a notice.
+- **People in both versions are counted, not modelled (D6).** The intervals
+  assume different people, and a notice says how many took part in both.
+- **Charts (D7):** one measure at a time, as a dumbbell on its side that fits a
+  phone, in two new colour tokens. SUS is three tiles.
+- **A CSV, no PDF (D8).** The report and the data export still describe one
+  study.
+- **Who may compare (D9):** whoever may read both templates, under the
+  existing policies. A template the reader may not read shows "This template
+  is not available to you." and no name.
+
+The four open questions of the plan were answered on 2026-12-21, all as
+recommended: two templates, a geometric typical time, no PDF, and no "New
+version" action that keeps a copy in its project for now. Help section 5
+explains the page, with picture 27.
+
 ### P3.15 Organization settings dialog — SHIPPED
 The organization had no settings at all: no rename (despite orgs_update
 allowing it since 041), and delete lived only on the list page. Owner-only
@@ -550,9 +594,9 @@ try it once on a real tablet.
 2. **Findings → GitHub issues** — projects carry repo links; one-click
    "create issue" from a coded quote or error cluster closes the
    finding → issue → fix → retest loop for student teams.
-3. **Cross-iteration comparison** — compare two templates (design v1 vs
-   v2): SUS delta with CIs, per-task time/error deltas. Made for
-   iterative coursework re-tests.
+3. **Cross-iteration comparison: SHIPPED**, see P3.21. Compare two
+   templates (design v1 vs v2): SUS delta with CIs, per-task time/error
+   deltas. Made for iterative coursework re-tests.
 4. **Screening & quotas on shared links** — screener questions with
    accept/reject + per-demographic caps (from the deferred pile).
 5. **Custom instrument builder** — user-defined questionnaires beyond

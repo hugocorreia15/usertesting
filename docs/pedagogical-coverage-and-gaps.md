@@ -141,6 +141,18 @@ with no logged events at all, and, once they are logged, undos and resets.
 ### E. Cross-iteration comparison (already in the backlog)
 **Gap.** No way to compare design v1 against v2 on the same protocol.
 **Why.** The iterative loop is the point of the course project.
+**Addressed, 2026-12-22.** A page under Analytics compares two templates, v1
+copied to v2 with Duplicate. It shows the SUS difference with a 95% interval,
+NASA-TLX and UEQ-S where both versions asked them, and per task the change in
+completion, typical time, errors, actions and ease, each with its interval and
+a reading in words. When the sessions cannot tell the versions apart, it says
+so. Tasks are paired by name, or by hand when one was renamed, and it reads the
+same sessions as the Analytics page, so pilots are left out and counted.
+**Left.** A paired analysis for people who took part in both versions: the page
+counts them, but its intervals assume different people. And a way to make the
+second version inside its project: in a class, a copy made with Duplicate is
+private until it is shared with the organization and the instructor adds the
+team, and under a required review its sessions are pilots until it is approved.
 
 ### F. Consent text templating and versioning
 **Gap.** Consent text is a free string; changing it after sessions exist leaves
