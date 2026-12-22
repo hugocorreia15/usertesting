@@ -16,6 +16,9 @@
 -- The property under test is that everybody who runs sessions today still can,
 -- and that nobody can attach a session or an invitation to a template that is
 -- closed to them, whether by naming it at the start or by changing it later.
+-- Checks 31 to 39 are the same property for the session's organization, which
+-- follows its template: whoever could set it could make themselves the
+-- instructor of the session (053).
 --
 -- A refusal passes only on its own message. The SQLSTATE is not enough: a
 -- refused row, a missing grant on a function and the consent trigger all raise
@@ -27,7 +30,7 @@
 -- PL/pgSQL is not a reliable place to change roles.
 --
 -- Run against a database without 067, checks 6 to 8, 10 to 12, 15, 16, 18, 19,
--- 24, 26 and 27 fail. Those are the holes. The others pass with and without it.
+-- 24, 26, 27 and 31 fail. Those are the holes. The others pass with and without it.
 
 BEGIN;
 
@@ -40,7 +43,7 @@ GRANT ALL ON _fx TO anon, authenticated, service_role;
 DO $fx$
 DECLARE
   v_a uuid; v_b uuid; v_p uuid; v_id uuid; v_grp uuid; v_task uuid; v_q uuid;
-  v_org_m uuid; v_org_s uuid; v_org_x uuid; v_org_l uuid;
+  v_org_m uuid; v_org_s uuid; v_org_x uuid; v_org_l uuid; v_org_b uuid;
   v_own uuid; v_own2 uuid; v_member uuid; v_assigned uuid; v_group uuid;
   v_public uuid; v_private uuid; v_foreign uuid; v_unassigned uuid; v_left uuid;
 BEGIN
@@ -55,8 +58,10 @@ BEGIN
   INSERT INTO organizations (name, created_by) VALUES ('ZZ access student', v_a) RETURNING id INTO v_org_s;
   INSERT INTO organizations (name, created_by) VALUES ('ZZ access outside', v_a) RETURNING id INTO v_org_x;
   INSERT INTO organizations (name, created_by) VALUES ('ZZ access left', v_a) RETURNING id INTO v_org_l;
+  -- One B made for themselves, which makes them its owner.
+  INSERT INTO organizations (name, created_by) VALUES ('ZZ access made by B', v_b) RETURNING id INTO v_org_b;
   INSERT INTO organization_members (org_id, user_id, role) VALUES
-    (v_org_m, v_a, 'owner'), (v_org_s, v_a, 'owner'), (v_org_x, v_a, 'owner'), (v_org_l, v_a, 'owner'),
+    (v_org_b, v_b, 'owner'), (v_org_m, v_a, 'owner'), (v_org_s, v_a, 'owner'), (v_org_x, v_a, 'owner'), (v_org_l, v_a, 'owner'),
     (v_org_m, v_b, 'member'), (v_org_s, v_b, 'student'), (v_org_l, v_b, 'member');
   INSERT INTO org_groups (org_id, name) VALUES (v_org_s, 'ZZ group') RETURNING id INTO v_grp;
   INSERT INTO org_group_members (group_id, user_id) VALUES (v_grp, v_b);
@@ -95,6 +100,7 @@ BEGIN
 
   INSERT INTO _fx VALUES ('A', v_a::text), ('B', v_b::text), ('p', v_p::text),
     ('org_m', v_org_m::text), ('org_s', v_org_s::text), ('org_x', v_org_x::text), ('org_l', v_org_l::text),
+    ('org_b', v_org_b::text), ('grp', v_grp::text),
     ('own', v_own::text), ('own2', v_own2::text), ('member', v_member::text),
     ('assigned', v_assigned::text), ('group', v_group::text), ('public', v_public::text),
     ('private', v_private::text), ('foreign', v_foreign::text),
@@ -248,7 +254,7 @@ BEGIN
     VALUES (v_tpl, v_b, (SELECT v FROM _fx WHERE k = 'code_left'), 'ZZ evaluator', '{}'::uuid[]);
   INSERT INTO _fx VALUES ('s_left', v_left_s::text);
 
-  -- ── 18, 19. consent the evaluator records ─────────────────
+  -- ── 17, 18. consent the evaluator records ─────────────────
   -- The insert is refused; the session page's update, on the same study, works.
   BEGIN
     INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id, status,
@@ -578,13 +584,176 @@ BEGIN
   END;
 END $owner_role$;
 
+-- ── the organization of a session, as B, signed in ──────────
+SET LOCAL ROLE authenticated;
+
+DO $org_b$
+DECLARE
+  v_b uuid; v_p uuid; v_s uuid; v_was uuid; v_now uuid; v_now2 uuid; n int; v_msg text; r record;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM _fx WHERE k = 'B') THEN RETURN; END IF;
+  SELECT v::uuid INTO v_b FROM _fx WHERE k = 'B';
+  SELECT v::uuid INTO v_p FROM _fx WHERE k = 'p';
+  SELECT v::uuid INTO v_s FROM _fx WHERE k = 's_group';
+  PERFORM set_config('request.headers', '{}', true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_b::text)::text, true);
+
+  -- ── 31. whoever ran it cannot move it to an organization ──
+  -- To their own, which would make them its instructor; to a stranger's; to none.
+  n := 0; v_msg := NULL;
+  FOR r IN SELECT * FROM (VALUES ('org_b'), ('org_x'), ('none')) AS x(k) LOOP
+    BEGIN
+      UPDATE test_sessions SET org_id = (SELECT v::uuid FROM _fx WHERE k = r.k) WHERE id = v_s;
+      v_msg := coalesce(v_msg || ', ', 'update succeeded: ') || r.k
+        || CASE WHEN instructs_session(v_s) THEN ' (now its instructor)' ELSE '' END;
+    EXCEPTION WHEN OTHERS THEN
+      IF SQLERRM = 'the organization of a session follows its template' THEN n := n + 1;
+      ELSE v_msg := SQLERRM; END IF;
+    END;
+  END LOOP;
+  INSERT INTO _result VALUES (31, 'whoever ran a session cannot change its organization',
+    CASE WHEN n = 3 AND NOT instructs_session(v_s) THEN 'PASS' ELSE 'FAIL' END,
+    coalesce(v_msg, 'refused=' || n));
+
+  -- ── 32. saving a whole session, organization included ─────
+  BEGIN
+    UPDATE test_sessions SET org_id = org_id, notes = 'ZZ' WHERE id = v_s;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    INSERT INTO _result VALUES (32, 'an update that repeats the same organization is fine',
+      CASE WHEN n = 1 THEN 'PASS' ELSE 'FAIL' END, 'rows=' || n);
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (32, 'an update that repeats the same organization is fine', 'FAIL', SQLERRM);
+  END;
+
+  -- ── 33. on insert the template decides, not the client ────
+  BEGIN
+    INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id, org_id)
+      VALUES ((SELECT v::uuid FROM _fx WHERE k = 'member'), v_p, 'ZZ evaluator', v_b,
+              (SELECT v::uuid FROM _fx WHERE k = 'org_b')) RETURNING id, org_id INTO v_s, v_now;
+    INSERT INTO _fx VALUES ('s_org_m', v_s::text);
+    INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id, org_id)
+      VALUES ((SELECT v::uuid FROM _fx WHERE k = 'own'), v_p, 'ZZ evaluator', v_b,
+              (SELECT v::uuid FROM _fx WHERE k = 'org_b')) RETURNING org_id INTO v_now2;
+    INSERT INTO _result VALUES (33, 'an organization sent on insert is replaced by that of the template',
+      CASE WHEN v_now = (SELECT v::uuid FROM _fx WHERE k = 'org_m') AND v_now2 IS NULL
+           THEN 'PASS' ELSE 'FAIL' END, 'of a template without one: ' || coalesce(v_now2::text, 'null'));
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (33, 'an organization sent on insert is replaced by that of the template', 'FAIL', SQLERRM);
+  END;
+
+  -- ── 34. set_template_org moves the sessions, in and out ───
+  BEGIN
+    SELECT v::uuid INTO v_s FROM _fx WHERE k = 's_own';
+    PERFORM set_template_org((SELECT v::uuid FROM _fx WHERE k = 'own'), (SELECT v::uuid FROM _fx WHERE k = 'org_m'));
+    SELECT org_id INTO v_was FROM test_sessions WHERE id = v_s;
+    PERFORM set_template_org((SELECT v::uuid FROM _fx WHERE k = 'own'), NULL);
+    SELECT org_id INTO v_now FROM test_sessions WHERE id = v_s;
+    INSERT INTO _result VALUES (34, 'sharing a template and taking it back move its sessions',
+      CASE WHEN v_was = (SELECT v::uuid FROM _fx WHERE k = 'org_m') AND v_now IS NULL
+           THEN 'PASS' ELSE 'FAIL' END,
+      'shared=' || (v_was IS NOT NULL) || ' taken back=' || (v_now IS NULL));
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (34, 'sharing a template and taking it back move its sessions', 'FAIL', SQLERRM);
+  END;
+
+  -- ── 35. leaving an organization ───────────────────────────
+  BEGIN
+    DELETE FROM organization_members
+     WHERE org_id = (SELECT v::uuid FROM _fx WHERE k = 'org_m') AND user_id = v_b;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    SELECT org_id INTO v_now FROM test_sessions WHERE id = (SELECT v::uuid FROM _fx WHERE k = 's_org_m');
+    INSERT INTO _result VALUES (35, 'leaving an organization works and leaves the session in it',
+      CASE WHEN n = 1 AND v_now = (SELECT v::uuid FROM _fx WHERE k = 'org_m') THEN 'PASS' ELSE 'FAIL' END,
+      'rows=' || n);
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (35, 'leaving an organization works and leaves the session in it', 'FAIL', SQLERRM);
+  END;
+END $org_b$;
+
+-- ── and as A, who owns the organizations ────────────────────
+DO $org_a$
+DECLARE v_a uuid; v_s uuid; v_was uuid; v_now uuid; n int; v_ok boolean;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM _fx WHERE k = 'B') THEN RETURN; END IF;
+  SELECT v::uuid INTO v_a FROM _fx WHERE k = 'A';
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_a::text)::text, true);
+
+  -- ── 36. set_template_group, on a template without an organization ──
+  BEGIN
+    v_ok := set_template_group((SELECT v::uuid FROM _fx WHERE k = 'public'), (SELECT v::uuid FROM _fx WHERE k = 'grp'));
+    SELECT v::uuid INTO v_s FROM _fx WHERE k = 's_public';
+    SELECT org_id INTO v_now FROM test_sessions WHERE id = v_s;
+    INSERT INTO _result VALUES (36, 'putting a template in a group moves its sessions',
+      CASE WHEN v_ok AND v_now = (SELECT v::uuid FROM _fx WHERE k = 'org_s') THEN 'PASS' ELSE 'FAIL' END,
+      'returned=' || coalesce(v_ok::text, 'null'));
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (36, 'putting a template in a group moves its sessions', 'FAIL', SQLERRM);
+  END;
+
+  -- ── 37. the owner deletes the organization, as the page does ──
+  -- The foreign key clears org_id on the session.
+  BEGIN
+    DELETE FROM organizations WHERE id = (SELECT v::uuid FROM _fx WHERE k = 'org_m');
+    GET DIAGNOSTICS n = ROW_COUNT;
+    INSERT INTO _fx VALUES ('deleted', n::text);
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (37, 'the owner deletes an organization and its sessions stay', 'FAIL', SQLERRM);
+  END;
+END $org_a$;
+
+RESET ROLE;
+
+DO $org_editor$
+DECLARE v_s uuid; v_to uuid; v_now uuid; n int;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM _fx WHERE k = 'B') THEN RETURN; END IF;
+  -- Read here, because A can no longer see the session.
+  IF EXISTS (SELECT 1 FROM _fx WHERE k = 'deleted') THEN
+    SELECT count(*) INTO n FROM test_sessions
+     WHERE id = (SELECT v::uuid FROM _fx WHERE k = 's_org_m') AND org_id IS NULL;
+    INSERT INTO _result VALUES (37, 'the owner deletes an organization and its sessions stay',
+      CASE WHEN n = 1 AND (SELECT v FROM _fx WHERE k = 'deleted') = '1' THEN 'PASS' ELSE 'FAIL' END,
+      'sessions without an organization=' || n);
+  END IF;
+
+  -- ── 38. the SQL editor can still repair a row ─────────────
+  BEGIN
+    SELECT v::uuid INTO v_s FROM _fx WHERE k = 's_org_m';
+    SELECT v::uuid INTO v_to FROM _fx WHERE k = 'org_s';
+    UPDATE test_sessions SET org_id = v_to WHERE id = v_s RETURNING org_id INTO v_now;
+    INSERT INTO _result VALUES (38, 'the SQL editor can still set the organization of a session',
+      CASE WHEN v_now = v_to THEN 'PASS' ELSE 'FAIL' END, '');
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (38, 'the SQL editor can still set the organization of a session', 'FAIL', SQLERRM);
+  END;
+END $org_editor$;
+
+SET LOCAL ROLE service_role;
+
+DO $org_service$
+DECLARE n int;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM _fx WHERE k = 'B') THEN RETURN; END IF;
+  -- ── 39. and the service role ──────────────────────────────
+  BEGIN
+    UPDATE test_sessions SET org_id = NULL WHERE id = (SELECT v::uuid FROM _fx WHERE k = 's_org_m');
+    GET DIAGNOSTICS n = ROW_COUNT;
+    INSERT INTO _result VALUES (39, 'so can the service role',
+      CASE WHEN n = 1 THEN 'PASS' ELSE 'FAIL' END, 'rows=' || n);
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (39, 'so can the service role', 'FAIL', SQLERRM);
+  END;
+END $org_service$;
+
+RESET ROLE;
+
 DO $clean$
 DECLARE v_tpls uuid[]; v_orgs uuid[];
 BEGIN
   SELECT array_agg(v::uuid) INTO v_tpls FROM _fx
    WHERE k IN ('own', 'own2', 'member', 'assigned', 'group', 'public', 'private',
                'foreign', 'unassigned', 'left');
-  SELECT array_agg(v::uuid) INTO v_orgs FROM _fx WHERE k IN ('org_m', 'org_s', 'org_x', 'org_l');
+  SELECT array_agg(v::uuid) INTO v_orgs FROM _fx WHERE k IN ('org_m', 'org_s', 'org_x', 'org_l', 'org_b');
   -- The participants of these sessions are all this script's own: the fixture's
   -- and the one that joined. test_sessions.template_id does not cascade, so the
   -- sessions go before the templates.

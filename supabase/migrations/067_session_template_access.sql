@@ -18,6 +18,11 @@
 -- row the stranger can read. An invitation to a stranger's template was
 -- accepted too, and through its code the whole template could be read (048).
 --
+-- org_id had the same hole. The 041 trigger sets it from the template, but only
+-- on INSERT, so whoever ran a session could afterwards move it to an
+-- organization they had just created. That makes them its instructor to
+-- instructs_session (053), who reads teammates' reflections before writing one.
+--
 -- WHAT
 -- can_run_template says who may run a template: whoever can_use_template (052)
 -- admits, which is its owner, the organization's members, and the students it
@@ -27,7 +32,9 @@
 -- Creating a session yourself, and creating an invitation, now require it. A
 -- session created by joining must be for the template of the invitation being
 -- redeemed. The template of a session, and of an invitation, is fixed once the
--- row exists; no screen changes either.
+-- row exists; no screen changes either. The organization of a session follows
+-- its template: only the 041 trigger, set_template_org (060), set_template_group
+-- (047) and the foreign key, when an organization is deleted, write it.
 --
 -- Editing does NOT ask can_run_template. A moderator whose template leaves the
 -- organization in the middle of a session must still be able to finish it, and
@@ -149,6 +156,25 @@ CREATE TRIGGER trg_session_keep_template
 CREATE TRIGGER trg_invitation_keep_template
   BEFORE UPDATE OF template_id ON session_invitations
   FOR EACH ROW EXECUTE FUNCTION keep_template_id('an invitation');
+
+-- The organization of a session, by the same rule. set_template_org and
+-- set_template_group are SECURITY DEFINER and move the sessions along with the
+-- template, and ON DELETE SET NULL runs as the table owner, so all three pass.
+CREATE OR REPLACE FUNCTION keep_session_org() RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = public AS $$
+BEGIN
+  IF NEW.org_id IS DISTINCT FROM OLD.org_id
+     AND row_security_active(TG_RELID) THEN
+    RAISE EXCEPTION 'the organization of a session follows its template'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_session_keep_org
+  BEFORE UPDATE OF org_id ON test_sessions
+  FOR EACH ROW EXECUTE FUNCTION keep_session_org();
 
 -- ── 6. an evaluator's record of consent is an update ─────────
 
