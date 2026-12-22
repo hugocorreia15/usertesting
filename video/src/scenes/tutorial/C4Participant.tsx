@@ -3,10 +3,6 @@ import { Chapter } from "../../components/Chapter";
 import { PhoneFrame } from "../../components/PhoneFrame";
 import { Card, Chip } from "../../components/Card";
 import { theme } from "../../theme";
-import { TUTORIAL } from "../../timeline";
-import { copy } from "../../copy/en";
-
-const c = copy.tutorial.chapters.participant;
 
 const WithLangToggle: React.FC<{ file: string }> = ({ file }) => (
   <div style={{ display: "flex", alignItems: "center", gap: 60 }}>
@@ -43,26 +39,11 @@ const WithLangToggle: React.FC<{ file: string }> = ({ file }) => (
 
 export const C4Participant: React.FC = () => (
   <Chapter
-    n={c.n}
-    title={c.title}
-    lead={c.lead}
-    total={TUTORIAL.participant}
-    beats={[
-      {
-        heading: c.beats[0].heading,
-        body: c.beats[0].body,
-        visual: <WithLangToggle file="14-join-mobile.png" />,
-      },
-      {
-        heading: c.beats[1].heading,
-        body: c.beats[1].body,
-        visual: <PhoneFrame file="15-participant-questions-mobile.png" height={720} delay={8} />,
-      },
-      {
-        heading: c.beats[2].heading,
-        body: c.beats[2].body,
-        visual: <PhoneFrame file="16-participant-sus-mobile.png" height={720} delay={8} />,
-      },
+    chapter="participant"
+    visuals={[
+      <WithLangToggle file="14-join-mobile.png" />,
+      <PhoneFrame file="15-participant-questions-mobile.png" height={720} delay={8} />,
+      <PhoneFrame file="16-participant-sus-mobile.png" height={720} delay={8} />,
     ]}
   />
 );

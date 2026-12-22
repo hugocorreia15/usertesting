@@ -30,6 +30,7 @@
     "render": "npm run sync && remotion render Marketing out/avalux-marketing.mp4 && remotion render Tutorial out/avalux-tutorial.mp4",
     "render:marketing": "npm run sync && remotion render Marketing out/avalux-marketing.mp4",
     "render:tutorial": "npm run sync && remotion render Tutorial out/avalux-tutorial.mp4",
+    "stills": "npm run sync && remotion render HighlightStills out/stills --sequence --image-format=png --image-sequence-pattern=still-[frame].[ext]",
     "upgrade": "remotion upgrade",
     "lint": "eslint src && tsc"
   },

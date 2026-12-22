@@ -6,13 +6,20 @@ import {
   Sequence,
   useCurrentFrame,
 } from "remotion";
+import {
+  beatFrames,
+  CHAPTER_INTRO_FRAMES,
+  chapterNumber,
+  type ChapterKey,
+} from "../chapters";
+import { copy } from "../copy/en";
 import { EASE_OUT, theme } from "../theme";
 import { Frame } from "./Frame";
 import { Eyebrow, Headline, SubCaption } from "./Caption";
 
 const ease = Easing.bezier(...EASE_OUT);
 
-export type BeatSpec = {
+type BeatSpec = {
   heading: string;
   body: string;
   visual: React.ReactNode;
@@ -165,35 +172,43 @@ const Beat: React.FC<{
 
 /**
  * A tutorial chapter: a title card, then evenly divided beats.
+ * The words come from `copy`; `visuals[i]` goes with beat `i`.
  * The visual for each beat gets its own local clock, so animations inside a
  * beat start when the beat does.
  */
 export const Chapter: React.FC<{
-  n: number;
-  title: string;
-  lead: string;
-  beats: BeatSpec[];
-  total: number;
-  introFrames?: number;
-}> = ({ n, title, lead, beats, total, introFrames = 96 }) => {
-  const per = Math.floor((total - introFrames) / beats.length);
+  chapter: ChapterKey;
+  visuals: React.ReactNode[];
+}> = ({ chapter, visuals }) => {
+  const { title, lead, beats } = copy.tutorial.chapters[chapter];
+  if (visuals.length !== beats.length) {
+    throw new Error(
+      `Chapter ${chapter} has ${visuals.length} visuals for ${beats.length} beats`,
+    );
+  }
+  const n = chapterNumber(chapter);
+  const per = beatFrames(chapter);
 
   return (
     <Frame name={`Chapter ${n}`} seed={`chapter-${n}`}>
-      <Sequence durationInFrames={introFrames} name="Chapter card" layout="none">
-        <ChapterIntro n={n} title={title} lead={lead} duration={introFrames} />
+      <Sequence
+        durationInFrames={CHAPTER_INTRO_FRAMES}
+        name="Chapter card"
+        layout="none"
+      >
+        <ChapterIntro n={n} title={title} lead={lead} duration={CHAPTER_INTRO_FRAMES} />
       </Sequence>
 
       {beats.map((beat, i) => (
         <Sequence
           key={beat.heading}
-          from={introFrames + i * per}
+          from={CHAPTER_INTRO_FRAMES + i * per}
           durationInFrames={per}
           name={beat.heading}
           layout="none"
         >
           <Beat
-            spec={beat}
+            spec={{ ...beat, visual: visuals[i] }}
             chapterLabel={`${n} · ${title}`}
             index={i}
             count={beats.length}

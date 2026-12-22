@@ -9,6 +9,8 @@ import {
 } from "./timeline";
 import { Marketing } from "./Marketing";
 import { Tutorial } from "./Tutorial";
+import { HighlightStills } from "./Checks";
+import { checkFrames } from "./checks";
 
 import { ColdOpen } from "./scenes/marketing/ColdOpen";
 import { LogoReveal } from "./scenes/marketing/LogoReveal";
@@ -29,6 +31,10 @@ import { C5Results } from "./scenes/tutorial/C5Results";
 import { C6Exports } from "./scenes/tutorial/C6Exports";
 import { C7Coding } from "./scenes/tutorial/C7Coding";
 import { C8Orgs } from "./scenes/tutorial/C8Orgs";
+import { C9Inspection } from "./scenes/tutorial/C9Inspection";
+import { C10Review } from "./scenes/tutorial/C10Review";
+import { C11Observing } from "./scenes/tutorial/C11Observing";
+import { C12ClassAndModel } from "./scenes/tutorial/C12ClassAndModel";
 import { Outro } from "./scenes/tutorial/Outro";
 
 const HD = { fps: FPS, width: 1920, height: 1080 } as const;
@@ -71,7 +77,20 @@ export const RemotionRoot: React.FC = () => {
         <Composition id="T6-Exports" component={C6Exports} durationInFrames={TUTORIAL.exports} {...HD} />
         <Composition id="T7-Coding" component={C7Coding} durationInFrames={TUTORIAL.coding} {...HD} />
         <Composition id="T8-Orgs" component={C8Orgs} durationInFrames={TUTORIAL.orgs} {...HD} />
-        <Composition id="T9-Outro" component={Outro} durationInFrames={TUTORIAL.outro} {...HD} />
+        <Composition id="T9-Inspection" component={C9Inspection} durationInFrames={TUTORIAL.inspection} {...HD} />
+        <Composition id="T10-Review" component={C10Review} durationInFrames={TUTORIAL.review} {...HD} />
+        <Composition id="T11-Observing" component={C11Observing} durationInFrames={TUTORIAL.observing} {...HD} />
+        <Composition id="T12-ClassAndModel" component={C12ClassAndModel} durationInFrames={TUTORIAL.classAndModel} {...HD} />
+        <Composition id="T13-Outro" component={Outro} durationInFrames={TUTORIAL.outro} {...HD} />
+      </Folder>
+
+      <Folder name="Checks">
+        <Composition
+          id="HighlightStills"
+          component={HighlightStills}
+          durationInFrames={checkFrames().length}
+          {...HD}
+        />
       </Folder>
     </>
   );

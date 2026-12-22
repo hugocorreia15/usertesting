@@ -71,7 +71,6 @@ export const copy = {
     },
     chapters: {
       templates: {
-        n: 1,
         title: "Templates",
         lead: "A template is a reusable test protocol you run with many participants.",
         beats: [
@@ -98,7 +97,6 @@ export const copy = {
         ],
       },
       sessions: {
-        n: 2,
         title: "Sessions",
         lead: "A session is one participant running one template, once.",
         beats: [
@@ -117,7 +115,6 @@ export const copy = {
         ],
       },
       live: {
-        n: 3,
         title: "Running a live session",
         lead: "The evaluator cockpit is built to be driven with one hand while you watch the participant.",
         beats: [
@@ -148,7 +145,6 @@ export const copy = {
         ],
       },
       participant: {
-        n: 4,
         title: "The participant experience",
         lead: "Participants join on their own phone or laptop. Nothing to install.",
         beats: [
@@ -167,7 +163,6 @@ export const copy = {
         ],
       },
       results: {
-        n: 5,
         title: "Results and analytics",
         lead: "Every logged event turns into a metric the moment the session ends.",
         beats: [
@@ -194,7 +189,6 @@ export const copy = {
         ],
       },
       exports: {
-        n: 6,
         title: "Exports and reporting",
         lead: "Nothing is locked in.",
         beats: [
@@ -213,7 +207,6 @@ export const copy = {
         ],
       },
       coding: {
-        n: 7,
         title: "Participants and coding",
         lead: "The qualitative half of a usability study lives here.",
         beats: [
@@ -232,7 +225,6 @@ export const copy = {
         ],
       },
       orgs: {
-        n: 8,
         title: "Organizations and classrooms",
         lead: "Built for a research team, or for a class running parallel projects.",
         beats: [
@@ -251,7 +243,6 @@ export const copy = {
         ],
       },
       inspection: {
-        n: 9,
         title: "Heuristic inspection",
         lead: "Predict the problems before testing, then find out which ones were real.",
         beats: [
@@ -270,7 +261,6 @@ export const copy = {
         ],
       },
       review: {
-        n: 10,
         title: "Instructor review and consent",
         lead: "A protocol is reviewed before it runs, and participants are told what will happen.",
         beats: [
@@ -289,7 +279,6 @@ export const copy = {
         ],
       },
       observing: {
-        n: 11,
         title: "Observing, co-rating and reflection",
         lead: "Three ways of finding out that what you recorded is not simply what you expected.",
         beats: [
@@ -308,7 +297,6 @@ export const copy = {
         ],
       },
       classAndModel: {
-        n: 12,
         title: "Class overview and model assistance",
         lead: "Seeing a whole class at once, and where a model is allowed to help.",
         beats: [

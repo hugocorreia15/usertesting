@@ -11,4 +11,6 @@ import { enableTailwind } from '@remotion/tailwind-v4';
 Config.setRspack(true);
 Config.setVideoImageFormat("jpeg");
 Config.setOverwriteOutput(true);
+// The machine has 8 GB, shared with other work: two tabs at a time.
+Config.setConcurrency(2);
 Config.overrideBundlerConfig(enableTailwind);
