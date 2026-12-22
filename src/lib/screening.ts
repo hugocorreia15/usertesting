@@ -39,6 +39,14 @@ export class ScreeningCheckFailedError extends Error {
   }
 }
 
+/** A link's questions could not be saved. The message is for the evaluator. */
+export class ScreeningSaveError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ScreeningSaveError";
+  }
+}
+
 /** Throws on anything that is not an outcome, so that nothing is written. */
 export function parseScreeningOutcome(raw: unknown): ScreeningOutcome {
   const outcome = OUTCOMES.find((o) => o === raw);
@@ -50,7 +58,7 @@ export function parseScreeningOutcome(raw: unknown): ScreeningOutcome {
  * The options as distinct answers. An empty one cannot be picked in a select,
  * and a repeated one would break the unique key of the accepted answers.
  */
-const answersOf = (field: TemplateParticipantField): string[] =>
+export const answersOf = (field: TemplateParticipantField): string[] =>
   [...new Set(field.options ?? [])].filter((o) => o !== "");
 
 const canScreen = (field: TemplateParticipantField) =>
@@ -114,12 +122,8 @@ export function screeningProblems(
       continue;
     }
     for (const { cap } of accepted) {
-      if (cap === null || isLimit(cap)) continue;
-      errors.add(
-        cap > MAX_LIMIT
-          ? "That limit is too large."
-          : "A limit must be a whole number of 1 or more.",
-      );
+      const error = limitError(cap);
+      if (error) errors.add(error);
     }
     if (accepted.length === answersOf(field).length && accepted.every(({ cap }) => cap === null)) {
       notes.push(
@@ -155,6 +159,24 @@ export function parseLimit(input: string): number | null | "invalid" {
   if (!/^\d+$/.test(text)) return "invalid";
   const limit = Number(text);
   return isLimit(limit) ? limit : "invalid";
+}
+
+/**
+ * What a limit box holds, as a number for the draft. A draft has no "invalid",
+ * so text that is no limit becomes a number that is none either: 0, or one past
+ * the largest for a limit that is too large. limitError words both.
+ */
+export function capFromText(input: string): number | null {
+  const limit = parseLimit(input);
+  if (limit !== "invalid") return limit;
+  return /^\d*[1-9]\d*$/.test(input.trim()) ? MAX_LIMIT + 1 : 0;
+}
+
+export function limitError(cap: number | null): string | null {
+  if (cap === null || isLimit(cap)) return null;
+  return cap > MAX_LIMIT
+    ? "That limit is too large."
+    : "A limit must be a whole number of 1 or more.";
 }
 
 export function fieldsAfterScreening<T extends { id: string }>(

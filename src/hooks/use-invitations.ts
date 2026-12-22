@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { setParticipantCodes, supabase } from "@/lib/supabase";
-import type { SessionInvitation } from "@/types";
+import type { SessionInvitation, TemplateParticipantField } from "@/types";
 import { orderSessionTasks, type TaskOrderStrategy } from "@/lib/task-order";
 import {
   ConsentTextChangedError,
@@ -9,11 +9,16 @@ import {
   isConsentTextChangedError,
 } from "@/lib/consent-record";
 import {
+  acceptedAnswerRows,
   mergeScreeningValues,
   parseScreeningOutcome,
   ScreeningCheckFailedError,
   ScreeningRefusedError,
+  ScreeningSaveError,
+  screeningCandidates,
+  screeningProblems,
   takesPlaceFirst,
+  type ScreeningDraft,
   type ScreeningOutcome,
 } from "@/lib/screening";
 import { newUuid } from "@/lib/uuid";
@@ -49,6 +54,53 @@ interface CreateInvitationInput {
   task_order_strategy?: TaskOrderStrategy;
   max_responses?: number;
   expires_at?: string;
+  screening?: ScreeningDraft;
+}
+
+/**
+ * The fields to check the questions against, and the questions in the
+ * template's order. Read fresh, and before anything is written: a link that
+ * asks something it has no accepted answer for turns everybody away.
+ */
+async function readScreening(templateId: string, draft: ScreeningDraft) {
+  const { data, error } = await supabase
+    .from("template_participant_fields")
+    .select("*")
+    .eq("template_id", templateId);
+  if (error) throw error;
+  const fields = data as TemplateParticipantField[];
+  const { errors } = screeningProblems(draft, fields);
+  if (errors.length > 0) {
+    throw new ScreeningSaveError(`No link was created. ${errors.join(" ")}`);
+  }
+  const fieldIds = screeningCandidates(fields)
+    .filter((f) => draft.some((q) => q.fieldId === f.id))
+    .map((f) => f.id);
+  return { fields, fieldIds };
+}
+
+/**
+ * Writes what a new link accepts. If that fails the link is deleted again: it
+ * would turn everybody away.
+ */
+async function saveAcceptedAnswers(
+  invitationId: string,
+  draft: ScreeningDraft,
+  fields: TemplateParticipantField[],
+) {
+  const { error } = await supabase
+    .from("invitation_accepted_answers")
+    .insert(acceptedAnswerRows(draft, fields, invitationId));
+  if (!error) return;
+  const { error: notDeleted } = await supabase
+    .from("session_invitations")
+    .delete()
+    .eq("id", invitationId);
+  throw new ScreeningSaveError(
+    notDeleted
+      ? "The link was saved without its accepted answers and could not be removed. It turns everyone away, so no address is shown for it. Try again to make a new one."
+      : "The accepted answers could not be saved, so no link was created. Try again.",
+  );
 }
 
 export function useCreateInvitation() {
@@ -57,6 +109,9 @@ export function useCreateInvitation() {
     mutationFn: async (input: CreateInvitationInput) => {
       const userId = await getCurrentUserId();
       const code = crypto.randomUUID().slice(0, 8);
+      const draft = input.screening ?? [];
+      const screening =
+        draft.length > 0 ? await readScreening(input.template_id, draft) : null;
       const { data, error } = await supabase
         .from("session_invitations")
         .insert({
@@ -69,13 +124,18 @@ export function useCreateInvitation() {
           task_order_strategy: input.task_order_strategy ?? "fixed",
           max_responses: input.max_responses ?? null,
           expires_at: input.expires_at ?? null,
+          // In the same insert as the link: see migration 071.
+          ...(screening && { screening_field_ids: screening.fieldIds }),
         })
         .select()
         .single();
       if (error) throw error;
-      return data as SessionInvitation;
+      const invitation = data as SessionInvitation;
+      if (screening) await saveAcceptedAnswers(invitation.id, draft, screening.fields);
+      return invitation;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["invitations"] }),
+    // Also after a failure, which can leave a link behind.
+    onSettled: () => qc.invalidateQueries({ queryKey: ["invitations"] }),
   });
 }
 

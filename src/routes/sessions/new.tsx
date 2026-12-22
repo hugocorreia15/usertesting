@@ -29,6 +29,13 @@ import { AlertTriangle } from "lucide-react";
 import { NoParticipantsHint } from "@/components/sessions/no-participants-hint";
 import { TaskSelector } from "@/components/sessions/task-selector";
 import { Checkbox } from "@/components/ui/checkbox";
+import { LimitInput, ScreeningEditor } from "@/components/sessions/screening-editor";
+import {
+  limitError,
+  ScreeningSaveError,
+  screeningProblems,
+  type ScreeningDraft,
+} from "@/lib/screening";
 import { toast } from "sonner";
 import { Play, PenLine, Link2, Copy, Check, ExternalLink, Users } from "lucide-react";
 import type { TemplateTask } from "@/types";
@@ -96,6 +103,10 @@ function NewSessionPage() {
   const [sharedLink, setSharedLink] = useState("");
   const [copied, setCopied] = useState(false);
   const [sharedCopied, setSharedCopied] = useState(false);
+  // What the shared link asks before joining, and how many it takes.
+  const [screening, setScreening] = useState<ScreeningDraft>([]);
+  const [total, setTotal] = useState<number | null>(null);
+  const [sharedTotal, setSharedTotal] = useState<number | null>(null);
 
   const { data: selectedTemplate } = useTemplate(templateId || undefined);
 
@@ -113,6 +124,15 @@ function NewSessionPage() {
       setSharedLink("");
     }
   }, [selectedTemplate]);
+
+  // Questions and total belong to one template. Cleared together with the
+  // choice, so that the boxes that start again never see the old values.
+  const changeTemplate = (id: string) => {
+    setTemplateId(id);
+    setScreening([]);
+    setTotal(null);
+    setSharedLink("");
+  };
 
   // Instructor gate: recruiting waits for approval, rehearsal does not.
   // The database enforces both (migration 050); this only explains it first.
@@ -135,6 +155,18 @@ function NewSessionPage() {
   const canCreateDirect = templateId && participantId && selectedTaskIds.length > 0 && mayRun;
   const canGenerateLink =
     templateId && selectedTaskIds.length > 0 && linksAllowed && mayRun;
+
+  const participantFields = selectedTemplate?.template_participant_fields ?? [];
+  const totalError = limitError(total);
+  // What keeps a shared link from being made, said beside its button.
+  // A bad limit of an answer and a bad total word it the same way.
+  const missing = [
+    ...new Set([
+      ...screeningProblems(screening, participantFields).errors,
+      ...(totalError ? [totalError] : []),
+    ]),
+  ];
+  const canGenerateShared = canGenerateLink && missing.length === 0;
 
   const getOrderedSelectedIds = () => {
     return orderedTasks.filter((t) => selectedTaskIds.includes(t.id)).map((t) => t.id);
@@ -188,7 +220,7 @@ function NewSessionPage() {
   };
 
   const handleGenerateSharedLink = async () => {
-    if (!canGenerateLink) return;
+    if (!canGenerateShared) return;
     try {
       const invitation = await createInvitation.mutateAsync({
         template_id: templateId,
@@ -196,12 +228,19 @@ function NewSessionPage() {
         selected_task_ids: getOrderedSelectedIds(),
         collected_fields: collectedFields,
         task_order_strategy: taskOrderStrategy,
+        max_responses: total ?? undefined,
+        screening,
       });
       const url = `${window.location.origin}/join/${invitation.code}`;
+      setSharedTotal(total);
       setSharedLink(url);
       toast.success("Shared link generated");
     } catch (error) {
-      toast.error(failure(error, LINK_REFUSED, "Failed to generate link"));
+      toast.error(
+        error instanceof ScreeningSaveError
+          ? error.message
+          : failure(error, LINK_REFUSED, "Failed to generate link"),
+      );
     }
   };
 
@@ -217,7 +256,7 @@ function NewSessionPage() {
         <CardContent className="space-y-4 pt-6">
           <div className="space-y-2">
             <Label>Template</Label>
-            <Select value={templateId} onValueChange={setTemplateId}>
+            <Select value={templateId} onValueChange={changeTemplate}>
               <SelectTrigger>
                 <SelectValue placeholder="Select a template" />
               </SelectTrigger>
@@ -409,18 +448,71 @@ function NewSessionPage() {
                 }}
               />
 
+              {selectedTemplate && (
+                <ScreeningEditor
+                  key={templateId}
+                  fields={participantFields}
+                  value={screening}
+                  onChange={(next) => {
+                    setScreening(next);
+                    setSharedLink("");
+                  }}
+                />
+              )}
+
+              <div className="space-y-2">
+                <Label htmlFor="stop-after">Stop after</Label>
+                <div className="flex items-center gap-2 text-sm">
+                  <LimitInput
+                    key={templateId}
+                    id="stop-after"
+                    className="w-28"
+                    cap={total}
+                    onCap={(cap) => {
+                      setTotal(cap);
+                      setSharedLink("");
+                    }}
+                    aria-invalid={totalError ? true : undefined}
+                    aria-describedby={totalError ? "stop-after-hint stop-after-error" : "stop-after-hint"}
+                  />
+                  people
+                </div>
+                <p id="stop-after-hint" className="text-xs text-muted-foreground">
+                  The link stops accepting people once this many have joined.
+                </p>
+                {totalError && (
+                  <p id="stop-after-error" className="text-sm text-destructive">
+                    {totalError}
+                  </p>
+                )}
+              </div>
+
               {!sharedLink ? (
-                <Button
-                  disabled={!canGenerateLink || createInvitation.isPending}
-                  onClick={handleGenerateSharedLink}
-                >
-                  <Users className="mr-2 h-4 w-4" />
-                  Generate Shared Link
-                </Button>
+                <div className="space-y-2">
+                  <Button
+                    disabled={!canGenerateShared || createInvitation.isPending}
+                    aria-describedby={missing.length > 0 ? "shared-link-missing" : undefined}
+                    onClick={handleGenerateSharedLink}
+                  >
+                    <Users className="mr-2 h-4 w-4" />
+                    Generate Shared Link
+                  </Button>
+                  {missing.length > 0 && (
+                    <ul id="shared-link-missing" className="space-y-1 text-sm text-muted-foreground">
+                      {missing.map((reason) => (
+                        <li key={reason}>{reason}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               ) : (
                 <div className="space-y-3">
                   <div className="space-y-2">
-                    <Label>Shareable Link (unlimited participants)</Label>
+                    <Label>
+                      {sharedTotal === null
+                        ? "Shareable Link (unlimited participants)"
+                        : `Shareable Link (up to ${sharedTotal} people)`}
+                    </Label>
                     <div className="flex gap-2">
                       <Input value={sharedLink} readOnly className="bg-muted font-mono text-sm" />
                       <Button tooltip="Copy shared link" variant="outline" size="icon" onClick={() => handleCopyLink(sharedLink, setSharedCopied)}>

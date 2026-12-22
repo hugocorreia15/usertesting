@@ -4,7 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { SessionInvitation } from "@/types";
 import { ConsentTextChangedError } from "@/lib/consent-record";
-import { ScreeningCheckFailedError, ScreeningRefusedError } from "@/lib/screening";
+import {
+  acceptedAnswerRows,
+  ScreeningCheckFailedError,
+  ScreeningRefusedError,
+  ScreeningSaveError,
+  type ScreeningDraft,
+} from "@/lib/screening";
 import { setParticipantCodes } from "@/lib/supabase";
 import { fakeTables, type FakeTables } from "./helpers/fake-tables";
 
@@ -22,7 +28,12 @@ vi.mock("@/lib/supabase", () => ({
   supabase: new Proxy({}, { get: (_t, key: string) => (holder.fake.client as Record<string, unknown>)[key] }),
 }));
 
-import { screenInvitation, useJoinSession, useScreenInvitation } from "../use-invitations";
+import {
+  screenInvitation,
+  useCreateInvitation,
+  useJoinSession,
+  useScreenInvitation,
+} from "../use-invitations";
 
 const INVITATION = {
   id: "invitation-1",
@@ -319,5 +330,114 @@ describe("asking before joining", () => {
     await expect(
       screenInvitation({ code: "abc12345", answers: {}, attempt: ATTEMPT, takePlace: false }),
     ).rejects.toBeInstanceOf(ScreeningCheckFailedError);
+  });
+});
+
+describe("useCreateInvitation", () => {
+  const field = (id: string, sort_order: number) => ({
+    id,
+    template_id: "template-1",
+    label: id === "tf1" ? "How often they take the bus" : "Phone",
+    field_type: "select" as const,
+    options: id === "tf1" ? ["Every day", "Every week", "Hardly ever"] : ["Android", "iPhone"],
+    sort_order,
+    rating_min: null,
+    rating_max: null,
+    created_at: "2026-01-01T00:00:00Z",
+  });
+  const FIELDS = [field("tf1", 0), field("tf2", 1)];
+  const SCREENING: ScreeningDraft = [
+    { fieldId: "tf1", accepted: { "Hardly ever": 3, "Every day": null } },
+  ];
+  beforeEach(() => {
+    holder.fake.tables.template_participant_fields = FIELDS.map((f) => ({ ...f }));
+  });
+
+  function create(screening?: ScreeningDraft) {
+    const { result } = renderHook(() => useCreateInvitation(), { wrapper });
+    return result.current.mutateAsync({
+      template_id: "template-1",
+      evaluator_name: "The ticket app team",
+      selected_task_ids: ["task-1"],
+      collected_fields: ["name"],
+      max_responses: 12,
+      screening,
+    });
+  }
+  const accepted = () =>
+    stored("invitation_accepted_answers").map(({ invitation_id, field_id, answer, cap }) => ({
+      invitation_id,
+      field_id,
+      answer,
+      cap,
+    }));
+  /** Makes every write of the link fail from the moment its answers are written. */
+  function failTheDeleteToo() {
+    const client = holder.fake.client as { from: (table: string) => unknown };
+    const from = client.from;
+    client.from = (table) => {
+      if (table === "invitation_accepted_answers") holder.fake.failWrites.add("session_invitations");
+      return from(table);
+    };
+    holder.fake.failWrites.add("invitation_accepted_answers");
+  }
+
+  it("saves the questions with the link and the accepted answers after it", async () => {
+    const invitation = await create(SCREENING);
+    expect(stored("session_invitations")).toHaveLength(1);
+    expect(stored("session_invitations")[0]).toMatchObject({
+      screening_field_ids: ["tf1"],
+      max_responses: 12,
+    });
+    expect(accepted()).toEqual(acceptedAnswerRows(SCREENING, FIELDS, invitation.id));
+    expect(accepted()).toHaveLength(2);
+    expect(holder.fake.log).toEqual([
+      "select template_participant_fields",
+      "insert session_invitations",
+      "insert invitation_accepted_answers",
+    ]);
+  });
+
+  it("asks the questions in the template's order", async () => {
+    await create([{ fieldId: "tf2", accepted: { iPhone: null } }, ...SCREENING]);
+    expect(stored("session_invitations")[0].screening_field_ids).toEqual(["tf1", "tf2"]);
+  });
+
+  it.each([
+    ["no screening", undefined],
+    ["no questions", [] as ScreeningDraft],
+  ])("writes only the link, as before, with %s", async (_name, screening) => {
+    await create(screening);
+    expect(holder.fake.log).toEqual(["insert session_invitations"]);
+    expect(stored("session_invitations")[0]).not.toHaveProperty("screening_field_ids");
+  });
+
+  it("writes nothing when the template no longer fits the questions", async () => {
+    stored("template_participant_fields")[0].options = ["Often", "Rarely"];
+    await expect(create(SCREENING)).rejects.toBeInstanceOf(ScreeningSaveError);
+    expect(holder.fake.log).toEqual(["select template_participant_fields"]);
+  });
+
+  it("writes nothing when the fields cannot be read", async () => {
+    holder.fake.failReads.add("template_participant_fields");
+    await expect(create(SCREENING)).rejects.toBeTruthy();
+    expect(holder.fake.log).toEqual(["select template_participant_fields"]);
+  });
+
+  it("deletes the link when the accepted answers cannot be saved", async () => {
+    holder.fake.failWrites.add("invitation_accepted_answers");
+    const error = await create(SCREENING).catch((e) => e);
+    expect(error).toBeInstanceOf(ScreeningSaveError);
+    expect(error.message).toContain("no link was created");
+    expect(stored("session_invitations")).toEqual([]);
+    expect(holder.fake.log[holder.fake.log.length - 1]).toBe("delete session_invitations");
+  });
+
+  it("says so when the link cannot be deleted either", async () => {
+    failTheDeleteToo();
+    const error = await create(SCREENING).catch((e) => e);
+    expect(error).toBeInstanceOf(ScreeningSaveError);
+    expect(error.message).toContain("turns everyone away");
+    expect(stored("session_invitations")).toHaveLength(1);
   });
 });

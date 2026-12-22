@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentType, ReactNode } from "react";
+import { ScreeningSaveError } from "@/lib/screening";
+
+/** The Shared Link tab of New session: screening questions and a total. */
+const h = vi.hoisted(() => ({
+  invite: vi.fn(),
+  success: vi.fn(),
+  error: vi.fn(),
+  templates: [] as Record<string, unknown>[],
+}));
+
+vi.mock("sonner", () => ({ toast: { success: h.success, error: h.error } }));
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: object) => ({ options, useSearch: () => ({ templateId: "own" }) }),
+  Link: ({ children }: { children: ReactNode }) => <a href="#x">{children}</a>,
+  useNavigate: () => () => {},
+}));
+vi.mock("@/components/layout/page-wrapper", () => ({
+  PageWrapper: ({ children }: { children: ReactNode }) => <main>{children}</main>,
+}));
+vi.mock("@/components/sessions/task-selector", () => ({ TaskSelector: () => null }));
+// jsdom can open neither a Radix Select nor, by a click, a Radix tab.
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ children, onValueChange }: { children: ReactNode; onValueChange: (v: string) => void }) => (
+    <div>
+      <button onClick={() => onValueChange("other")}>Pick the other template</button>
+      {children}
+    </div>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: () => null,
+  SelectItem: () => null,
+}));
+vi.mock("@/components/ui/tabs", () => ({
+  Tabs: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  TabsList: () => null,
+  TabsTrigger: () => null,
+  TabsContent: ({ value, children }: { value: string; children: ReactNode }) =>
+    value === "shared" ? <div>{children}</div> : null,
+}));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1", email: "eva@example.test" } }) }));
+vi.mock("@/hooks/use-orgs", () => ({ useMyOrgs: () => ({ data: [] }) }));
+vi.mock("@/hooks/use-participants", () => ({ useParticipants: () => ({ data: [], isFetching: false }) }));
+vi.mock("@/hooks/use-sessions", () => ({ useCreateSession: () => ({ isPending: false }) }));
+vi.mock("@/hooks/use-invitations", () => ({
+  useCreateInvitation: () => ({ isPending: false, mutateAsync: h.invite }),
+}));
+vi.mock("@/hooks/use-templates", () => ({
+  useTemplates: () => ({ data: h.templates }),
+  useTemplate: (id?: string) => ({ data: h.templates.find((t) => t.id === id) }),
+}));
+
+import { Route } from "@/routes/sessions/new";
+
+const NewSession = (Route as unknown as { options: { component: ComponentType } }).options.component;
+
+const template = (id: string) => ({
+  id,
+  name: id,
+  user_id: "u1",
+  org_id: null,
+  template_tasks: [{ id: "k1" }],
+  template_participant_fields: [
+    {
+      id: `${id}-tf1`,
+      template_id: id,
+      label: "How often they take the bus",
+      field_type: "select",
+      options: ["Every day", "Hardly ever"],
+      sort_order: 0,
+    },
+  ],
+});
+
+const generate = () =>
+  screen.getByRole("button", { name: /Generate Shared Link/ }) as HTMLButtonElement;
+const total = () => screen.getByRole("spinbutton", { name: "Stop after" }) as HTMLInputElement;
+const typeTotal = (value: string) => fireEvent.input(total(), { target: { value } });
+const click = (name: string) => fireEvent.click(screen.getByRole("checkbox", { name }));
+const press = () => act(async () => void fireEvent.click(generate()));
+
+beforeEach(() => {
+  h.templates = [template("own"), template("other")];
+  h.invite.mockReset().mockResolvedValue({ code: "abc12345" });
+  h.success.mockReset();
+  h.error.mockReset();
+});
+afterEach(cleanup);
+
+describe("New session, Shared Link", () => {
+  it("makes a link with no questions and no total as before", async () => {
+    render(<NewSession />);
+    expect(total().placeholder).toBe("No limit");
+    expect(screen.getByText("The link stops accepting people once this many have joined.")).toBeTruthy();
+    await press();
+    expect(h.invite.mock.lastCall?.[0].max_responses).toBeUndefined();
+    expect(h.invite.mock.lastCall?.[0].screening).toEqual([]);
+    expect(screen.getByText("Shareable Link (unlimited participants)")).toBeTruthy();
+  });
+
+  it("is not ready while a question accepts nothing, and says why beside the button", () => {
+    render(<NewSession />);
+    click("Ask before joining");
+    expect(generate().disabled).toBe(true);
+    const why = document.getElementById(generate().getAttribute("aria-describedby")!);
+    expect(why?.textContent).toContain("Accept at least one answer");
+    click("Accept Every day");
+    expect(generate().disabled).toBe(false);
+    expect(generate().getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("is not ready while the total is not a number of people", () => {
+    render(<NewSession />);
+    typeTotal("0");
+    expect(generate().disabled).toBe(true);
+    expect(total().getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getAllByText("A limit must be a whole number of 1 or more.").length).toBe(2);
+    typeTotal("12");
+    expect(generate().disabled).toBe(false);
+    expect(total().getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("says a reason once when a limit and the total share it", () => {
+    render(<NewSession />);
+    click("Ask before joining");
+    click("Accept Every day");
+    fireEvent.input(screen.getByRole("spinbutton", { name: "Limit for Every day" }), {
+      target: { value: "0" },
+    });
+    typeTotal("0");
+    const why = document.getElementById(generate().getAttribute("aria-describedby")!);
+    expect(why?.querySelectorAll("li")).toHaveLength(1);
+  });
+
+  it("sends the questions and the total, and says how many the link takes", async () => {
+    render(<NewSession />);
+    click("Ask before joining");
+    click("Accept Every day");
+    typeTotal("12");
+    await press();
+    expect(h.invite.mock.lastCall?.[0]).toMatchObject({
+      max_responses: 12,
+      screening: [{ fieldId: "own-tf1", accepted: { "Every day": null } }],
+    });
+    expect(screen.getByText("Shareable Link (up to 12 people)")).toBeTruthy();
+    // A change makes the link shown no longer the one that was asked for.
+    typeTotal("13");
+    expect(screen.queryByText(/Shareable Link/)).toBeNull();
+  });
+
+  it("starts again when the template changes", () => {
+    render(<NewSession />);
+    click("Ask before joining");
+    typeTotal("0");
+    fireEvent.click(screen.getAllByRole("button", { name: "Pick the other template" })[0]);
+    expect(total().value).toBe("");
+    expect(
+      screen.getByRole("checkbox", { name: "Ask before joining" }).getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(generate().disabled).toBe(false);
+  });
+
+  it("shows why the rules were not saved, and no link", async () => {
+    h.invite.mockRejectedValue(new ScreeningSaveError("No link was created."));
+    render(<NewSession />);
+    await press();
+    expect(h.error).toHaveBeenCalledWith("No link was created.");
+    expect(screen.queryByText(/Shareable Link/)).toBeNull();
+  });
+});
