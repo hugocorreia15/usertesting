@@ -344,9 +344,11 @@ function HelpPage() {
             icon={<BarChart3 className="h-5 w-5 text-primary" />}
           >
             <p>
-              Each session’s detail page has six tabs: <em>Task Results</em>{" "}
-              (table + charts), <em>Questions</em>, <em>Error Log</em>,{" "}
-              <em>Hesitations</em>, <em>Interview</em> and <em>SUS</em>. The{" "}
+              A session’s page starts with the session at a glance: how many
+              tasks succeeded, its errors, hesitations and SUS, and the
+              session’s tape. Five tabs follow: <em>Tasks</em>,{" "}
+              <em>Errors and hesitations</em>, <em>Answers</em>,{" "}
+              <em>Questionnaires</em> and <em>Charts</em>. The{" "}
               <Link to="/analytics" className="text-primary hover:underline">
                 Analytics
               </Link>{" "}
@@ -354,8 +356,13 @@ function HelpPage() {
             </p>
             <HelpScreenshot
               src="/help/06-session-detail.png"
-              alt="Session detail with task results table and charts"
-              caption="Session detail: results table, completion, time/actions vs optimal."
+              alt="A session's page: the session at a glance, the results table, and how the session was run"
+              caption="A session at a glance, its results, and how it was run."
+            />
+            <HelpScreenshot
+              src="/help/30-session-events.png"
+              alt="The Errors and hesitations tab: each task's line, then its errors and hesitations in the order they happened"
+              caption="Each task's errors and hesitations, on its line and in the order they happened."
             />
             <div>
               <p className="font-medium">Reading the metrics</p>
@@ -774,9 +781,11 @@ function HelpPage() {
               session's tasks on their own: completion, actions, errors,
               hesitations, and ease rating. It does not change the primary
               evaluator's data. The session then shows how far the two of you
-              agreed, including Cohen's kappa on completion. Two careful people
-              rarely log a session identically, and the number shows how much
-              the scores depend on who logged them.
+              agreed, under <em>Agreement</em> in{" "}
+              <em>How the session was run</em>, including Cohen's kappa on
+              completion. Two careful people rarely log a session identically,
+              and the number shows how much the scores depend on who logged
+              them.
             </p>
             <HelpScreenshot
               src="/help/20-corate.png"
@@ -793,9 +802,12 @@ function HelpPage() {
           >
             <p>
               When a session is completed, everyone who took part answers three
-              questions at the top of the session page: what happened that you
-              did not expect, what you would change in the protocol, and what
-              you said or did that may have led the participant.
+              questions on the session page, under the session at a glance:
+              what happened that you did not expect, what you would change in
+              the protocol, and what you said or did that may have led the
+              participant. It stays there, open, until you submit it; after
+              that it folds to one line. An organization owner finds the
+              submitted reflections there, open.
             </p>
             <p>
               Beside the questions is what the session recorded: tasks that
@@ -804,18 +816,24 @@ function HelpPage() {
               observing. Answer from that, not from memory.
             </p>
             <p>
-              Below it, <strong>How the session was run</strong> lists the
-              corrections made while logging: entries undone, tasks reset or
-              revisited, the timer reset, and tasks marked successful with
-              nothing counted. A reset task was attempted twice, so its recorded
-              time and errors describe only the second attempt. Corrections are
-              recorded from the live cockpit; a session run before that shows
-              as not recorded, rather than as clean.
+              Under the results, <strong>How the session was run</strong> sums
+              up each part in one line: the corrections made while logging,
+              notes from observers, agreement with co-raters and events the
+              page captured. Open a line to see it in full.{" "}
+              <em>Corrections</em> opens by itself when a task was reset or
+              marked successful with nothing counted, and the reset task's row
+              is marked <em>reset</em>. Opened from the co-rate page, the page
+              opens <em>Agreement</em>. Corrections are entries undone, tasks
+              reset or revisited, the timer reset, and tasks marked successful
+              with nothing counted. A reset task was attempted twice, so its
+              recorded time and errors describe only the second attempt.
+              Corrections are recorded from the live cockpit; a session run
+              before that shows as not recorded, rather than as clean.
             </p>
             <HelpScreenshot
               src="/help/24-session-run.png"
-              alt="The How the session was run card, listing an undone error and a task that was reset"
-              caption="A reset task was attempted twice; the card says so, because the results table cannot."
+              alt="How the session was run, with Corrections open on a reset task, and lines for observer notes and agreement"
+              caption="A reset task was attempted twice; its line says so, and its row in the table is marked reset."
             />
             <HelpScreenshot
               src="/help/21-reflection.png"
@@ -846,7 +864,8 @@ function HelpPage() {
             icon={<ShieldOff className="h-5 w-5 text-primary" />}
           >
             <p>
-              <strong>Anonymize</strong>, on a completed session you ran,
+              <strong>Anonymize</strong>, in the <em>More actions</em> menu
+              (the three dots) of a completed session you ran,
               replaces the participant's name with a random identifier and
               removes their email, notes, and custom field values. Their age,
               gender, occupation, tech proficiency, and every metric are kept,
@@ -1048,7 +1067,7 @@ function HelpPage() {
                 <em>I didn’t catch it</em>, 0 and a blank are not the same. A 0
                 is a number the participant entered. <em>I didn’t catch it</em>{" "}
                 says they could not read the value. A blank means they never
-                filled the field. The <em>Questions</em> tab of the session shows
+                filled the field. The <em>Answers</em> tab of the session shows
                 the number, <em>Didn’t catch it</em> or <em>Blank</em>, and the
                 export has an <code>answer_state</code> column that says{" "}
                 <code>answered</code>, <code>not_understood</code> or{" "}

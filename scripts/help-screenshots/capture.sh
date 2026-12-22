@@ -129,16 +129,14 @@ if want 05; then
 fi
 
 if want 06; then
-  visit "/sessions/tr-s1?as=bruno" "Task Results"
-  charts_grow
-  scroll_to_text "Task Results" 16
+  visit "/sessions/tr-s1?as=bruno" "Succeeded"
   shoot 06-session-detail.png
 fi
 
 if want 07; then
-  visit "/sessions/tr-s1?as=bruno" "Task Results"
-  open_tab "SUS"
-  scroll_to_text "Task Results" 16
+  visit "/sessions/tr-s1?as=bruno" "Succeeded"
+  open_tab "Questionnaires"
+  scroll_to_text "Tasks" 16
   shoot 07-session-sus.png
 fi
 
@@ -228,8 +226,9 @@ if want 21; then
 fi
 
 if want 22; then
-  visit "/sessions/s1?as=bruno" "Anonymize"
-  $AB find role button click --name "Anonymize" --exact >/dev/null
+  visit "/sessions/s1?as=bruno" "Edit Data"
+  $AB find role button click --name "More actions" --exact >/dev/null
+  $AB find role menuitem click --name "Anonymize" --exact >/dev/null
   $AB wait --text "Anonymize this participant?" >/dev/null
   settle
   shoot 22-anonymize.png
@@ -276,7 +275,7 @@ if want 27; then
 fi
 
 if want 28; then
-  visit "/sessions/tr-s1?as=bruno" "Task Results"
+  visit "/sessions/tr-s1?as=bruno" "Succeeded"
   # The badge's name ends in the date, so the name is matched in part.
   $AB find role button click --name "Consent accepted" >/dev/null
   $AB wait --text "Text the participant accepted" >/dev/null
@@ -287,4 +286,11 @@ fi
 if want 29; then
   visit "/?as=filipa" "First steps"
   shoot 29-first-steps.png
+fi
+
+if want 30; then
+  visit "/sessions/tr-s1?as=bruno" "Succeeded"
+  open_tab "Errors and hesitations"
+  scroll_to_text "Tasks" 16
+  shoot 30-session-events.png
 fi

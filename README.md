@@ -4,7 +4,7 @@
 
 Avalux is an open, self-hostable web platform for moderated usability testing. It integrates the complete moderated-testing pipeline that evaluators otherwise assemble from stopwatches, spreadsheets, and questionnaire tools: reusable test protocols, a live evaluator cockpit for structured per-task logging, a participant client that runs on the participant's own device and stays synchronized in real time, standardized post-session instruments, and automatic analysis and reporting. Around that sits a teaching layer for running the method with a class: heuristic inspection before testing, instructor review of a protocol, consent, co-rating, reflection, and a view of what every team has produced. A hosted instance runs at [avalux.pt](https://avalux.pt).
 
-![A session in Avalux: the result of each task, a timeline of its errors and hesitations, and charts](public/help/06-session-detail.png)
+![A session in Avalux: the session at a glance, the result of each task, and how the session was run](public/help/06-session-detail.png)
 
 The study and the people in the pictures are invented.
 

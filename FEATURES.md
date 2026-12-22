@@ -623,6 +623,13 @@ nobody to pick. Help section 1, "First Steps", explains it, with picture 29; the
 other sections moved down one. No migration: the steps are worked out from the
 templates, sessions, links and organizations the user already reads.
 
+### P3.23 Session page in the order of a visit (BUILT, not published)
+A glance at the top: tasks succeeded, errors, hesitations, SUS and the session's tape.
+The reflection stays first and open until it is submitted, then folds to one line.
+Five tabs (Tasks, Errors and hesitations, Answers, Questionnaires, Charts); NASA-TLX and UEQ-S answers are no longer out of reach in a study without SUS.
+"How the session was run" sits under the results, one line per part, each opening to its details.
+Anonymize and delete moved to a "More actions" menu. No migration; help section "Analytics" and pictures 06 and 30.
+
 ## Backlog (candidate features, ranked 2026-07-15)
 
 1. **Inter-rater reliability mode — SHIPPED** — a co-rater scores a
