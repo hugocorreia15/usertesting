@@ -65,6 +65,10 @@ function acceptedOf(
     .map((answer) => ({ answer, cap: question.accepted[answer] }));
 }
 
+/** A question that is in the draft twice counts once, as it was first. */
+const oncePerField = (draft: ScreeningDraft): ScreeningDraft =>
+  draft.filter((q, i) => draft.findIndex((other) => other.fieldId === q.fieldId) === i);
+
 /** The largest value of the int columns that hold limits. */
 const MAX_LIMIT = 2_147_483_647;
 
@@ -77,7 +81,7 @@ export function screeningProblems(
   const errors = new Set<string>();
   const notes: string[] = [];
 
-  for (const question of draft) {
+  for (const question of oncePerField(draft)) {
     const field = fields.find((f) => f.id === question.fieldId);
     if (!field) {
       errors.add("A question you chose is no longer in this template. Stop asking it.");
@@ -94,8 +98,13 @@ export function screeningProblems(
       errors.add(`Accept at least one answer to “${field.label}”, or stop asking it.`);
       continue;
     }
-    if (accepted.some(({ cap }) => cap !== null && !isLimit(cap))) {
-      errors.add("A limit must be a whole number of 1 or more.");
+    for (const { cap } of accepted) {
+      if (cap === null || isLimit(cap)) continue;
+      errors.add(
+        cap > MAX_LIMIT
+          ? "That limit is too large."
+          : "A limit must be a whole number of 1 or more.",
+      );
     }
     if (accepted.length === answersOf(field).length && accepted.every(({ cap }) => cap === null)) {
       notes.push(
@@ -112,7 +121,7 @@ export function acceptedAnswerRows(
   fields: TemplateParticipantField[],
   invitationId: string,
 ): { invitation_id: string; field_id: string; answer: string; cap: number | null }[] {
-  return draft.flatMap((question) => {
+  return oncePerField(draft).flatMap((question) => {
     const field = fields.find((f) => f.id === question.fieldId);
     if (!field) return [];
     return acceptedOf(question, field).map((row) => ({
@@ -148,7 +157,7 @@ export function mergeScreeningValues(
 ): { field_id: string; value: string }[] {
   return [
     ...custom.filter((v) => !screeningFieldIds.includes(v.field_id)),
-    ...screeningFieldIds
+    ...[...new Set(screeningFieldIds)]
       .filter((id) => answers[id])
       .map((id) => ({ field_id: id, value: answers[id] })),
   ];
@@ -187,21 +196,29 @@ export function joinStep({
   templateFields,
   admitted,
   refusal,
+  holdsPlace,
 }: {
   invitation: Pick<SessionInvitation, "screening_field_ids" | "max_responses" | "response_count">;
-  templateFields: Pick<TemplateParticipantField, "id" | "field_type">[];
+  templateFields: Pick<TemplateParticipantField, "id" | "field_type" | "options">[];
   admitted: boolean;
   refusal: RefusalOutcome | null;
+  /** Their Join was already admitted, so the count includes them. */
+  holdsPlace: boolean;
 }): JoinStep {
   if (refusal) return { kind: "refused", outcome: refusal };
 
-  const asksSomethingGone = (invitation.screening_field_ids ?? []).some(
-    (id) => !templateFields.some((f) => f.id === id && f.field_type === "select"),
+  // One answer is enough: the database still admits on it.
+  const cannotBeAsked = (invitation.screening_field_ids ?? []).some(
+    (id) =>
+      !templateFields.some(
+        (f) => f.id === id && f.field_type === "select" && f.options?.some((o) => o !== ""),
+      ),
   );
-  if (asksSomethingGone) return { kind: "unavailable" };
+  if (cannotBeAsked) return { kind: "unavailable" };
 
   // A full link of the old kind is already inactive, so it never gets here.
   if (
+    !holdsPlace &&
     takesPlaceFirst(invitation) &&
     invitation.max_responses !== null &&
     invitation.response_count >= invitation.max_responses

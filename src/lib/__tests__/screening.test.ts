@@ -96,11 +96,17 @@ describe("screeningProblems", () => {
   });
 
   it("wants limits to be whole numbers the database can hold", () => {
-    for (const cap of [0, -1, 2.5, NaN, Infinity, 2147483648, 1e21])
+    for (const cap of [0, -1, 2.5, NaN])
       expect(screeningProblems([{ fieldId: "tf1", accepted: { "Every day": cap } }], fields).errors)
         .toEqual([LIMIT_ERROR]);
     expect(screeningProblems([{ fieldId: "tf1", accepted: { "Every day": 2147483647 } }], fields).errors)
       .toEqual([]);
+  });
+
+  it("says when a limit is too large", () => {
+    for (const cap of [2147483648, 1e21, Infinity])
+      expect(screeningProblems([{ fieldId: "tf1", accepted: { "Every day": cap } }], fields).errors)
+        .toEqual(["That limit is too large."]);
   });
 
   it("says the limit message once however many limits are wrong", () => {
@@ -132,6 +138,12 @@ describe("screeningProblems", () => {
     });
     expect(screeningProblems([{ fieldId: "tf1", accepted: { "": null } }], messy).errors)
       .toEqual(["Accept at least one answer to “Rides”, or stop asking it."]);
+  });
+
+  it("counts a question that is in the draft twice only once", () => {
+    const question = { fieldId: "tf1", accepted: { "Every day": null, "Every week": null, "Hardly ever": null } };
+    expect(screeningProblems([question, question], fields).notes).toHaveLength(1);
+    expect(screeningProblems([question, { fieldId: "tf1", accepted: {} }], fields).errors).toEqual([]);
   });
 
   it("reports every faulty question, in the order of the draft", () => {
@@ -189,6 +201,14 @@ describe("acceptedAnswerRows", () => {
     expect(acceptedAnswerRows([{ fieldId: "tf1", accepted: {} }], odd, "inv1")).toEqual([]);
   });
 
+  it("writes one set of rows for a field that is in the draft twice", () => {
+    const draft: ScreeningDraft = [
+      { fieldId: "tf1", accepted: { "Every day": 2 } },
+      { fieldId: "tf1", accepted: { "Every day": 5, "Every week": null } },
+    ];
+    expect(acceptedAnswerRows(draft, fields, "inv1")).toEqual([row("Every day", 2)]);
+  });
+
   it("writes nothing for a field that is gone or no longer Single Choice", () => {
     const draft: ScreeningDraft = [
       { fieldId: "gone", accepted: { Yes: null } },
@@ -228,6 +248,26 @@ describe("values of an admitted person", () => {
     ).toEqual([{ field_id: "tf2", value: "Android" }, { field_id: "tf1", value: "Every day" }]);
   });
 
+  it("gives a repeated question one value", () => {
+    expect(mergeScreeningValues([], { tf1: "Every day" }, ["tf1", "tf1"]))
+      .toEqual([{ field_id: "tf1", value: "Every day" }]);
+  });
+
+  it("ignores an answer to a question the link does not ask", () => {
+    expect(mergeScreeningValues([], { tf1: "Every day", tf2: "Android" }, ["tf1"]))
+      .toEqual([{ field_id: "tf1", value: "Every day" }]);
+  });
+
+  it("drops a typed value of a screened field that has no screening answer", () => {
+    expect(
+      mergeScreeningValues(
+        [{ field_id: "tf1", value: "Every week" }, { field_id: "tf2", value: "Android" }],
+        {},
+        ["tf1"],
+      ),
+    ).toEqual([{ field_id: "tf2", value: "Android" }]);
+  });
+
   it("adds nothing for a question without an answer", () => {
     expect(mergeScreeningValues([], {}, ["tf1"])).toEqual([]);
   });
@@ -241,13 +281,18 @@ it("counts who joined with each accepted answer", () => {
 describe("joinStep", () => {
   type Input = Parameters<typeof joinStep>[0];
   const inv: Input["invitation"] = { screening_field_ids: ["tf1"], max_responses: 12, response_count: 3 };
-  const bus: Input["templateFields"][number] = { id: "tf1", field_type: "select" };
+  const bus: Input["templateFields"][number] = {
+    id: "tf1",
+    field_type: "select",
+    options: ["Every day", "Hardly ever"],
+  };
   const step = (
     i: Input["invitation"],
     f: Input["templateFields"] = [bus],
     admitted = false,
     refusal: RefusalOutcome | null = null,
-  ) => joinStep({ invitation: i, templateFields: f, admitted, refusal });
+    holdsPlace = false,
+  ) => joinStep({ invitation: i, templateFields: f, admitted, refusal, holdsPlace });
 
   it("goes to the questions, then the details", () => {
     expect(step({ ...inv, screening_field_ids: [], max_responses: null }, [])).toEqual({ kind: "details" });
@@ -265,9 +310,36 @@ describe("joinStep", () => {
   });
 
   it("is unavailable when a question cannot be asked", () => {
-    expect(step(inv, [{ id: "tf2", field_type: "select" }])).toEqual({ kind: "unavailable" });
-    expect(step(inv, [{ id: "tf1", field_type: "text" }])).toEqual({ kind: "unavailable" });
+    expect(step(inv, [{ ...bus, id: "tf2" }])).toEqual({ kind: "unavailable" });
+    expect(step(inv, [{ ...bus, field_type: "text" }])).toEqual({ kind: "unavailable" });
     expect(step({ ...inv, response_count: 12 }, [])).toEqual({ kind: "unavailable" });
+  });
+
+  it("is unavailable when a question has nothing to pick", () => {
+    for (const options of [null, [], [""]])
+      expect(step(inv, [{ ...bus, options }])).toEqual({ kind: "unavailable" });
+  });
+
+  it("still asks a question with one answer, which the database admits on", () => {
+    expect(step(inv, [{ ...bus, options: ["", "Every day"] }])).toEqual({ kind: "screening" });
+  });
+
+  it("never tells somebody who holds a place that the link is full", () => {
+    const full = { ...inv, response_count: 12 };
+    expect(step(full, [bus], true)).toEqual({ kind: "full" });
+    expect(step(full, [bus], true, null, true)).toEqual({ kind: "details" });
+    expect(step({ ...full, screening_field_ids: [] }, [], false, null, true)).toEqual({ kind: "details" });
+  });
+
+  it("keeps a refusal and a missing question ahead of a held place", () => {
+    expect(step(inv, [bus], true, "closed", true)).toEqual({ kind: "refused", outcome: "closed" });
+    expect(step(inv, [], true, null, true)).toEqual({ kind: "unavailable" });
+  });
+
+  it("fills a screened link for one person", () => {
+    const one = { ...inv, max_responses: 1, response_count: 0 };
+    expect(step(one)).toEqual({ kind: "screening" });
+    expect(step({ ...one, response_count: 1 })).toEqual({ kind: "full" });
   });
 
   it("puts a refusal before everything else", () => {
@@ -291,6 +363,7 @@ describe("kinds of link", () => {
     expect(isSharedLink(link(1))).toBe(false);
     expect(isSharedLink(link(null, []))).toBe(true);
     expect(isSharedLink(link(1, ["tf1"]))).toBe(true);
+    expect(isSharedLink(link(12, []))).toBe(true);
   });
 
   it("takes the place first only when screened or capped above one", () => {
@@ -299,5 +372,6 @@ describe("kinds of link", () => {
     expect(takesPlaceFirst(link(1, []))).toBe(false);
     expect(takesPlaceFirst(link(12, []))).toBe(true);
     expect(takesPlaceFirst(link(null, ["tf1"]))).toBe(true);
+    expect(takesPlaceFirst(link(1, ["tf1"]))).toBe(true);
   });
 });
