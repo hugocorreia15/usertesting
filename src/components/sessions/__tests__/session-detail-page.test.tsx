@@ -923,7 +923,7 @@ describe("the session page", () => {
     renderPage();
     expect(figure("Errors")).toBe("3");
     // The tape draws what was logged: one error and one hesitation.
-    expect(within(glance()).getByText("1 error, 1 hesitation")).toBeTruthy();
+    expect(within(glance()).getByText("1 error, 1 hesitation logged")).toBeTruthy();
   });
 
   it("has no glance before the session is completed", () => {

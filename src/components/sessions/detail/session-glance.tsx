@@ -38,7 +38,7 @@ export function SessionGlance({
   const measured = taskResults.filter((r) => !r.template_tasks.is_practice);
 
   return (
-    <section aria-label="Session at a glance" className="rounded-xl border bg-card px-5 py-4 shadow-sm">
+    <section aria-label="Session at a glance" className="rounded-xl border bg-card px-6 py-4 shadow-sm">
       <dl className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
         <Figure term="Succeeded">
           {glance.succeeded}

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { timelinePosition, effectiveDuration } from "../event-timeline";
+import { render } from "@testing-library/react";
+import { EventTimeline, timelinePosition, effectiveDuration } from "../event-timeline";
 
 describe("timelinePosition", () => {
   it("places events proportionally", () => {
@@ -33,5 +34,22 @@ describe("effectiveDuration", () => {
   it("falls back to a non-zero floor with no data", () => {
     expect(effectiveDuration(null, [])).toBe(1);
     expect(effectiveDuration(0, [{ t: null }])).toBe(1);
+  });
+});
+
+describe("EventTimeline", () => {
+  it("names each mark on hover in plain punctuation", () => {
+    const { container } = render(
+      <EventTimeline
+        durationSeconds={60}
+        errors={[{ t: 40, label: "Wrong control" }, { t: 50 }]}
+        hesitations={[{ t: 12, label: "Scrolled the schedule" }]}
+      />,
+    );
+    expect([...container.querySelectorAll("title")].map((t) => t.textContent)).toEqual([
+      "Hesitation @ 12.0s: Scrolled the schedule",
+      "Error @ 40.0s: Wrong control",
+      "Error @ 50.0s",
+    ]);
   });
 });

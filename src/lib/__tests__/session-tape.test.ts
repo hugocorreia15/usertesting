@@ -38,7 +38,7 @@ describe("buildTape", () => {
     ]);
     expect(untimed.marks).toEqual([]);
     expect(untimed).toMatchObject({ errors: 2, hesitations: 1, unplaced: 3 });
-    expect(describeTape(untimed)).toBe("2 errors, 1 hesitation (3 without a time)");
+    expect(describeTape(untimed)).toBe("2 errors, 1 hesitation logged (3 without a time)");
   });
 
   it("keeps a mark at second zero of a task that was timed", () => {

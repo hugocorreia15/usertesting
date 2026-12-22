@@ -90,5 +90,5 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 export function describeTape(tape: SessionTape): string {
   if (tape.errors + tape.hesitations === 0) return "No errors or hesitations logged";
   const said = `${count(tape.errors, "error", "errors")}, ${count(tape.hesitations, "hesitation", "hesitations")}`;
-  return tape.unplaced > 0 ? `${said} (${tape.unplaced} without a time)` : said;
+  return tape.unplaced > 0 ? `${said} logged (${tape.unplaced} without a time)` : `${said} logged`;
 }
