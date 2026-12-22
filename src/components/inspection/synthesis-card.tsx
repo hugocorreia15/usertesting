@@ -235,13 +235,11 @@ export function SynthesisCard({
   const retry = failed
     ? {
         waiting: names === "loading",
-        run: () => {
-          pressed.current = true;
-          void readAgain();
-        },
+        run: () => void readAgain(),
       }
     : null;
-  // The button goes away once a new try works, and would take the focus with it.
+  // The card's button goes away once a new try works, and would take the focus
+  // with it. After the one in the dialog, the dialog keeps the focus itself.
   useLayoutEffect(() => {
     if (failed || !pressed.current) return;
     pressed.current = false;
@@ -362,7 +360,15 @@ export function SynthesisCard({
             <p role="alert" className="text-xs text-destructive">
               {NAMES_UNKNOWN[unknown]}
             </p>
-            {retry && <TryAgain {...retry} />}
+            {retry && (
+              <TryAgain
+                waiting={retry.waiting}
+                run={() => {
+                  pressed.current = true;
+                  retry.run();
+                }}
+              />
+            )}
           </div>
         )}
 

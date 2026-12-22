@@ -127,7 +127,8 @@ function cap(text: string, max: number): string {
  */
 function inline(text: string): string {
   return text
-    .replace(/[\\`<*_~$]|&(?=#?\w+;)/g, "\\$&")
+    // "_" inside a word, as in ERR_SYNC_402, is no emphasis.
+    .replace(/[\\`<*~$]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|&(?=#?\w+;)/gu, "\\$&")
     .replace(/\]\(/g, "]\\(")
     .replace(/(#|\bGH-)(?=\d)/gi, "$1\u200b");
 }

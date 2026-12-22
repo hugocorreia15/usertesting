@@ -298,8 +298,8 @@ describe("issue draft", () => {
   });
 
   it("written text adds no emphasis, strike-through or formula, and the title keeps its own form", () => {
-    const written = "*a* _b_ ~c~ $d$ ERR_1";
-    const escaped = "\\*a\\* \\_b\\_ \\~c\\~ \\$d\\$ ERR\\_1";
+    const written = "*a* _b_ ~c~ $d$ a__b save_ ERR_SYNC_402 ação_é";
+    const escaped = "\\*a\\* \\_b\\_ \\~c\\~ \\$d\\$ a\\_\\_b save\\_ ERR_SYNC_402 ação_é";
     const facts = issueFacts(predicted({ title: written }), context({ studyName: written }));
     const { url, draft } = githubIssue(target, facts, []);
     expect(draft.body).toContain(`**Study:** ${escaped}`);

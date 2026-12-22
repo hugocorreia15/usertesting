@@ -343,6 +343,26 @@ describe("SynthesisCard issues", () => {
     expect(document.activeElement).not.toBe(document.body);
   });
 
+  it("keeps the keyboard in the dialog after trying again from there", async () => {
+    const view = renderCard();
+    // Opening reads again, and this time it fails.
+    study(SESSIONS, { isError: true });
+    fireEvent.click(issueButtons()[1]);
+    const dialog = screen.getByRole("dialog");
+    const again = await within(dialog).findByRole("button", { name: "Try again" });
+    again.focus();
+    let finish = () => {};
+    mocks.read.refetch.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    fireEvent.click(again);
+    expect(document.activeElement).toBe(again);
+
+    study(SESSIONS);
+    await act(async () => finish());
+    view.rerender(card());
+    expect(within(dialog).queryByRole("button", { name: "Try again" })).toBeNull();
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  });
+
   it("reads the names again on opening, and shows no text until they are in", async () => {
     let finish = () => {};
     mocks.read.refetch.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));

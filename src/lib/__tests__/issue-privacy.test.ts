@@ -254,6 +254,15 @@ describe("redactPersonal", () => {
     },
   );
 
+  it.each([
+    "Aluno1", "Aluna2", "Student4", "Estudante3", "Tester2", "Guest5", "Group6", "Grupo7", "User8", "Utilizador9",
+  ])("replaces the code %s as a whole, and keeps its word in a sentence", (code) => {
+    const word = code.slice(0, -1);
+    const text = `The ${word} and one more ${word.toLowerCase()} gave up`;
+    expect(redactPersonal(text, [code])).toEqual({ text, removed: 0 });
+    expect(redactPersonal(`${code} gave up`, [code])).toEqual({ text: "[name removed] gave up", removed: 1 });
+  });
+
   it("still replaces an anonymized participant's label", () => {
     expect(redactPersonal("Participant-1add23 gave up", ["Participant-1add23"]).text).toBe("[name removed] gave up");
   });

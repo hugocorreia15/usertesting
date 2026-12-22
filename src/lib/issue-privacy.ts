@@ -122,7 +122,8 @@ function fold(text: string): { folded: string; origin: number[] } {
 const GENERIC = new Set(
   [
     "participant", "participante", "anonymous", "anónimo", "hidden", "user",
-    "utilizador", "test", "teste", "session", "sessão",
+    "utilizador", "test", "teste", "tester", "session", "sessão", "guest",
+    "student", "estudante", "aluno", "aluna", "group", "grupo",
   ].map((word) => word.normalize("NFC")),
 );
 
