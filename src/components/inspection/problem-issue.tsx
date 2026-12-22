@@ -25,7 +25,10 @@ export interface ProblemIssueProps {
   saving: boolean;
   /** Null removes the link. The caller reports errors. */
   onSaveLink: (url: string | null) => void;
-  /** Why the dialog cannot be opened yet. Shown as the opener's tooltip. */
+  /**
+   * Why no text may be shown or sent. The opener shows it as its tooltip, and a
+   * dialog already open shows it in place of the text.
+   */
   disabledReason?: string | null;
 }
 
@@ -151,11 +154,12 @@ export function ProblemIssue({
         {/* Only this part scrolls, so Close stays in view. It reaches the dialog's edges. */}
         <div className="-mx-6 -mb-6 min-h-0 space-y-4 overflow-y-auto px-6 pb-6">
           <DialogDescription className="text-center sm:text-left">
-            {target.kind === "github"
-              ? "Check the text, then open it on GitHub. You can still edit it there before you submit it."
-              : "Check the text, then copy it into your tracker."}
+            {disabledReason ||
+              (target.kind === "github"
+                ? "Check the text, then open it on GitHub. You can still edit it there before you submit it."
+                : "Check the text, then copy it into your tracker.")}
           </DialogDescription>
-          <IssueToSend facts={facts} people={people} target={target} />
+          {!disabledReason && <IssueToSend facts={facts} people={people} target={target} />}
           <IssueAddress target={target} linked={linked} linkedUrl={linkedUrl} saving={saving} onSaveLink={onSaveLink} />
         </div>
       </DialogContent>

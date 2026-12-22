@@ -392,6 +392,24 @@ describe("waiting for the participants", () => {
     fireEvent.click(button(MANAGE));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("takes the text and the ways to send it out of a dialog already open", () => {
+    const view = open();
+    expect(preview()).toBeTruthy();
+
+    view.rerender(element({ disabledReason: REASON }));
+    expect(screen.queryByRole("region", { name: "What will be sent" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open on GitHub" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy text" })).toBeNull();
+    expect(dialogText()).toContain(REASON);
+    expect(dialogText()).not.toContain(facts().title);
+    // An issue submitted before can still be linked.
+    expect(field()).toBeTruthy();
+
+    view.rerender(element({ disabledReason: null }));
+    expect(preview()).toBeTruthy();
+    expect(dialogText()).not.toContain(REASON);
+  });
 });
 
 it("keeps Close out of the part that scrolls", () => {

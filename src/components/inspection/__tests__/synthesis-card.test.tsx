@@ -191,6 +191,61 @@ describe("SynthesisCard issues", () => {
     expect(openTestProblem()).toContain("[name removed]");
   });
 
+  const HIDDEN =
+    "Some participants of this study are not visible to you, so their names can't be checked. " +
+    "Ask a teammate who ran the sessions, or your instructor, to open the issue.";
+  const CUT = "This study has too many sessions to check every participant's name, so issues can't be opened here.";
+  const expectNoIssue = (reason: string) => {
+    for (const button of issueButtons()) {
+      expect(isWaiting(button)).toBe(true);
+      fireEvent.click(button);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
+    expect(screen.getByRole("alert").textContent).toBe(reason);
+  };
+
+  it.each([
+    ["completed", {}],
+    ["pilot", { is_pilot: true }],
+    ["unfinished", { status: "in_progress" }],
+  ])("offers no issue while a %s session's participant is hidden from the reader", (_, over) => {
+    mocks.sessions = {
+      data: [...SESSIONS, session("s5", { participant_id: "hidden", ...over })],
+      isError: false,
+    };
+    renderCard({ problems: [predicted({ issue_url: "https://github.com/acme/ticket-app/issues/3" })] });
+    expect(issueButtons()).toHaveLength(1);
+    expectNoIssue(HIDDEN);
+    expect(screen.getByRole("link", { name: "Issue #3" })).toBeTruthy();
+  });
+
+  it("is not held back by an anonymized participant, or a session without one", () => {
+    mocks.sessions = {
+      data: [
+        session("s1", { participant_id: "a", participants: { name: "Participant-3f9a2c" } }),
+        session("s2", { participant_id: null }),
+      ],
+      isError: false,
+    };
+    renderCard();
+    expect(issueButtons().map(isWaiting)).toEqual([false, false]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  const many = (count: number) => Array.from({ length: count }, (_, i) => session(`n${i}`));
+
+  it("takes the names as incomplete at the server's row limit", () => {
+    mocks.sessions = { data: many(1000), isError: false };
+    renderCard({ problems: [] });
+    expectNoIssue(CUT);
+  });
+
+  it("offers the issue one session short of the row limit", () => {
+    mocks.sessions = { data: many(999), isError: false };
+    renderCard({ problems: [] });
+    expect(issueButtons().map(isWaiting)).toEqual([false]);
+  });
+
   it("keeps the address on the right problem, of either kind", () => {
     renderCard();
     fireEvent.click(issueButtons()[0]);

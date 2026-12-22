@@ -46,17 +46,41 @@ interface SessionChip {
   label: string;
 }
 
-/** The names an issue must not carry, or why they are not known yet. */
-type Names = readonly string[] | "loading" | "failed";
+/** The names an issue must not carry, or why they are not all known. */
+type Names = readonly string[] | "loading" | "failed" | "hidden" | "cut";
 
-const NAMES_LOADING = "Loading the study's participants...";
-const NAMES_FAILED =
-  "Could not load the study's participants, so issues can't be opened yet. Reload the page.";
+/** Why no issue can be opened. All but the first are also a line in the card. */
+const NAMES_UNKNOWN = {
+  loading: "Loading the study's participants...",
+  failed: "Could not load the study's participants, so issues can't be opened yet. Reload the page.",
+  hidden:
+    "Some participants of this study are not visible to you, so their names can't be checked. " +
+    "Ask a teammate who ran the sessions, or your instructor, to open the issue.",
+  cut: "This study has too many sessions to check every participant's name, so issues can't be opened here.",
+};
+
+/** The most rows the server returns (`max_rows`). A list this long may be cut. */
+const ROW_LIMIT = 1000;
+
+/**
+ * Every session's participant, pilots and unfinished ones too. Names already
+ * held stay good when a later read fails.
+ */
+function participantNames(
+  sessions: { participant_id?: string | null; participants: { name: string | null } | null }[] | undefined,
+  failed: boolean,
+): Names {
+  if (!sessions) return failed ? "failed" : "loading";
+  // A participant the reader may not see comes back as no participant at all.
+  if (sessions.some((s) => s.participant_id && !s.participants)) return "hidden";
+  if (sessions.length >= ROW_LIMIT) return "cut";
+  return sessions.flatMap((s) => (s.participants?.name ? [s.participants.name] : []));
+}
 
 /**
  * One problem's way to an issue. Each row saves on its own, so that one save
- * does not look like another. Without the participants' names the text cannot
- * be checked, so until they are read nothing can be opened.
+ * does not look like another. Without every participant's name the text cannot
+ * be checked, so then nothing can be opened.
  */
 function RowIssue({
   issueRef,
@@ -100,7 +124,7 @@ function RowIssue({
         linkedUrl={linkedUrl}
         saving={link.isPending}
         onSaveLink={save}
-        disabledReason={names === "loading" ? NAMES_LOADING : names === "failed" ? NAMES_FAILED : null}
+        disabledReason={typeof names === "string" ? NAMES_UNKNOWN[names] : null}
       />
     </div>
   );
@@ -149,13 +173,7 @@ export function SynthesisCard({
     outcomes: problems.map((p) => p.test_outcome),
     testOnlyCount: testProblems.length,
   });
-  // Every session's participant, pilots and unfinished ones too. Names already
-  // held stay good when a later read fails, and an open dialog stays open.
-  const names: Names = sessions
-    ? sessions.flatMap((s) => (s.participants?.name ? [s.participants.name] : []))
-    : sessionsFailed
-      ? "failed"
-      : "loading";
+  const names = participantNames(sessions, sessionsFailed);
   const issueContext: IssueContext = {
     studyName: study.name,
     detailsUrl: `${window.location.origin}/inspections/${inspectionId}`,
@@ -259,9 +277,9 @@ export function SynthesisCard({
           </p>
         </div>
 
-        {names === "failed" && (
+        {typeof names === "string" && names !== "loading" && (
           <p role="alert" className="text-xs text-destructive">
-            {NAMES_FAILED}
+            {NAMES_UNKNOWN[names]}
           </p>
         )}
 
