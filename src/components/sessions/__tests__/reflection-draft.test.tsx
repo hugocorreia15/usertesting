@@ -1,0 +1,250 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { SessionReflection } from "@/types";
+
+/**
+ * The reflection form with its real hooks over an in-memory table, so that a
+ * save can be held in flight and the refetch that follows it is the real one.
+ * The study is the invented transit ticket app.
+ */
+type Outcome = { error: { message: string } | null };
+
+const db = vi.hoisted(() => ({
+  row: null as Record<string, unknown> | null,
+  version: 0,
+  /** Writes and submissions not yet answered, oldest first. */
+  waiting: [] as ((fail?: string) => void)[],
+  submitted: null as Record<string, unknown> | null,
+  write(values: Record<string, unknown>) {
+    db.version += 1;
+    db.row = {
+      id: "r1",
+      session_id: "s1",
+      user_id: "u1",
+      submitted_at: null,
+      ...db.row,
+      ...values,
+      updated_at: `2026-03-02T10:00:${String(db.version).padStart(2, "0")}Z`,
+    };
+  },
+  held(run: () => void) {
+    return new Promise<Outcome>((resolve) => {
+      db.waiting.push((fail) => {
+        if (!fail) run();
+        resolve({ error: fail ? { message: fail } : null });
+      });
+    });
+  },
+}));
+
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          order: async () => ({ data: db.row ? [{ ...db.row }] : [], error: null }),
+        }),
+      }),
+      insert: (values: Record<string, unknown>) => db.held(() => db.write(values)),
+      update: (values: Record<string, unknown>) => ({
+        eq: () => db.held(() => db.write(values)),
+      }),
+    }),
+    rpc: () =>
+      db.held(() => {
+        db.submitted = { ...db.row };
+        db.write({ submitted_at: "2026-03-02T11:00:00Z" });
+      }),
+  },
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
+vi.mock("@/components/help/help-button", () => ({ HelpButton: () => null }));
+
+import { ReflectionCard } from "../reflection-card";
+import { useSessionReflections } from "@/hooks/use-reflections";
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+});
+
+const SURPRISED = "What happened that you did not expect?";
+const CHANGE = "What would you change in the protocol before the next session?";
+const LED = "What did you say or do that may have led the participant?";
+
+const STORED = {
+  surprised: "Buying a ticket took three tries.",
+  protocol_change: "Say which zone the ticket is for.",
+  may_have_led: "I pointed at the map once.",
+};
+
+function Card() {
+  const { data } = useSessionReflections("s1");
+  if (!data) return null;
+  return (
+    <ReflectionCard
+      sessionId="s1"
+      sessionOwnerId="u1"
+      standing={{ tookPart: true, mine: (data[0] as SessionReflection) ?? null, others: [], owed: !data[0]?.submitted_at }}
+      taskResults={[]}
+      observerNotes={[]}
+    />
+  );
+}
+
+let client: QueryClient;
+const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 20)));
+
+async function open() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Card />
+    </QueryClientProvider>,
+  );
+  await screen.findByLabelText(SURPRISED);
+}
+
+const field = (label: string) => screen.getByLabelText(label) as HTMLTextAreaElement;
+const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
+const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+const click = async (name: string) => {
+  fireEvent.click(button(name));
+  await settle();
+};
+async function answer(fail?: string) {
+  await act(async () => db.waiting.shift()!(fail));
+  await settle();
+}
+/** Another tab, or a colleague's machine, wrote the draft; this page refetches. */
+async function refetch(values: Record<string, unknown>) {
+  db.write(values);
+  await act(() => client.refetchQueries());
+  await settle();
+}
+
+beforeEach(() => {
+  cleanup();
+  db.row = null;
+  db.version = 0;
+  db.waiting = [];
+  db.submitted = null;
+});
+
+describe("saving a reflection draft", () => {
+  it("keeps text typed while the save is on its way, still unsaved", async () => {
+    db.write(STORED);
+    await open();
+    type(SURPRISED, "Buying a ticket took four tries.");
+    await click("Save draft");
+    type(SURPRISED, "Buying a ticket took four tries. The zone list confused them.");
+    await answer();
+
+    expect(field(SURPRISED).value).toBe("Buying a ticket took four tries. The zone list confused them.");
+    expect(button("Save draft").disabled).toBe(false);
+  });
+
+  it("keeps it on the first save too, when there was no draft before", async () => {
+    await open();
+    type(SURPRISED, "Buying a ticket took four tries.");
+    await click("Save draft");
+    type(CHANGE, "Name the zone in the task.");
+    await answer();
+
+    expect(field(SURPRISED).value).toBe("Buying a ticket took four tries.");
+    expect(field(CHANGE).value).toBe("Name the zone in the task.");
+    expect(button("Save draft").disabled).toBe(false);
+  });
+
+  it("keeps an edit that goes back to the earlier text while the save is on its way", async () => {
+    db.write(STORED);
+    await open();
+    type(SURPRISED, "Buying a ticket took four tries.");
+    await click("Save draft");
+    type(SURPRISED, STORED.surprised);
+    await answer();
+
+    expect(field(SURPRISED).value).toBe(STORED.surprised);
+    expect(button("Save draft").disabled).toBe(false);
+  });
+
+  it("takes a newer stored draft only in the fields with no unsaved edit", async () => {
+    db.write(STORED);
+    await open();
+    type(SURPRISED, "Still being typed here.");
+    await refetch({ surprised: "Written in another tab.", may_have_led: "Nothing that I noticed." });
+
+    expect(field(SURPRISED).value).toBe("Still being typed here.");
+    expect(field(LED).value).toBe("Nothing that I noticed.");
+  });
+
+  it("still counts the edit as unsaved after a save that failed", async () => {
+    db.write(STORED);
+    await open();
+    type(SURPRISED, "Buying a ticket took four tries.");
+    await click("Save draft");
+    await answer("Offline");
+    await refetch({ surprised: "Written in another tab." });
+
+    expect(field(SURPRISED).value).toBe("Buying a ticket took four tries.");
+  });
+});
+
+describe("submitting a reflection", () => {
+  const submit = async () => {
+    await click("Submit reflection");
+    await click("Submit");
+  };
+
+  it("locks the fields until what is on screen has been saved and submitted", async () => {
+    db.write(STORED);
+    await open();
+    type(SURPRISED, "Buying a ticket took four tries.");
+    await submit();
+
+    expect(field(SURPRISED).readOnly).toBe(true);
+    await answer(); // the draft
+    expect(field(SURPRISED).readOnly).toBe(true);
+    expect(button("Save draft").disabled).toBe(true);
+    expect(button("Submit reflection").disabled).toBe(true);
+    await answer(); // the submission
+
+    expect(db.submitted).toMatchObject({ ...STORED, surprised: "Buying a ticket took four tries." });
+  });
+
+  it("gives the fields back when the draft cannot be saved", async () => {
+    db.write(STORED);
+    await open();
+    type(SURPRISED, "Buying a ticket took four tries.");
+    await submit();
+    await answer("Offline");
+
+    expect(field(SURPRISED).readOnly).toBe(false);
+    expect(field(SURPRISED).value).toBe("Buying a ticket took four tries.");
+    expect(db.waiting).toHaveLength(0);
+  });
+
+  it("gives the fields back when the submission fails", async () => {
+    db.write(STORED);
+    await open();
+    await submit();
+    expect(field(SURPRISED).readOnly).toBe(true);
+    await answer("Offline");
+
+    expect(field(SURPRISED).readOnly).toBe(false);
+  });
+
+  it("leaves the fields open during a plain Save draft", async () => {
+    db.write(STORED);
+    await open();
+    type(SURPRISED, "Buying a ticket took four tries.");
+    await click("Save draft");
+
+    expect(field(SURPRISED).readOnly).toBe(false);
+  });
+});

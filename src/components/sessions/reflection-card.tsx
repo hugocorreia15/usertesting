@@ -46,7 +46,9 @@ const EMPTY: ReflectionAnswers = { surprised: "", protocol_change: "", may_have_
  *
  * The header is one child slot and `CollapsibleContent` the next, in every
  * state, so the form never changes place in the tree: a refetch of the
- * reflections never remounts it and never loses what is being typed.
+ * reflections never remounts it and never loses what is being typed. A newer
+ * stored draft fills only the fields with no unsaved edit, and the fields are
+ * locked while a submission is on its way.
  */
 export function ReflectionCard({
   sessionId,
@@ -197,19 +199,34 @@ function ReflectionForm({
   const submit = useSubmitReflection();
   const [answers, setAnswers] = useState<ReflectionAnswers>(EMPTY);
   const [confirm, setConfirm] = useState(false);
+  // From confirming until the submission fails or the form goes away: what is
+  // submitted is what is on screen, so nothing may be typed in between.
+  const [submitting, setSubmitting] = useState(false);
 
   // Load the stored draft only when the stored version changes. Keying on the
   // object itself would reset the form on every background refetch, such as
   // the one that runs when the window regains focus, and throw away whatever
-  // the student had typed but not yet saved.
+  // the student had typed but not yet saved. A new version also arrives after
+  // your own save, by when you may have typed on, so it only fills the fields
+  // that still hold what was last loaded or sent.
   const loadedVersion = useRef<string | null>(null);
+  const synced = useRef<ReflectionAnswers>(EMPTY);
   useEffect(() => {
     if (!existing || loadedVersion.current === existing.updated_at) return;
     loadedVersion.current = existing.updated_at;
-    setAnswers({
+    const before = synced.current;
+    const stored: ReflectionAnswers = {
       surprised: existing.surprised,
       protocol_change: existing.protocol_change,
       may_have_led: existing.may_have_led,
+    };
+    synced.current = stored;
+    setAnswers((current) => {
+      const next = { ...current };
+      for (const { key } of REFLECTION_PROMPTS) {
+        if (current[key] === before[key]) next[key] = stored[key];
+      }
+      return next;
     });
   }, [existing]);
 
@@ -237,7 +254,9 @@ function ReflectionForm({
     existing.protocol_change !== answers.protocol_change ||
     existing.may_have_led !== answers.may_have_led;
 
-  const saveDraft = (then?: () => void) =>
+  const saveDraft = (then?: () => void) => {
+    const before = synced.current;
+    synced.current = answers;
     save.mutate(
       { sessionId, userId, existingId: existing?.id ?? null, answers },
       {
@@ -245,17 +264,25 @@ function ReflectionForm({
           if (then) then();
           else toast.success("Draft saved. Only you can see it.");
         },
-        onError: (e: unknown) =>
-          toast.error(e instanceof Error ? e.message : "Could not save"),
+        onError: (e: unknown) => {
+          // Nothing was stored, so what was sent is still unsaved.
+          if (synced.current === answers) synced.current = before;
+          setSubmitting(false);
+          toast.error(e instanceof Error ? e.message : "Could not save");
+        },
       },
     );
+  };
 
   const doSubmit = () => {
+    setSubmitting(true);
     const send = () =>
       submit.mutate(sessionId, {
         onSuccess: () => toast.success("Reflection submitted"),
-        onError: (e: unknown) =>
-          toast.error(e instanceof Error ? e.message : "Could not submit"),
+        onError: (e: unknown) => {
+          setSubmitting(false);
+          toast.error(e instanceof Error ? e.message : "Could not submit");
+        },
       });
     // Submission reads what is stored, so an unsaved edit must land first.
     if (dirty) saveDraft(send);
@@ -281,6 +308,7 @@ function ReflectionForm({
                 id={`reflect-${p.key}`}
                 rows={3}
                 value={answers[p.key]}
+                readOnly={submitting}
                 onChange={(e) =>
                   setAnswers((a) => ({ ...a, [p.key]: e.target.value }))
                 }
@@ -300,7 +328,7 @@ function ReflectionForm({
             variant="outline"
             className="cursor-pointer"
             tooltip={dirty ? "Keep your answers as a private draft" : "Nothing has changed since you last saved"}
-            disabled={!dirty || save.isPending}
+            disabled={!dirty || save.isPending || submitting}
             onClick={() => saveDraft()}
           >
             Save draft
@@ -312,7 +340,7 @@ function ReflectionForm({
                 ? "Freeze your reflection and share it with your instructor"
                 : "Answer each question with at least a sentence first"
             }
-            disabled={!complete || save.isPending || submit.isPending}
+            disabled={!complete || save.isPending || submitting}
             onClick={() => setConfirm(true)}
           >
             <Send className="mr-2 h-4 w-4" />
