@@ -1,76 +1,102 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { scoreTlx, scoreUeqS } from "@/lib/instruments";
+import { scoreTlx, scoreUeqS, type TlxScore, type UeqScore } from "@/lib/instruments";
+import { susShown } from "@/lib/session-page";
 import { SUS_QUESTIONS, calculateSusScore, getSusLabel } from "@/lib/sus";
 import type { InstrumentAnswer, TestSessionWithRelations } from "@/types";
 
-/** The SUS score and its answers, under the NASA-TLX and UEQ-S scores when there are any. */
+/**
+ * The NASA-TLX and UEQ-S scores when there are any, then the SUS score and its
+ * answers when the study gives SUS or SUS was answered.
+ */
 export function QuestionnairesTab({ session }: { session: TestSessionWithRelations }) {
-  return (
-    <>
-      <InstrumentScores answers={session.instrument_answers ?? []} />
+  const answers: InstrumentAnswer[] = session.instrument_answers ?? [];
+  const tlx = scoreTlx(answers);
+  const ueq = scoreUeqS(answers);
+  const sus = susShown({
+    instruments: session.templates?.instruments,
+    susAnswers: session.sus_answers?.length ?? 0,
+  });
+
+  if (!tlx && !ueq && !sus) {
+    return (
       <Card>
         <CardContent>
-          {(!session.sus_answers || session.sus_answers.length === 0) ? (
-            <p className="text-muted-foreground">No SUS questionnaire completed.</p>
-          ) : (
-            <div className="space-y-4">
-              {(() => {
-                const susScore = calculateSusScore(session.sus_answers);
-                const label = susScore != null ? getSusLabel(susScore) : null;
-                return (
-                  <>
-                    {susScore != null && (
-                      <div className="flex items-center gap-3 rounded-lg border p-4">
-                        <div>
-                          <p className="text-sm text-muted-foreground">SUS Score</p>
-                          <p className={cn(
-                            "text-3xl font-bold",
-                            susScore >= 68 ? "text-green-700 dark:text-green-400" :
-                            susScore >= 51 ? "text-amber-700 dark:text-amber-400" :
-                            "text-red-600 dark:text-red-400",
-                          )}>
-                            {susScore.toFixed(1)}
-                          </p>
-                        </div>
-                        <Badge variant="secondary" className="text-sm">
-                          {label}
-                        </Badge>
-                      </div>
-                    )}
-                    <div className="space-y-2">
-                      {[...session.sus_answers]
-                        .sort((a, b) => a.question_number - b.question_number)
-                        .map((a) => (
-                          <div
-                            key={a.id}
-                            className="flex items-center justify-between rounded-md border p-3"
-                          >
-                            <p className="text-sm">
-                              <span className="font-medium">Q{a.question_number}.</span>{" "}
-                              {SUS_QUESTIONS[a.question_number - 1]}
-                            </p>
-                            <Badge variant="outline">{a.score}/5</Badge>
-                          </div>
-                        ))}
-                    </div>
-                  </>
-                );
-              })()}
-            </div>
-          )}
+          <p className="text-muted-foreground">No questionnaire answered yet.</p>
         </CardContent>
       </Card>
+    );
+  }
+
+  return (
+    <>
+      <InstrumentScores tlx={tlx} ueq={ueq} />
+      {sus && <SusCard session={session} />}
     </>
+  );
+}
+
+function SusCard({ session }: { session: TestSessionWithRelations }) {
+  return (
+    <Card>
+      <CardContent>
+        {(!session.sus_answers || session.sus_answers.length === 0) ? (
+          <p className="text-muted-foreground">No SUS questionnaire completed.</p>
+        ) : (
+          <div className="space-y-4">
+            {(() => {
+              const susScore = calculateSusScore(session.sus_answers);
+              const label = susScore != null ? getSusLabel(susScore) : null;
+              return (
+                <>
+                  {susScore != null && (
+                    <div className="flex items-center gap-3 rounded-lg border p-4">
+                      <div>
+                        <p className="text-sm text-muted-foreground">SUS Score</p>
+                        <p className={cn(
+                          "text-3xl font-bold",
+                          susScore >= 68 ? "text-green-700 dark:text-green-400" :
+                          susScore >= 51 ? "text-amber-700 dark:text-amber-400" :
+                          "text-red-600 dark:text-red-400",
+                        )}>
+                          {susScore.toFixed(1)}
+                        </p>
+                      </div>
+                      <Badge variant="secondary" className="text-sm">
+                        {label}
+                      </Badge>
+                    </div>
+                  )}
+                  <div className="space-y-2">
+                    {[...session.sus_answers]
+                      .sort((a, b) => a.question_number - b.question_number)
+                      .map((a) => (
+                        <div
+                          key={a.id}
+                          className="flex items-center justify-between rounded-md border p-3"
+                        >
+                          <p className="text-sm">
+                            <span className="font-medium">Q{a.question_number}.</span>{" "}
+                            {SUS_QUESTIONS[a.question_number - 1]}
+                          </p>
+                          <Badge variant="outline">{a.score}/5</Badge>
+                        </div>
+                      ))}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
 // Scores for the extra standardized questionnaires (NASA-TLX, UEQ-S),
 // shown above the SUS breakdown when the session collected them.
-function InstrumentScores({ answers }: { answers: InstrumentAnswer[] }) {
-  const tlx = scoreTlx(answers);
-  const ueq = scoreUeqS(answers);
+function InstrumentScores({ tlx, ueq }: { tlx: TlxScore | null; ueq: UeqScore | null }) {
   if (!tlx && !ueq) return null;
 
   return (

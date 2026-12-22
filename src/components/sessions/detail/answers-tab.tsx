@@ -20,8 +20,11 @@ import type {
   TestSessionWithRelations,
 } from "@/types";
 
-/** Each task's question answers, during the task and at the end, with a photo viewer. */
-export function QuestionsPanel({
+/**
+ * Everything the participant answered: each task's questions, during the task
+ * and at the end, then the interview. Photos open in a viewer.
+ */
+export function AnswersTab({
   session,
   taskResults,
   codes,
@@ -34,121 +37,24 @@ export function QuestionsPanel({
 }) {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
-  // What each task reports, blanks and archived questions included.
-  const reportedByTask = taskResults.map((tr) => ({ tr, rows: reportedQuestions(tr) }));
-
   return (
     <>
       <Card>
-        <CardContent>
-          {reportedByTask.every(({ rows }) => rows.length === 0) ? (
-            <p className="text-muted-foreground">No question answers recorded yet.</p>
-          ) : (
-            <div className="space-y-6">
-              {reportedByTask
-                .filter(({ rows }) => rows.length > 0)
-                .map(({ tr, rows }) => {
-                  const during = rows.filter((r) => r.question.answer_timing === "during");
-                  const atEnd = rows.filter((r) => r.question.answer_timing !== "during");
-                  return (
-                  <div key={tr.id} className="space-y-2">
-                    <p className="text-sm font-semibold">
-                      {tr.template_tasks.name}
-                    </p>
-                    {during.length > 0 && (
-                      <div className="space-y-1">
-                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                          During the task
-                        </p>
-                        <ul className="rounded-md border p-3 text-sm">
-                          {during.map(({ question: q, answer }) => (
-                            <li key={q.id}>
-                              {q.question_text}:{" "}
-                              <span className="font-medium">{numberAnswerText(answer)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    {during.length > 0 && atEnd.length > 0 && (
-                      <p className="pt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        At the end
-                      </p>
-                    )}
-                    {atEnd
-                      .map(({ question: q, answer }) => {
-                        if (!answer) return null;
-                        return (
-                          <div
-                            key={q.id}
-                            className="rounded-md border p-3"
-                          >
-                            <p className="text-sm font-medium">
-                              {q.question_text}
-                            </p>
-                            <div className="mt-1 text-sm text-muted-foreground">
-                              {q.question_type === "open" &&
-                                (answer.answer_text || "No answer")}
-                              {q.question_type === "number" &&
-                                numberAnswerText(answer)}
-                              {(q.question_type === "single_choice" ||
-                                q.question_type === "multiple_choice") &&
-                                ((answer.selected_options as string[]) ?? []).join(
-                                  ", ",
-                                )}
-                              {q.question_type === "rating" &&
-                                (answer.rating_value != null
-                                  ? `${answer.rating_value} / ${q.rating_max ?? 5}`
-                                  : "No rating")}
-                              {q.question_type === "audio" &&
-                                (answer.media_url ? (
-                                  <SignedAudio value={answer.media_url} className="mt-1 h-10 w-full" />
-                                ) : (
-                                  "No audio recorded"
-                                ))}
-                              {q.question_type === "video" &&
-                                (answer.media_url ? (
-                                  <SignedVideo value={answer.media_url} className="mt-1 w-full max-h-48 rounded-md bg-black" />
-                                ) : (
-                                  "No video recorded"
-                                ))}
-                              {q.question_type === "photo" &&
-                                (answer.media_url ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setLightboxUrl(answer.media_url!)}
-                                    className="mt-1 block w-full overflow-hidden rounded-md transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary"
-                                    aria-label="Open photo"
-                                  >
-                                    <SignedImage
-                                      value={answer.media_url}
-                                      alt="Captured"
-                                      className="w-full max-h-48 object-cover cursor-zoom-in"
-                                    />
-                                  </button>
-                                ) : (
-                                  "No photo captured"
-                                ))}
-                            </div>
-                            {q.question_type === "open" && (
-                              <AnswerCodeTags
-                                templateId={session.template_id}
-                                sessionId={session.id}
-                                codes={codes ?? []}
-                                answerCodes={answerCodes ?? []}
-                                answerRef={{
-                                  task_question_answer_id: answer.id,
-                                }}
-                              />
-                            )}
-                          </div>
-                        );
-                      })}
-                  </div>
-                  );
-                })}
-            </div>
-          )}
+        <CardContent className="space-y-8">
+          <section className="space-y-4">
+            <h3 className="font-semibold">Task questions</h3>
+            <TaskQuestions
+              session={session}
+              taskResults={taskResults}
+              codes={codes}
+              answerCodes={answerCodes}
+              onOpenPhoto={setLightboxUrl}
+            />
+          </section>
+          <section className="space-y-4">
+            <h3 className="font-semibold">Interview</h3>
+            <Interview session={session} codes={codes} answerCodes={answerCodes} />
+          </section>
         </CardContent>
       </Card>
 
@@ -173,8 +79,134 @@ export function QuestionsPanel({
   );
 }
 
+function TaskQuestions({
+  session,
+  taskResults,
+  codes,
+  answerCodes,
+  onOpenPhoto,
+}: {
+  session: TestSessionWithRelations;
+  taskResults: TaskResultWithRelations[];
+  codes: TemplateCode[] | undefined;
+  answerCodes: AnswerCode[] | undefined;
+  onOpenPhoto: (url: string) => void;
+}) {
+  // What each task reports, blanks and archived questions included.
+  const reportedByTask = taskResults.map((tr) => ({ tr, rows: reportedQuestions(tr) }));
+
+  return reportedByTask.every(({ rows }) => rows.length === 0) ? (
+    <p className="text-muted-foreground">No question answers recorded yet.</p>
+  ) : (
+    <div className="space-y-6">
+      {reportedByTask
+        .filter(({ rows }) => rows.length > 0)
+        .map(({ tr, rows }) => {
+          const during = rows.filter((r) => r.question.answer_timing === "during");
+          const atEnd = rows.filter((r) => r.question.answer_timing !== "during");
+          return (
+          <div key={tr.id} className="space-y-2">
+            <p className="text-sm font-semibold">
+              {tr.template_tasks.name}
+            </p>
+            {during.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  During the task
+                </p>
+                <ul className="rounded-md border p-3 text-sm">
+                  {during.map(({ question: q, answer }) => (
+                    <li key={q.id}>
+                      {q.question_text}:{" "}
+                      <span className="font-medium">{numberAnswerText(answer)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {during.length > 0 && atEnd.length > 0 && (
+              <p className="pt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                At the end
+              </p>
+            )}
+            {atEnd
+              .map(({ question: q, answer }) => {
+                if (!answer) return null;
+                return (
+                  <div
+                    key={q.id}
+                    className="rounded-md border p-3"
+                  >
+                    <p className="text-sm font-medium">
+                      {q.question_text}
+                    </p>
+                    <div className="mt-1 text-sm text-muted-foreground">
+                      {q.question_type === "open" &&
+                        (answer.answer_text || "No answer")}
+                      {q.question_type === "number" &&
+                        numberAnswerText(answer)}
+                      {(q.question_type === "single_choice" ||
+                        q.question_type === "multiple_choice") &&
+                        ((answer.selected_options as string[]) ?? []).join(
+                          ", ",
+                        )}
+                      {q.question_type === "rating" &&
+                        (answer.rating_value != null
+                          ? `${answer.rating_value} / ${q.rating_max ?? 5}`
+                          : "No rating")}
+                      {q.question_type === "audio" &&
+                        (answer.media_url ? (
+                          <SignedAudio value={answer.media_url} className="mt-1 h-10 w-full" />
+                        ) : (
+                          "No audio recorded"
+                        ))}
+                      {q.question_type === "video" &&
+                        (answer.media_url ? (
+                          <SignedVideo value={answer.media_url} className="mt-1 w-full max-h-48 rounded-md bg-black" />
+                        ) : (
+                          "No video recorded"
+                        ))}
+                      {q.question_type === "photo" &&
+                        (answer.media_url ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenPhoto(answer.media_url!)}
+                            className="mt-1 block w-full overflow-hidden rounded-md transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary"
+                            aria-label="Open photo"
+                          >
+                            <SignedImage
+                              value={answer.media_url}
+                              alt="Captured"
+                              className="w-full max-h-48 object-cover cursor-zoom-in"
+                            />
+                          </button>
+                        ) : (
+                          "No photo captured"
+                        ))}
+                    </div>
+                    {q.question_type === "open" && (
+                      <AnswerCodeTags
+                        templateId={session.template_id}
+                        sessionId={session.id}
+                        codes={codes ?? []}
+                        answerCodes={answerCodes ?? []}
+                        answerRef={{
+                          task_question_answer_id: answer.id,
+                        }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+          );
+        })}
+    </div>
+  );
+}
+
 /** The interview answers, in order, with their coding tags. */
-export function InterviewPanel({
+function Interview({
   session,
   codes,
   answerCodes,
@@ -183,35 +215,29 @@ export function InterviewPanel({
   codes: TemplateCode[] | undefined;
   answerCodes: AnswerCode[] | undefined;
 }) {
-  return (
-    <Card>
-      <CardContent>
-        {session.interview_answers.length === 0 ? (
-          <p className="text-muted-foreground">No interview questions.</p>
-        ) : (
-          <div className="space-y-4">
-            {session.interview_answers.map((a, i) => (
-              <div key={a.id}>
-                <p className="text-sm font-medium">
-                  {a.template_questions?.question_text ?? `Question ${i + 1}`}
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {a.answer_text || "No answer recorded"}
-                </p>
-                {a.answer_text && (
-                  <AnswerCodeTags
-                    templateId={session.template_id}
-                    sessionId={session.id}
-                    codes={codes ?? []}
-                    answerCodes={answerCodes ?? []}
-                    answerRef={{ interview_answer_id: a.id }}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+  return session.interview_answers.length === 0 ? (
+    <p className="text-muted-foreground">No interview questions.</p>
+  ) : (
+    <div className="space-y-4">
+      {session.interview_answers.map((a, i) => (
+        <div key={a.id}>
+          <p className="text-sm font-medium">
+            {a.template_questions?.question_text ?? `Question ${i + 1}`}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {a.answer_text || "No answer recorded"}
+          </p>
+          {a.answer_text && (
+            <AnswerCodeTags
+              templateId={session.template_id}
+              sessionId={session.id}
+              codes={codes ?? []}
+              answerCodes={answerCodes ?? []}
+              answerRef={{ interview_answer_id: a.id }}
+            />
+          )}
+        </div>
+      ))}
+    </div>
   );
 }

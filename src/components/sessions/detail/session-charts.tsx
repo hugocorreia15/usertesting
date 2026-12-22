@@ -103,16 +103,6 @@ export function SessionCharts({
     };
   });
 
-  // --- Error type distribution (pie) from error_logs ---
-  const errorTypeCounts: Record<string, number> = {};
-  for (const tr of taskResults) {
-    for (const e of tr.error_logs) {
-      const type = e.error_type_id ?? "unknown";
-      errorTypeCounts[type] = (errorTypeCounts[type] || 0) + 1;
-    }
-  }
-  const hasErrors = Object.keys(errorTypeCounts).length > 0;
-
   return (
     <div className="space-y-6">
       {/* Row 1: Completion pie + SEQ ratings */}
@@ -241,7 +231,7 @@ export function SessionCharts({
         </Card>
       </div>
 
-      {/* Row 3: Errors & Hesitations + Error type pie (if available) */}
+      {/* Row 3: Errors & Hesitations */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -271,38 +261,6 @@ export function SessionCharts({
             </ResponsiveContainer></ChartScroll></ExportableChart>
           </CardContent>
         </Card>
-
-        {hasErrors && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Errors by Task</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ExportableChart filename="session-errors-by-task"><ChartScroll><ResponsiveContainer width="100%" height={300}>
-                <BarChart
-                  data={taskResults
-                    .filter((tr) => tr.error_count > 0)
-                    .map((tr) => ({
-                      taskName: tr.template_tasks.name,
-                      errorCount: tr.error_count,
-                    }))}
-                  margin={CHART_MARGIN}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                  <XAxis {...TASK_AXIS_PROPS} />
-                  <YAxis allowDecimals={false} />
-                  <Tooltip {...CHART_TOOLTIP_PROPS} />
-                  <Bar isAnimationActive={false}
-                    dataKey="errorCount"
-                    fill={COLORS.error}
-                    name="Errors"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer></ChartScroll></ExportableChart>
-            </CardContent>
-          </Card>
-        )}
       </div>
 
       {/* Row 4: Radar (Task Performance Overview) */}

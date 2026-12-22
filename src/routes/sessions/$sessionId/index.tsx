@@ -14,22 +14,14 @@ import {
 } from "@/components/sessions/detail/session-facts";
 import { SessionGlance } from "@/components/sessions/detail/session-glance";
 import { TaskResultsTable } from "@/components/sessions/detail/task-results-table";
-import {
-  ErrorLogPanel,
-  EventTimelines,
-  HesitationsPanel,
-} from "@/components/sessions/detail/events-tab";
-import {
-  InterviewPanel,
-  QuestionsPanel,
-} from "@/components/sessions/detail/answers-tab";
+import { EventsTab } from "@/components/sessions/detail/events-tab";
+import { AnswersTab } from "@/components/sessions/detail/answers-tab";
 import { QuestionnairesTab } from "@/components/sessions/detail/questionnaires-tab";
 import { SessionCharts } from "@/components/sessions/detail/session-charts";
 import { HowItWasRun } from "@/components/sessions/detail/how-it-was-run";
 import { useSessionModerationEvents } from "@/hooks/use-moderation-events";
 import { useSessionReflections } from "@/hooks/use-reflections";
 import { sessionAgreement } from "@/lib/agreement";
-import { administersSus } from "@/lib/instruments";
 import { summarizeModeration } from "@/lib/moderation";
 import { participantName } from "@/lib/participant-name";
 import { reflectionStanding } from "@/lib/reflection";
@@ -37,6 +29,7 @@ import {
   moderationResults,
   parseSessionSearch,
   primaryScores,
+  questionnairesShown,
 } from "@/lib/session-page";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -127,12 +120,13 @@ function SessionDetailPage() {
   }
   const agreements = sessionAgreement(primaryScores(taskResults), raterScores ?? []);
 
-  // SUS is opt-in per template (migration 049). Answers already collected keep
-  // the tab visible even if the template later opts out, so no recorded data
-  // becomes unreachable.
-  const showSusTab =
-    administersSus(session.templates?.instruments) ||
-    (session.sus_answers?.length ?? 0) > 0;
+  const showQuestionnaires = questionnairesShown({
+    instruments: session.templates?.instruments,
+    susAnswers: session.sus_answers?.length ?? 0,
+    instrumentAnswers: session.instrument_answers?.length ?? 0,
+  });
+  // Practice tasks are never charted.
+  const showCharts = taskResults.some((tr) => !tr.template_tasks.is_practice);
 
   return (
     <PageWrapper help="sessions"
@@ -174,26 +168,25 @@ function SessionDetailPage() {
 
       <Tabs defaultValue="tasks">
         <TabsList className="!h-auto w-full flex-wrap justify-start gap-1 p-1.5 sm:w-fit">
-          <TabsTrigger value="tasks">Task Results</TabsTrigger>
-          <TabsTrigger value="questions">Questions</TabsTrigger>
-          <TabsTrigger value="errors">Error Log</TabsTrigger>
-          <TabsTrigger value="hesitations">Hesitations</TabsTrigger>
-          <TabsTrigger value="interview">Interview</TabsTrigger>
-          {showSusTab && <TabsTrigger value="sus">SUS</TabsTrigger>}
+          <TabsTrigger value="tasks">Tasks</TabsTrigger>
+          <TabsTrigger value="events">Errors and hesitations</TabsTrigger>
+          <TabsTrigger value="answers">Answers</TabsTrigger>
+          {showQuestionnaires && (
+            <TabsTrigger value="questionnaires">Questionnaires</TabsTrigger>
+          )}
+          {showCharts && <TabsTrigger value="charts">Charts</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="tasks">
-          <div className="space-y-6">
-            <TaskResultsTable taskResults={taskResults} resets={resets} />
-
-            <EventTimelines taskResults={taskResults} />
-
-            <SessionCharts taskResults={taskResults} />
-          </div>
+          <TaskResultsTable taskResults={taskResults} resets={resets} />
         </TabsContent>
 
-        <TabsContent value="questions">
-          <QuestionsPanel
+        <TabsContent value="events">
+          <EventsTab taskResults={taskResults} />
+        </TabsContent>
+
+        <TabsContent value="answers">
+          <AnswersTab
             session={session}
             taskResults={taskResults}
             codes={codes}
@@ -201,25 +194,17 @@ function SessionDetailPage() {
           />
         </TabsContent>
 
-        <TabsContent value="errors">
-          <ErrorLogPanel taskResults={taskResults} />
-        </TabsContent>
+        {showQuestionnaires && (
+          <TabsContent value="questionnaires">
+            <QuestionnairesTab session={session} />
+          </TabsContent>
+        )}
 
-        <TabsContent value="hesitations">
-          <HesitationsPanel taskResults={taskResults} />
-        </TabsContent>
-
-        <TabsContent value="interview">
-          <InterviewPanel
-            session={session}
-            codes={codes}
-            answerCodes={answerCodes}
-          />
-        </TabsContent>
-
-        <TabsContent value="sus">
-          <QuestionnairesTab session={session} />
-        </TabsContent>
+        {showCharts && (
+          <TabsContent value="charts">
+            <SessionCharts taskResults={taskResults} />
+          </TabsContent>
+        )}
       </Tabs>
 
       {/* Keyed by session, so the lines open, and the scroll is decided, afresh

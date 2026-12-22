@@ -139,7 +139,7 @@ nothing.
 ### P2.8 Polish grab-bag — SHIPPED
 Template duplication (deep copy incl. groups/tasks/questions/error
 types/fields/code book, never session data nor archived rows); chart PNG (3x)/SVG export
-button on all 17 titled charts (session detail, analytics, template
+button on all 16 titled charts (session detail, analytics, template
 overview) for paper figures; media capture hardening (photos downscaled
 to 1600 px JPEG q0.8, size caps 5/20/50 MB, recording auto-stop 3 min
 audio / 2 min video, localized notes); Latin-square explainer in the

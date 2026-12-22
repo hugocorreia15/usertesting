@@ -331,6 +331,17 @@ const before = (a: Node, b: Node) =>
 
 // Radix tabs switch on mouse down, not on a bare click.
 const openTab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }));
+const openPanel = () => within(screen.getByRole("tabpanel"));
+const tabNames = () => screen.getAllByRole("tab").map((t) => t.textContent);
+/** The six NASA-TLX answers, 10 to 60 in steps of 10: a workload of 35. */
+const tlxAnswers = [10, 20, 30, 40, 50, 60].map((score, i) => ({
+  id: `tlx-${i + 1}`,
+  session_id: "s1",
+  instrument: "nasa_tlx",
+  item_number: i + 1,
+  score,
+  created_at: AT,
+}));
 
 const howItWasRun = () => screen.getByRole("region", { name: "How the session was run" });
 /** A line of How the session was run: the button that opens it, named by its label. */
@@ -393,30 +404,126 @@ describe("the session page", () => {
     expect(screen.getByLabelText("What happened that you did not expect?")).toBeTruthy();
   });
 
-  it("lists the six tabs", () => {
+  it("has five tabs in this order", () => {
     renderPage();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
-      "Task Results",
-      "Questions",
-      "Error Log",
-      "Hesitations",
-      "Interview",
-      "SUS",
+    expect(tabNames()).toEqual([
+      "Tasks",
+      "Errors and hesitations",
+      "Answers",
+      "Questionnaires",
+      "Charts",
     ]);
+    expect(screen.getByRole("tab", { name: "Tasks" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("leaves the Tasks tab with the table alone", () => {
+    renderPage();
+    const panel = openPanel();
+    expect(panel.getByRole("table")).toBeTruthy();
+    expect(panel.queryByText("Event Timeline")).toBeNull();
+    expect(panel.queryByText("Task Completion Status")).toBeNull();
+    expect(panel.queryByText("Errors & Hesitations per Task")).toBeNull();
+    expect(panel.queryByText("Task Performance Radar")).toBeNull();
+    expect(panel.queryByRole("img", { name: /^Task timeline/ })).toBeNull();
+  });
+
+  it("draws the charts on their own tab, without a second chart of errors", () => {
+    renderPage();
+    openTab("Charts");
+    const panel = openPanel();
+    expect(panel.getByText("Task Completion Status")).toBeTruthy();
+    expect(panel.getByText("Errors & Hesitations per Task")).toBeTruthy();
+    expect(panel.getByText("Task Performance Radar")).toBeTruthy();
+    expect(panel.queryByText("Errors by Task")).toBeNull();
+  });
+
+  it("has no Charts tab when only practice tasks were run", () => {
+    world.session.task_results = world.session.task_results.slice(0, 1);
+    renderPage();
+    expect(screen.queryByRole("tab", { name: "Charts" })).toBeNull();
   });
 
   it("shows the SUS score on its tab", () => {
     renderPage();
-    openTab("SUS");
-    expect(within(screen.getByRole("tabpanel")).getByText("65.0")).toBeTruthy();
+    openTab("Questionnaires");
+    expect(openPanel().getByText("65.0")).toBeTruthy();
   });
+
+  it("shows NASA-TLX for a study that gives it without SUS", () => {
+    world.session.templates.instruments = ["nasa_tlx"];
+    world.session.sus_answers = [];
+    world.session.instrument_answers = tlxAnswers as TestSessionWithRelations["instrument_answers"];
+    renderPage();
+    openTab("Questionnaires");
+    const panel = openPanel();
+    expect(panel.getByText("NASA-TLX (Raw)")).toBeTruthy();
+    expect(panel.getByText("35.0")).toBeTruthy();
+    expect(panel.queryByText("No SUS questionnaire completed.")).toBeNull();
+    expect(panel.queryByText("No questionnaire answered yet.")).toBeNull();
+  });
+
+  it("says when a study's questionnaire has no answers yet", () => {
+    world.session.templates.instruments = ["ueq_s"];
+    world.session.sus_answers = [];
+    renderPage();
+    openTab("Questionnaires");
+    const panel = openPanel();
+    expect(panel.getByText("No questionnaire answered yet.")).toBeTruthy();
+    expect(panel.queryByText("No SUS questionnaire completed.")).toBeNull();
+  });
+
+  it("hides Questionnaires when the study gives none and nothing was answered", () => {
+    world.session.templates.instruments = [];
+    world.session.sus_answers = [];
+    renderPage();
+    expect(tabNames()).toEqual(["Tasks", "Errors and hesitations", "Answers", "Charts"]);
+  });
+
+  /** The events listed under a task, on Errors and hesitations. */
+  const eventsOf = (task: string) =>
+    within(openPanel().getByText(task).closest("section")!).getAllByRole("listitem");
 
   it("lists an error with its type and time", () => {
     renderPage();
-    openTab("Error Log");
-    const panel = within(screen.getByRole("tabpanel"));
-    expect(panel.getByText("E1: Wrong control")).toBeTruthy();
-    expect(panel.getByText("40.0s")).toBeTruthy();
+    openTab("Errors and hesitations");
+    const error = within(eventsOf("Create a weekday heating schedule")[1]);
+    expect(error.getByText("Error")).toBeTruthy();
+    expect(error.getByText("E1: Wrong control")).toBeTruthy();
+    expect(error.getByText("40.0s")).toBeTruthy();
+  });
+
+  it("lists a task's errors and hesitations in the order they happened", () => {
+    renderPage();
+    openTab("Errors and hesitations");
+    const times = eventsOf("Create a weekday heating schedule").map(
+      (li) => li.firstElementChild!.textContent,
+    );
+    expect(times).toEqual(["12.0s", "40.0s", "No time"]);
+    // One strip and one list, for the one task that logged anything.
+    expect(openPanel().getAllByRole("img", { name: /^Task timeline/ })).toHaveLength(1);
+    expect(openPanel().getAllByRole("list")).toHaveLength(1);
+    expect(openPanel().queryByText(/hover/)).toBeNull();
+  });
+
+  it("badges a practice task's events", () => {
+    world.session.task_results[0].hesitation_logs = [
+      { id: "h0", task_result_id: "tr-0", timestamp_seconds: 3, note: null, created_at: AT },
+    ];
+    renderPage();
+    openTab("Errors and hesitations");
+    const practice = openPanel().getByText("Open the app").closest("section")!;
+    expect(within(practice).getByText("practice")).toBeTruthy();
+    expect(within(practice).getByText("No note")).toBeTruthy();
+  });
+
+  it("says when no errors or hesitations were logged", () => {
+    for (const tr of world.session.task_results) {
+      tr.error_logs = [];
+      tr.hesitation_logs = [];
+    }
+    renderPage();
+    openTab("Errors and hesitations");
+    expect(openPanel().getByText("No errors or hesitations logged.")).toBeTruthy();
   });
 
   it("puts How the session was run under the results, one line per part", () => {
@@ -430,7 +537,7 @@ describe("the session page", () => {
       expect.stringMatching(/^Observer notes/),
       expect.stringMatching(/^Agreement/),
     ]);
-    const panel = within(screen.getByRole("tabpanel", { name: "Task Results" }));
+    const panel = within(screen.getByRole("tabpanel", { name: "Tasks" }));
     expect(panel.queryByText("Observer Notes")).toBeNull();
     expect(panel.queryByText("Inter-rater Agreement")).toBeNull();
 
@@ -499,17 +606,15 @@ describe("the session page", () => {
     expect(screen.queryByRole("button", { name: /^Corrections/ })).toBeNull();
   });
 
-  it("puts the timeline and the charts on Task Results, and the auto-captured events under the results", () => {
+  it("keeps the auto-captured events under the results, not on a tab", () => {
     world.autoEvents = [
       { id: "ae1", session_id: "s1", event_type: "click", occurred_at: "2026-03-12T10:01:00.000Z", path: "/", detail: null, created_at: AT },
       { id: "ae2", session_id: "s1", event_type: "keydown", occurred_at: "2026-03-12T10:03:00.000Z", path: "/", detail: null, created_at: AT },
     ];
     renderPage();
-    const panel = within(screen.getByRole("tabpanel", { name: "Task Results" }));
-    expect(panel.getByText("Event Timeline")).toBeTruthy();
-    expect(panel.getByText("Task Completion Status")).toBeTruthy();
-    expect(panel.getByText("Task Performance Radar")).toBeTruthy();
-    expect(panel.queryByText("Auto-captured events")).toBeNull();
+    expect(openPanel().queryByText("Auto-captured events")).toBeNull();
+    openTab("Charts");
+    expect(openPanel().queryByText("Auto-captured events")).toBeNull();
 
     // Every task's actions, the practice task's included: 3 + 4 + 12 + 6.
     expect(part("Auto-captured events").textContent).toContain("2 events captured, 25 actions counted by hand");
@@ -630,22 +735,21 @@ describe("the session page", () => {
 
   it("lists a hesitation with its note and time", () => {
     renderPage();
-    openTab("Hesitations");
-    const panel = within(screen.getByRole("tabpanel"));
-    expect(panel.getByText("Create a weekday heating schedule")).toBeTruthy();
-    expect(panel.getByText("Scrolled the schedule")).toBeTruthy();
-    expect(panel.getByText("12.0s")).toBeTruthy();
+    openTab("Errors and hesitations");
+    const hesitation = within(eventsOf("Create a weekday heating schedule")[0]);
+    expect(hesitation.getByText("Hesitation")).toBeTruthy();
+    expect(hesitation.getByText("Scrolled the schedule")).toBeTruthy();
+    expect(hesitation.getByText("12.0s")).toBeTruthy();
   });
 
   it("says when there are no task or interview answers", () => {
     renderPage();
-    openTab("Questions");
-    expect(within(screen.getByRole("tabpanel")).getByText("No question answers recorded yet.")).toBeTruthy();
-    openTab("Interview");
-    expect(within(screen.getByRole("tabpanel")).getByText("No interview questions.")).toBeTruthy();
+    openTab("Answers");
+    expect(openPanel().getByText("No question answers recorded yet.")).toBeTruthy();
+    expect(openPanel().getByText("No interview questions.")).toBeTruthy();
   });
 
-  it("shows a task's answer on Questions and an interview answer on Interview", () => {
+  it("puts task answers and interview answers on one tab", () => {
     const tr = world.session.task_results[2];
     tr.template_tasks.task_questions = [
       {
@@ -685,14 +789,15 @@ describe("the session page", () => {
     ];
     renderPage();
 
-    openTab("Questions");
-    let panel = within(screen.getByRole("tabpanel"));
+    openTab("Answers");
+    const panel = openPanel();
+    expect(panel.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "Task questions",
+      "Interview",
+    ]);
     expect(panel.getByText("Create a weekday heating schedule")).toBeTruthy();
     expect(panel.getByText("What made the schedule hard to set?")).toBeTruthy();
     expect(panel.getByText("The days were hidden behind a menu")).toBeTruthy();
-
-    openTab("Interview");
-    panel = within(screen.getByRole("tabpanel"));
     expect(panel.getByText("Where did you expect the schedule to be?")).toBeTruthy();
     expect(panel.getByText("I would look for a weekly view")).toBeTruthy();
   });

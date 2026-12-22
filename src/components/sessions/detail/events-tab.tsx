@@ -1,144 +1,89 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EventTimeline } from "@/components/charts/event-timeline";
-import { errorText } from "@/lib/session-page";
+import { cn } from "@/lib/utils";
+import { taskEvents, type TaskEvent } from "@/lib/session-page";
 import type { TaskResultWithRelations } from "@/types";
 
-// Timeline strips for tasks that logged events: where within each task
-// the errors (red diamonds) and hesitations (amber dots) occurred.
-export function EventTimelines({
+/** The glyphs of the timeline: errors are red diamonds, hesitations amber dots. */
+const KINDS: Record<TaskEvent["kind"], { label: string; glyph: string }> = {
+  error: { label: "Error", glyph: "rotate-45 bg-mark-error" },
+  hesitation: { label: "Hesitation", glyph: "rounded-full bg-mark-hesitation" },
+};
+
+function Glyph({ kind }: { kind: TaskEvent["kind"] }) {
+  return <span aria-hidden className={cn("inline-block h-2 w-2 shrink-0", KINDS[kind].glyph)} />;
+}
+
+/**
+ * What went wrong, task by task: where within the task each error and
+ * hesitation happened, then each one with its time and its words. Only tasks
+ * that logged something are listed.
+ */
+export function EventsTab({
   taskResults,
 }: {
   taskResults: TaskResultWithRelations[];
 }) {
-  const withEvents = taskResults.filter(
-    (tr) => tr.error_logs.length > 0 || tr.hesitation_logs.length > 0,
-  );
-  if (withEvents.length === 0) return null;
+  const withEvents = taskResults
+    .map((tr) => ({ tr, events: taskEvents(tr) }))
+    .filter(({ events }) => events.length > 0);
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Event Timeline</CardTitle>
-        <p className="text-xs text-muted-foreground">
-          <span className="mr-3 inline-flex items-center gap-1">
-            <span className="inline-block h-2 w-2 rotate-45 bg-mark-error" /> Error
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="inline-block h-2 w-2 rounded-full bg-mark-hesitation" />{" "}
-            Hesitation
-          </span>
-          {" — hover a marker for details"}
-        </p>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {withEvents.map((tr) => (
-          <div key={tr.id} className="grid items-center gap-2 sm:grid-cols-[220px_1fr]">
-            <p className="truncate text-sm" title={tr.template_tasks.name}>
-              {tr.template_tasks.name}
+      <CardContent>
+        {withEvents.length === 0 ? (
+          <p className="text-muted-foreground">No errors or hesitations logged.</p>
+        ) : (
+          <div className="space-y-6">
+            <p className="flex gap-3 text-xs text-muted-foreground">
+              {(["error", "hesitation"] as const).map((kind) => (
+                <span key={kind} className="inline-flex items-center gap-1">
+                  <Glyph kind={kind} /> {KINDS[kind].label}
+                </span>
+              ))}
             </p>
-            <EventTimeline
-              durationSeconds={
-                tr.time_seconds != null ? Number(tr.time_seconds) : null
-              }
-              errors={tr.error_logs.map((e) => ({
-                t: e.timestamp_seconds != null ? Number(e.timestamp_seconds) : null,
-                label: e.description,
-              }))}
-              hesitations={tr.hesitation_logs.map((h) => ({
-                t: h.timestamp_seconds != null ? Number(h.timestamp_seconds) : null,
-                label: h.note,
-              }))}
-            />
-          </div>
-        ))}
-      </CardContent>
-    </Card>
-  );
-}
-
-/** Every logged error, task by task, with its type and its time in the task. */
-export function ErrorLogPanel({
-  taskResults,
-}: {
-  taskResults: TaskResultWithRelations[];
-}) {
-  return (
-    <Card>
-      <CardContent>
-        {taskResults.flatMap((tr) =>
-          tr.error_logs.map((e) => ({
-            ...e,
-            taskName: tr.template_tasks.name,
-          })),
-        ).length === 0 ? (
-          <p className="text-muted-foreground">No errors logged.</p>
-        ) : (
-          <div className="space-y-2">
-            {taskResults.flatMap((tr) =>
-              tr.error_logs.map((e) => (
-                <div
-                  key={e.id}
-                  className="flex items-center justify-between rounded-md border p-3"
-                >
-                  <div>
-                    <p className="text-sm font-medium">
-                      {tr.template_tasks.name}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {errorText(e)}
-                    </p>
-                  </div>
-                  {e.timestamp_seconds != null && (
-                    <Badge variant="outline">
-                      {Number(e.timestamp_seconds).toFixed(1)}s
+            {withEvents.map(({ tr, events }) => (
+              <section key={tr.id} className="space-y-2">
+                <p className="min-w-0 break-words text-sm font-semibold">
+                  {tr.template_tasks.name}
+                  {tr.template_tasks.is_practice && (
+                    <Badge variant="outline" className="ml-2 text-xs">
+                      practice
                     </Badge>
                   )}
+                </p>
+                <div className="max-w-md">
+                  <EventTimeline
+                    durationSeconds={
+                      tr.time_seconds != null ? Number(tr.time_seconds) : null
+                    }
+                    errors={tr.error_logs.map((e) => ({
+                      t: e.timestamp_seconds != null ? Number(e.timestamp_seconds) : null,
+                      label: e.description,
+                    }))}
+                    hesitations={tr.hesitation_logs.map((h) => ({
+                      t: h.timestamp_seconds != null ? Number(h.timestamp_seconds) : null,
+                      label: h.note,
+                    }))}
+                  />
                 </div>
-              )),
-            )}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-/** Every logged hesitation, task by task, with its note and its time in the task. */
-export function HesitationsPanel({
-  taskResults,
-}: {
-  taskResults: TaskResultWithRelations[];
-}) {
-  return (
-    <Card>
-      <CardContent>
-        {taskResults.flatMap((tr) => tr.hesitation_logs).length === 0 ? (
-          <p className="text-muted-foreground">No hesitations logged.</p>
-        ) : (
-          <div className="space-y-2">
-            {taskResults.flatMap((tr) =>
-              tr.hesitation_logs.map((h) => (
-                <div
-                  key={h.id}
-                  className="flex items-center justify-between rounded-md border p-3"
-                >
-                  <div>
-                    <p className="text-sm font-medium">
-                      {tr.template_tasks.name}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {h.note || "No note"}
-                    </p>
-                  </div>
-                  {h.timestamp_seconds != null && (
-                    <Badge variant="outline">
-                      {Number(h.timestamp_seconds).toFixed(1)}s
-                    </Badge>
-                  )}
-                </div>
-              )),
-            )}
+                <ol className="space-y-1 text-sm">
+                  {events.map((e) => (
+                    <li key={`${e.kind}-${e.id}`} className="flex items-baseline gap-2">
+                      <span className="w-16 shrink-0 tabular-nums text-muted-foreground">
+                        {e.t === null ? "No time" : `${e.t.toFixed(1)}s`}
+                      </span>
+                      <Glyph kind={e.kind} />
+                      <span className="min-w-0 flex-1 break-words">
+                        <span className="mr-2 font-medium">{KINDS[e.kind].label}</span>
+                        <span className="text-muted-foreground">{e.text}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ))}
           </div>
         )}
       </CardContent>
