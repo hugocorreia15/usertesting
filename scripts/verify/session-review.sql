@@ -15,7 +15,9 @@
 --   A  a student assigned to the template, who moderated the session
 --   B  an organization member who is on no list
 --   C  the instructor (organization owner)
---   D  an account outside the organization (its check is skipped with three)
+--   D  an account outside the organization. In a second scratch organization D
+--      is a student who is on one team list at a time, one template for each.
+--      The checks that need D are skipped with three accounts.
 
 BEGIN;
 
@@ -90,11 +92,54 @@ BEGIN
 
   INSERT INTO task_results (session_id, task_id) VALUES (v_done, v_k_one), (v_other, v_k_two);
 
-  INSERT INTO _fx VALUES ('A', v_a), ('B', v_b), ('C', v_c), ('D', v_d),
+  INSERT INTO _fx VALUES ('other', v_other), ('A', v_a), ('B', v_b), ('C', v_c), ('D', v_d),
     ('org', v_org), ('tpl', v_tpl), ('tpl_two', v_tpl_two), ('tpl_out', v_tpl_out),
     ('part', v_part), ('k_one', v_k_one), ('k_two', v_k_two), ('done', v_done),
     ('live', v_live), ('pilot', v_pilot), ('out', v_out);
 END $fx$;
+
+-- A second organization, so that D stays an outsider to the first. Each of its
+-- templates puts D on the team in exactly one way; A moderates every session.
+DO $fx_paths$
+DECLARE
+  v_a uuid; v_c uuid; v_d uuid; v_part uuid;
+  v_org uuid; v_group uuid; v_assigned uuid; v_grouped uuid; v_made uuid; v_sid uuid;
+BEGIN
+  SELECT v INTO v_c FROM _fx WHERE k = 'C';
+  IF v_c IS NULL THEN RETURN; END IF;
+  SELECT v INTO v_d FROM _fx WHERE k = 'D';
+  IF v_d IS NULL THEN RETURN; END IF;
+  SELECT v INTO v_a FROM _fx WHERE k = 'A';
+  SELECT v INTO v_part FROM _fx WHERE k = 'part';
+
+  INSERT INTO organizations (name, created_by) VALUES ('ZZ review scratch paths', v_c)
+    RETURNING id INTO v_org;
+  INSERT INTO organization_members (org_id, user_id, role) VALUES
+    (v_org, v_c, 'owner'), (v_org, v_d, 'student');
+  INSERT INTO org_groups (org_id, name) VALUES (v_org, 'ZZ review scratch group')
+    RETURNING id INTO v_group;
+  INSERT INTO org_group_members (group_id, user_id) VALUES (v_group, v_d);
+
+  INSERT INTO templates (name, user_id, org_id)
+    VALUES ('ZZ review scratch assigned', v_c, v_org) RETURNING id INTO v_assigned;
+  INSERT INTO template_members (template_id, user_id) VALUES (v_assigned, v_d);
+  INSERT INTO templates (name, user_id, org_id, org_group_id)
+    VALUES ('ZZ review scratch grouped', v_c, v_org, v_group) RETURNING id INTO v_grouped;
+  INSERT INTO templates (name, user_id, org_id)
+    VALUES ('ZZ review scratch made', v_d, v_org) RETURNING id INTO v_made;
+  INSERT INTO _fx VALUES ('org_paths', v_org), ('tpl_assigned', v_assigned),
+    ('tpl_grouped', v_grouped), ('tpl_made', v_made);
+
+  INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id, status)
+    VALUES (v_assigned, v_part, 'ZZ', v_a, 'completed') RETURNING id INTO v_sid;
+  INSERT INTO _fx VALUES ('s_assigned', v_sid);
+  INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id, status)
+    VALUES (v_grouped, v_part, 'ZZ', v_a, 'completed') RETURNING id INTO v_sid;
+  INSERT INTO _fx VALUES ('s_grouped', v_sid);
+  INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id, status)
+    VALUES (v_made, v_part, 'ZZ', v_a, 'completed') RETURNING id INTO v_sid;
+  INSERT INTO _fx VALUES ('s_made', v_sid);
+END $fx_paths$;
 
 SET LOCAL ROLE authenticated;
 
@@ -274,6 +319,51 @@ BEGIN
     CASE WHEN n = 1 AND n_two = 1 THEN 'PASS' ELSE 'FAIL' END, 'stored=' || n || ' pilot=' || n_two);
 END $rls$;
 
+-- ── a time that is no number, and each way onto the team ────
+DO $paths$
+DECLARE
+  v_c uuid; v_d uuid; v_other uuid; v_k_two uuid; v_sid uuid; v_new uuid;
+  p record; e record;
+  v_role text;
+  long text := 'The participant looked for the menu first, not the button.';
+BEGIN
+  SELECT v INTO v_c FROM _fx WHERE k = 'C';
+  IF v_c IS NULL THEN RETURN; END IF;
+  SELECT v INTO v_d FROM _fx WHERE k = 'D';
+  SELECT v INTO v_other FROM _fx WHERE k = 'other';
+  SELECT v INTO v_k_two FROM _fx WHERE k = 'k_two';
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_c::text)::text, true);
+  e := pg_temp.refusal(format('SELECT post_session_review(%L, %L, NULL, %L, %L)',
+    v_other, 'Text', v_k_two, 'NaN'));
+  INSERT INTO _result VALUES (21, 'a time that is not a number is refused',
+    CASE WHEN e.msg = 'a time must be a number' THEN 'PASS' ELSE 'FAIL' END,
+    COALESCE(e.msg, 'it was not refused'));
+
+  FOR p IN SELECT * FROM (VALUES
+      (23, 's_assigned', 'an assigned student who did not moderate is on the team'),
+      (24, 's_grouped', 'a member of the template group is on the team'),
+      (25, 's_made', 'the template creator who did not moderate is on the team')
+    ) AS t(n, k, label)
+  LOOP
+    IF v_d IS NULL THEN
+      INSERT INTO _result VALUES (p.n, p.label, 'SKIP', 'needs four accounts');
+      CONTINUE;
+    END IF;
+    SELECT v INTO v_sid FROM _fx WHERE k = p.k;
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_d::text)::text, true);
+    INSERT INTO session_reflections (session_id, user_id, surprised, protocol_change, may_have_led)
+      VALUES (v_sid, v_d, long, long, long);
+    PERFORM submit_session_reflection(v_sid);
+    e := pg_temp.refusal(format('SELECT post_session_review(%L, %L)', v_sid, 'We ran it as written.'));
+    SELECT string_agg(author_role, ',') INTO v_role
+      FROM session_review_messages WHERE session_id = v_sid AND author_id = v_d;
+    INSERT INTO _result VALUES (p.n, p.label,
+      CASE WHEN e.msg IS NULL AND v_role = 'team' THEN 'PASS' ELSE 'FAIL' END,
+      COALESCE(e.msg, 'role=' || COALESCE(v_role, '-')));
+  END LOOP;
+END $paths$;
+
 RESET ROLE;
 
 -- ── the template leaves the organization (060) ──────────────
@@ -317,7 +407,7 @@ END $after$;
 RESET ROLE;
 
 DO $table$
-DECLARE v_done uuid; e record;
+DECLARE v_done uuid; v_other uuid; e record;
 BEGIN
   SELECT v INTO v_done FROM _fx WHERE k = 'done';
   IF v_done IS NULL THEN RETURN; END IF;
@@ -326,6 +416,13 @@ BEGIN
     'INSERT INTO session_review_messages (session_id, author_role) VALUES (%L, %L)',
     v_done, 'instructor'));
   INSERT INTO _result VALUES (19, 'the table itself refuses an empty post with no decision',
+    CASE WHEN e.code = '23514' THEN 'PASS' ELSE 'FAIL' END, COALESCE(e.msg, 'it was not refused'));
+
+  SELECT v INTO v_other FROM _fx WHERE k = 'other';
+  e := pg_temp.refusal(format(
+    'INSERT INTO session_review_messages (session_id, author_role, body, timer_seconds) VALUES (%L, %L, %L, %L)',
+    v_other, 'instructor', 'Text', 'NaN'));
+  INSERT INTO _result VALUES (22, 'the table itself refuses a time that is not a number',
     CASE WHEN e.code = '23514' THEN 'PASS' ELSE 'FAIL' END, COALESCE(e.msg, 'it was not refused'));
 
   SELECT count(*) FILTER (WHERE has_function_privilege('anon', f, 'EXECUTE')) AS anon,
@@ -339,17 +436,19 @@ BEGIN
 END $table$;
 
 DO $clean$
-DECLARE v_org uuid; v_part uuid; tpls uuid[];
+DECLARE v_org uuid; v_org_paths uuid; v_part uuid; tpls uuid[];
 BEGIN
   SELECT v INTO v_org FROM _fx WHERE k = 'org';
   SELECT v INTO v_part FROM _fx WHERE k = 'part';
   IF v_org IS NOT NULL THEN
-    SELECT array_agg(v) INTO tpls FROM _fx WHERE k IN ('tpl', 'tpl_two', 'tpl_out');
+    SELECT v INTO v_org_paths FROM _fx WHERE k = 'org_paths';
+    SELECT array_agg(v) INTO tpls FROM _fx
+     WHERE k IN ('tpl', 'tpl_two', 'tpl_out', 'tpl_assigned', 'tpl_grouped', 'tpl_made');
     -- Sessions cascade to their reflections and reviews.
     DELETE FROM test_sessions WHERE template_id = ANY (tpls);
     DELETE FROM participants WHERE id = v_part;
     DELETE FROM templates WHERE id = ANY (tpls);
-    DELETE FROM organizations WHERE id = v_org;
+    DELETE FROM organizations WHERE id IN (v_org, v_org_paths);
   END IF;
 END $clean$;
 

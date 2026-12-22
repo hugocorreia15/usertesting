@@ -44,7 +44,8 @@ CREATE TABLE session_review_messages (
   body          text NOT NULL DEFAULT '' CHECK (length(body) <= 4000),
   decision      text CHECK (decision IN ('fine', 'redo', 'discuss')),
   task_id       uuid REFERENCES template_tasks(id) ON DELETE SET NULL,
-  timer_seconds numeric(8, 1) CHECK (timer_seconds >= 0),
+  -- NaN sorts above every number, so `>= 0` alone would let it in.
+  timer_seconds numeric(8, 1) CHECK (timer_seconds >= 0 AND timer_seconds <> 'NaN'),
   created_at    timestamptz NOT NULL DEFAULT clock_timestamp(),
   CHECK (decision IS NULL OR author_role = 'instructor'),
   -- Not `decision = 'fine'`: with no decision that is NULL, and a CHECK passes on NULL.
@@ -154,6 +155,9 @@ BEGIN
   END IF;
   IF timer_seconds_in IS NOT NULL AND task_in IS NULL THEN
     RAISE EXCEPTION 'a time needs a task';
+  END IF;
+  IF timer_seconds_in = 'NaN' THEN
+    RAISE EXCEPTION 'a time must be a number';
   END IF;
   IF timer_seconds_in < 0 THEN
     RAISE EXCEPTION 'a time cannot be negative';
