@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useLang, format } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 
 interface SusQuestionnaireProps {
@@ -48,11 +47,7 @@ export function SusQuestionnaire({ onSubmit, submitting }: SusQuestionnaireProps
                       aria-label={format(dict.live.ratingOf, { i: score, max: 5 })}
                       aria-pressed={ratings[qNum] === score}
                       size="sm"
-                      className={cn(
-                        "h-11 min-w-11 transition-all duration-200",
-                        ratings[qNum] === score &&
-                          "ring-2 ring-primary ring-offset-2",
-                      )}
+                      className="h-11 min-w-11 transition-all duration-200"
                       onClick={() =>
                         setRatings((prev) => ({ ...prev, [qNum]: score }))
                       }

@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { SUS_QUESTIONS, SUS_SCALE_LABELS, calculateSusScore, getSusLabel } from "@/lib/sus";
-import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   CheckCircle2,
@@ -312,11 +311,9 @@ function SusForm({ sessionId, existingAnswers }: { sessionId: string; existingAn
                     <Button
                       key={s}
                       variant={ratings[qNum] === s ? "default" : "outline"}
+                      aria-pressed={ratings[qNum] === s}
                       size="sm"
-                      className={cn(
-                        "h-9 min-w-9 transition-all duration-200",
-                        ratings[qNum] === s && "ring-2 ring-primary ring-offset-2",
-                      )}
+                      className="h-9 min-w-9 transition-all duration-200"
                       onClick={() => handleRate(qNum, s)}
                     >
                       {s}
