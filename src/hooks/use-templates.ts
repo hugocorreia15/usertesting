@@ -103,7 +103,7 @@ export function useTemplate(id: string | undefined) {
 
 // ── Input types ──────────────────────────────────────
 
-interface GroupInput {
+export interface GroupInput {
   id: string;
   name: string;
   sort_order: number;
@@ -111,21 +111,21 @@ interface GroupInput {
 
 // answer_timing is optional on TaskQuestion for rows older than migration 065;
 // a save must always state it, so it is required here.
-type TaskQuestionInput = Omit<TaskQuestion, "id" | "task_id" | "created_at" | "answer_timing"> & {
+export type TaskQuestionInput = Omit<TaskQuestion, "id" | "task_id" | "created_at" | "answer_timing"> & {
   answer_timing: AnswerTiming;
   /** Present for a question already in the template; absent for a new one. */
   id?: string;
 };
 
-type ErrorTypeInput = Omit<TemplateErrorType, "id" | "template_id" | "created_at"> & {
+export type ErrorTypeInput = Omit<TemplateErrorType, "id" | "template_id" | "created_at"> & {
   id?: string;
 };
-type InterviewQuestionInput = Omit<
+export type InterviewQuestionInput = Omit<
   TemplateQuestion,
   "id" | "template_id" | "created_at"
 > & { id?: string };
 
-interface TaskInput {
+export interface TaskInput {
   id: string;
   group_id: string | null;
   name: string;
@@ -137,7 +137,7 @@ interface TaskInput {
   task_questions?: TaskQuestionInput[];
 }
 
-interface ParticipantFieldInput {
+export interface ParticipantFieldInput {
   id?: string;
   label: string;
   field_type: ParticipantFieldType;
@@ -147,7 +147,7 @@ interface ParticipantFieldInput {
   sort_order: number;
 }
 
-interface CreateTemplateInput {
+export interface CreateTemplateInput {
   name: string;
   description?: string;
   repo_url?: string;
