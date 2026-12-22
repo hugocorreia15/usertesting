@@ -88,20 +88,15 @@ describe("Templates offered for a new session", () => {
     render(<NewSession />);
     expect(listed()).toEqual(expect.arrayContaining([OWN.name, PUBLIC.name, CLASS.name]));
     expect(listed()).not.toContain(TOOK_PART.name);
-    expect(listed()).not.toContain(OTHER_CLASS.name);
   });
 
-  // Which projects a student is assigned to is not read here.
-  it("keeps a class project for a student, who may be assigned to it", () => {
-    h.orgs = [{ id: "o1", organization_members: [{ user_id: "u1", role: "student" }] }];
+  // An assignment or a group gives access with or without a membership row,
+  // and this page reads neither.
+  it("keeps any organization's project, which the person may be assigned to", () => {
+    h.orgs = [];
     render(<NewSession />);
     expect(listed()).toContain(CLASS.name);
-  });
-
-  it("keeps organization templates while the organizations are still being read", () => {
-    h.orgs = undefined;
-    render(<NewSession />);
-    expect(listed()).toContain(CLASS.name);
+    expect(listed()).toContain(OTHER_CLASS.name);
     expect(listed()).not.toContain(TOOK_PART.name);
   });
 

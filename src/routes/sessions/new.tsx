@@ -124,9 +124,9 @@ function NewSessionPage() {
   const willBePilot =
     !!selectedTemplate && sessionWouldBePilot(selectedTemplate, gateOrgRole);
 
-  const mayRun = !selectedTemplate || mayRunTemplate(selectedTemplate, user?.id, myOrgs);
+  const mayRun = !selectedTemplate || mayRunTemplate(selectedTemplate, user?.id);
   // The chosen one stays in the list, so that a link to it still shows its name.
-  const offered = templates?.filter((t) => t.id === templateId || mayRunTemplate(t, user?.id, myOrgs));
+  const offered = templates?.filter((t) => t.id === templateId || mayRunTemplate(t, user?.id));
 
   const canCreateDirect = templateId && participantId && selectedTaskIds.length > 0 && mayRun;
   const canGenerateLink =

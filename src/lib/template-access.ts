@@ -1,4 +1,4 @@
-import type { OrganizationWithRelations, Template } from "@/types";
+import type { Template } from "@/types";
 
 /** Said where someone meets a template that they can read and cannot run. */
 export const CANNOT_RUN_TEMPLATE =
@@ -7,18 +7,14 @@ export const CANNOT_RUN_TEMPLATE =
 /**
  * Whether this person may create sessions and links for a template, as far as
  * the client can tell. The database decides (`can_run_template`, migration 067).
- * False only when it is sure to refuse: a template can also be read by someone
- * who only took part in its study. A student's assignments are not read here,
- * so for a student of the organization the answer is yes.
+ * False only when it is sure to refuse: not theirs, not public and in no
+ * organization, so they can read it only because they took part in its study.
+ * In an organization, an assignment or a group can give access that this page
+ * does not read, with or without a membership row.
  */
 export function mayRunTemplate(
   template: Pick<Template, "user_id" | "org_id" | "is_public">,
   userId: string | undefined,
-  orgs: OrganizationWithRelations[] | undefined,
 ): boolean {
-  if (!userId || template.is_public || template.user_id === userId) return true;
-  if (!template.org_id) return false;
-  if (!orgs) return true;
-  const org = orgs.find((o) => o.id === template.org_id);
-  return !!org?.organization_members.some((m) => m.user_id === userId);
+  return !userId || template.is_public || template.user_id === userId || !!template.org_id;
 }
