@@ -79,7 +79,7 @@ function HelpPage() {
                 dashboard
               </Link>{" "}
               shows the steps from an empty account to the results of a first
-              session. Each one is ticked off by what exists, not by a click:
+              session. The steps are ticked off by what exists in your own account:
             </p>
             <ul>
               <li>a template with a task;</li>
@@ -94,7 +94,8 @@ function HelpPage() {
             />
             <p>
               The steps go away for good when the first session of your own is
-              finished; a pilot session run before approval does not count.
+              finished. A pilot session, run while a project waits for
+              approval, does not count for any step.
             </p>
             <p>
               <em>Copy the example</em> makes your own private copy of an
