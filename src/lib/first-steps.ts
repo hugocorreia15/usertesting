@@ -6,7 +6,8 @@
  * session or a link, a started session), never because of a click. Only the
  * user's own sessions and invitations count, and only templates they may run
  * (their own, or one of an organization they belong to). A colleague's
- * session or another account's public template never completes a step.
+ * session, a pilot session, or another account's public template never
+ * completes a step.
  * Once a session of the user's own is completed the steps are over.
  */
 
@@ -32,6 +33,8 @@ export interface StepSession {
   created_at: string;
   participantName: string;
   templateName: string | null;
+  /** From `test_sessions.is_pilot`. The planner leaves pilots out entirely. */
+  is_pilot: boolean;
 }
 
 export interface StepInvitation {
@@ -52,6 +55,7 @@ export interface FirstStepsInput {
   userId: string;
   templates: readonly StepTemplate[];
   sessions: readonly StepSession[];
+  /** The user's own invitations only. */
   invitations: readonly StepInvitation[];
   /** The user's own memberships only. */
   memberships: readonly StepMembership[];
@@ -66,7 +70,14 @@ export interface FirstStep {
   state: StepState;
   /** protocol, project: "templates"; review: "organizations"; session: "participants"; run: "sessions"; results: "analytics" */
   thing: Thing;
-  /** What the step's link opens, or its summary names. */
+  /**
+   * The template the step's link opens, or its summary names. Per step:
+   * - protocol, project: the template the step opens, and the one its done summary names;
+   * - review: the project whose approval the step waits for;
+   * - session: the ready template that "New session" starts from. Its done summary
+   *   names `session.templateName`, or `invitation.templateName` for a link, never this;
+   * - run, results: unset; they name `session`.
+   */
   template?: StepTemplate;
   session?: StepSession;
   /** The newest own link, on a link-only session step: its summary names the link's template. */
@@ -101,7 +112,9 @@ function newest<T extends { created_at: string }>(rows: readonly T[]): T | undef
 export function planFirstSteps(input: FirstStepsInput): FirstStepsPlan | null {
   const { userId, memberships } = input;
 
-  const ownSessions = input.sessions.filter((s) => s.user_id === userId);
+  // A colleague's session and a pilot count for nothing. A pilot is a rehearsal:
+  // a student who runs one while waiting for approval keeps the steps.
+  const ownSessions = input.sessions.filter((s) => s.user_id === userId && !s.is_pilot);
   if (ownSessions.some((s) => s.status === "completed")) return null;
 
   const studentOrgs = memberships.filter((m) => m.role === "student");

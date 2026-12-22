@@ -31,10 +31,11 @@ const ses = (over: Partial<StepSession> = {}): StepSession => ({
   created_at: "2026-12-02T10:00:00Z",
   participantName: "P01",
   templateName: "Recipe search",
+  is_pilot: false,
   ...over,
 });
 
-const inv = (over: Partial<StepInvitation> = {}): StepInvitation => ({
+const inv =(over: Partial<StepInvitation> = {}): StepInvitation => ({
   id: "i1",
   template_id: "ready",
   created_at: "2026-12-02T10:00:00Z",
@@ -192,10 +193,10 @@ describe("planFirstSteps", () => {
   it("names the first student class, in the order given, when there is no project", () => {
     const memberships = [
       member("o0", "owner", "Research Lab"),
-      member("o1", "student", "Interaction Design 2027"),
       member("o2", "student", "Usability Methods 2027"),
+      member("o1", "student", "Interaction Design 2027"),
     ];
-    expect(planFirstSteps(input({ memberships }))!.orgName).toBe("Interaction Design 2027");
+    expect(planFirstSteps(input({ memberships }))!.orgName).toBe("Usability Methods 2027");
   });
 
   it("does not let a colleague's started session complete or name a step", () => {
@@ -210,5 +211,30 @@ describe("planFirstSteps", () => {
     const templates = [tpl({ id: "public", user_id: "u2", tasks: 4 })];
     expect(planFirstSteps(input({ templates, sessions }))!.steps.map((s) => s.state))
       .toEqual(["current", "done", "upcoming", "upcoming"]);
+  });
+
+  // Added in the follow-up round: pilots are left out, and which session each step names.
+
+  it("leaves a pilot out, so a student waiting for approval keeps the steps", () => {
+    const templates = [tpl({
+      id: "p1", user_id: "teacher", org_id: "o1", tasks: 2, review_mode: "required", review_status: "submitted" })];
+    const sessions = [ses({ id: "pilot", template_id: "p1", status: "completed", is_pilot: true })];
+    const plan = planFirstSteps(input({ templates, sessions, memberships: [member("o1", "student")] }));
+    expect(plan).not.toBeNull();
+    expect(plan!.steps.map((s) => [s.id, s.state])).toEqual([
+      ["project", "done"], ["review", "current"], ["session", "upcoming"], ["run", "upcoming"], ["results", "upcoming"]]);
+    expect(plan!.steps.map((s) => s.session)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+
+  it("names the started session at run and results, even when a planned one is newer", () => {
+    const sessions = [
+      ses({ id: "planned-new", status: "planned", created_at: "2026-12-05T10:00:00Z" }),
+      ses({ id: "started-old", status: "in_progress", created_at: "2026-12-02T10:00:00Z" }),
+    ];
+    const steps = planFirstSteps(input({ templates: [ready], sessions, invitations: [inv()] }))!.steps;
+    expect(steps[1].variant).toBeUndefined();
+    expect(steps[1].invitation).toBeUndefined();
+    expect(steps[2].session?.id).toBe("started-old");
+    expect(steps[3].session?.id).toBe("started-old");
   });
 });
