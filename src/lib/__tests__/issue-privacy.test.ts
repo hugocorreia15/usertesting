@@ -149,6 +149,91 @@ describe("redactPersonal", () => {
     expect(redactPersonal(`Æ ${plain} left`, [written]).text).toBe("Æ [name removed] left");
   });
 
+  it.each([
+    ["Robert (Bob) Smith", "Bob"],
+    ['João "Janjão" Silva', "Janjão"],
+    ["João 'Janjão' Silva", "Janjão"],
+    ["Inês (Duarte)", "Duarte"],
+    ["Ana Silva.", "Silva"],
+    ["Ana/Rui", "Rui"],
+    ["P1–Inês", "Inês"],
+    ["Marta_P3", "Marta"],
+    ["P3_Marta", "Marta"],
+  ])("finds the part of %s that is a name", (person, part) => {
+    expect(redactPersonal(`Then ${part} left`, [person])).toEqual({ text: "Then [name removed] left", removed: 1 });
+  });
+
+  it("takes only what is before the @ of a participant stored as an address", () => {
+    for (const person of ["sam.reed@example.test", "Sam Reed <sam.reed@gmail.com>"]) {
+      expect(redactPersonal("Then sam.reed left", [person]).text).toBe("Then [name removed] left");
+      expect(redactPersonal("Sam and Reed left", [person]).removed).toBe(2);
+      const domain = "For example, gmail dot com";
+      expect(redactPersonal(domain, [person])).toEqual({ text: domain, removed: 0 });
+    }
+  });
+
+  it.each([
+    "0171/1234567",
+    "030/1234567",
+    "212/555-0123",
+    "912/345/678",
+    "555–123–4567",
+    "912\u2011345\u2011678",
+    "912\u2010345\u2012678",
+    "912\u2014345\u2015678",
+  ])("reads %s as a phone number", (phone) => {
+    expect(redactPersonal(`Call ${phone} now`, [])).toEqual({ text: "Call [phone removed] now", removed: 1 });
+  });
+
+  it.each([
+    "22/12/2026",
+    "22/12/2026 14:30",
+    "12/22/2026 14:30",
+    "2026/12/22 14:30",
+    "2026\u201112\u201122 14:30",
+    "22/12/2026–23/12/2026",
+  ])("still keeps the date %s", (date) => {
+    expect(redactPersonal(`Seen ${date} twice`, [])).toEqual({ text: `Seen ${date} twice`, removed: 0 });
+  });
+
+  it.each([
+    ["Yildiz", "Yıldız"],
+    ["Gudrun", "Guðrun"],
+    ["Thor", "Þor"],
+  ])("matches %s and %s to each other too", (plain, written) => {
+    expect(redactPersonal(`${written} left`, [plain]).text).toBe("[name removed] left");
+    expect(redactPersonal(`${plain} left`, [written]).text).toBe("[name removed] left");
+  });
+
+  it("leaves the placeholders alone", () => {
+    const people = ["Email Test", "Link Phone", "Name Removed"];
+    expect(redactPersonal("a@x.test https://x.test 912 345 678", people))
+      .toEqual({ text: "[email removed] [link removed] [phone removed]", removed: 3 });
+    expect(redactPersonal("[name removed] by email", people).text).toBe("[name removed] by [name removed]");
+  });
+
+  it.each(["User Test", "Test Session", "test_user@example.test"])(
+    "ignores %s, a name of generic words only",
+    (person) => {
+      const text = "The user test session, test user";
+      expect(redactPersonal(text, [person])).toEqual({ text, removed: 0 });
+    },
+  );
+
+  it("ignores dos and das as parts, not as part of the full name", () => {
+    const people = ["Rui dos Santos", "Ana das Neves"];
+    expect(redactPersonal("Um dos ecrãs das definições", people).removed).toBe(0);
+    expect(redactPersonal("Rui dos Santos left", people)).toEqual({ text: "[name removed] left", removed: 1 });
+  });
+
+  it("finds a name next to an underscore", () => {
+    expect(redactPersonal("Inês_Duarte clicked", ["Inês Duarte"]).text).toBe("[name removed]_[name removed] clicked");
+  });
+
+  it("reads a port before the path as part of a link", () => {
+    expect(redactPersonal("See x.example.test:3000/a now", []).text).toBe("See [link removed] now");
+  });
+
   it("stays fast on long input", () => {
     const n = 100_000;
     const inputs = [
