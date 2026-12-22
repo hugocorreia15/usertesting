@@ -159,32 +159,27 @@ export function primaryScores(taskResults: TaskResultWithRelations[]): TaskScore
  * The Corrections line. `warn` marks what changes how the numbers read: a
  * reset (the task was attempted twice) or a success with nothing counted (more
  * likely unlogged than effortless). A session nobody recorded is never called
- * clean, but a success with nothing counted is still worth a warning there.
+ * clean: "Not recorded for this session" stands for the parts that need
+ * logging (undos, step backs, timer resets), and what the session still knows
+ * (resets, skipped tasks, successes with nothing counted) follows it.
  */
 export function describeCorrections(s: ModerationSummary): { text: string; warn: boolean } {
-  const silent =
-    s.silentSuccesses.length > 0
-      ? plural(s.silentSuccesses.length, "success", "successes") + " with nothing counted"
-      : null;
   const warn = s.resets.length > 0 || s.silentSuccesses.length > 0;
-
-  if (!s.recorded) {
-    return {
-      text: ["Not recorded for this session", silent].filter(Boolean).join(", "),
-      warn: s.silentSuccesses.length > 0,
-    };
-  }
+  const logged = s.recorded;
 
   const parts: string[] = [];
   if (s.resets.length > 0) parts.push(plural(s.resets.length, "task reset"));
-  if (s.undos.error > 0) parts.push(`${plural(s.undos.error, "logged error")} undone`);
-  if (s.undos.hesitation > 0) parts.push(`${plural(s.undos.hesitation, "logged hesitation")} undone`);
-  if (s.undos.action > 0) parts.push(`${plural(s.undos.action, "action count")} undone`);
-  if (s.stepBacks > 0) parts.push(`went back a task ${times(s.stepBacks)}`);
-  if (s.timerResets > 0) parts.push(`timer reset ${times(s.timerResets)}`);
+  if (logged && s.undos.error > 0) parts.push(`${plural(s.undos.error, "logged error")} undone`);
+  if (logged && s.undos.hesitation > 0) parts.push(`${plural(s.undos.hesitation, "logged hesitation")} undone`);
+  if (logged && s.undos.action > 0) parts.push(`${plural(s.undos.action, "action count")} undone`);
+  if (logged && s.stepBacks > 0) parts.push(`went back a task ${times(s.stepBacks)}`);
+  if (logged && s.timerResets > 0) parts.push(`timer reset ${times(s.timerResets)}`);
   if (s.skipped.length > 0) parts.push(`${plural(s.skipped.length, "task")} skipped`);
-  if (silent) parts.push(silent);
+  if (s.silentSuccesses.length > 0) {
+    parts.push(`${plural(s.silentSuccesses.length, "success", "successes")} with nothing counted`);
+  }
 
+  if (!logged) return { text: ["Not recorded for this session", ...parts].join(", "), warn };
   if (parts.length === 0) return { text: "None: nothing undone, reset or revisited", warn: false };
   const text = parts.join(", ");
   return { text: text.charAt(0).toUpperCase() + text.slice(1), warn };

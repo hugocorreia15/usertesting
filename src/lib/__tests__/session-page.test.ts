@@ -300,6 +300,44 @@ describe("describeCorrections", () => {
     });
   });
 
+  it("still warns of a reset in a session nobody recorded", () => {
+    expect(describeCorrections(summary({ recorded: false, resets: [reset()] }))).toEqual({
+      text: "Not recorded for this session, 1 task reset",
+      warn: true,
+    });
+  });
+
+  it("still names skipped tasks in a session nobody recorded, without warning", () => {
+    expect(
+      describeCorrections(
+        summary({ recorded: false, skipped: ["Turn on away mode", "Lower the hallway to 18 °C"] }),
+      ),
+    ).toEqual({
+      text: "Not recorded for this session, 2 tasks skipped",
+      warn: false,
+    });
+  });
+
+  it("lists only what a session nobody recorded still knows, in the usual order", () => {
+    // Undos, step backs and timer resets need logging; they are left out.
+    expect(
+      describeCorrections(
+        summary({
+          recorded: false,
+          resets: [reset()],
+          undone: { error: 1 },
+          stepBacks: 2,
+          timerResets: 1,
+          skipped: ["Turn on away mode", "Lower the hallway to 18 °C"],
+          silentSuccesses: ["Set the living room to 21 °C"],
+        }),
+      ),
+    ).toEqual({
+      text: "Not recorded for this session, 1 task reset, 2 tasks skipped, 1 success with nothing counted",
+      warn: true,
+    });
+  });
+
   it("says so when a recorded session needed no correction", () => {
     expect(describeCorrections(summary())).toEqual({
       text: "None: nothing undone, reset or revisited",
