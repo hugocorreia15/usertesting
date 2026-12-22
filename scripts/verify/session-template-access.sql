@@ -18,7 +18,8 @@
 -- closed to them, whether by naming it at the start or by changing it later.
 -- Checks 31 to 39 are the same property for the session's organization, which
 -- follows its template: whoever could set it could make themselves the
--- instructor of the session (053).
+-- instructor of the session (053). Checks 40 to 49 are the same again for the
+-- template's own organization and group, which the session follows.
 --
 -- A refusal passes only on its own message. The SQLSTATE is not enough: a
 -- refused row, a missing grant on a function and the consent trigger all raise
@@ -30,7 +31,8 @@
 -- PL/pgSQL is not a reliable place to change roles.
 --
 -- Run against a database without 067, checks 6 to 8, 10 to 12, 15, 16, 18, 19,
--- 24, 26, 27 and 31 fail. Those are the holes. The others pass with and without it.
+-- 24, 26, 27, 31, 40, 41, 43 and 49 fail.
+-- Those are the holes. The others pass with and without it.
 
 BEGIN;
 
@@ -43,7 +45,7 @@ GRANT ALL ON _fx TO anon, authenticated, service_role;
 DO $fx$
 DECLARE
   v_a uuid; v_b uuid; v_p uuid; v_id uuid; v_grp uuid; v_task uuid; v_q uuid;
-  v_org_m uuid; v_org_s uuid; v_org_x uuid; v_org_l uuid; v_org_b uuid;
+  v_org_m uuid; v_org_s uuid; v_org_x uuid; v_org_l uuid; v_org_b uuid; v_grp_b uuid;
   v_own uuid; v_own2 uuid; v_member uuid; v_assigned uuid; v_group uuid;
   v_public uuid; v_private uuid; v_foreign uuid; v_unassigned uuid; v_left uuid;
 BEGIN
@@ -55,7 +57,8 @@ BEGIN
   END IF;
 
   INSERT INTO organizations (name, created_by) VALUES ('ZZ access member', v_a) RETURNING id INTO v_org_m;
-  INSERT INTO organizations (name, created_by) VALUES ('ZZ access student', v_a) RETURNING id INTO v_org_s;
+  INSERT INTO organizations (name, created_by, default_consent_text)
+    VALUES ('ZZ access student', v_a, 'The text of the class.') RETURNING id INTO v_org_s;
   INSERT INTO organizations (name, created_by) VALUES ('ZZ access outside', v_a) RETURNING id INTO v_org_x;
   INSERT INTO organizations (name, created_by) VALUES ('ZZ access left', v_a) RETURNING id INTO v_org_l;
   -- One B made for themselves, which makes them its owner.
@@ -65,6 +68,7 @@ BEGIN
     (v_org_m, v_b, 'member'), (v_org_s, v_b, 'student'), (v_org_l, v_b, 'member');
   INSERT INTO org_groups (org_id, name) VALUES (v_org_s, 'ZZ group') RETURNING id INTO v_grp;
   INSERT INTO org_group_members (group_id, user_id) VALUES (v_grp, v_b);
+  INSERT INTO org_groups (org_id, name) VALUES (v_org_b, 'ZZ group made by B') RETURNING id INTO v_grp_b;
 
   INSERT INTO templates (name, user_id, consent_text)
     VALUES ('ZZ access own', v_b, 'Taking part is voluntary.') RETURNING id INTO v_own;
@@ -100,7 +104,7 @@ BEGIN
 
   INSERT INTO _fx VALUES ('A', v_a::text), ('B', v_b::text), ('p', v_p::text),
     ('org_m', v_org_m::text), ('org_s', v_org_s::text), ('org_x', v_org_x::text), ('org_l', v_org_l::text),
-    ('org_b', v_org_b::text), ('grp', v_grp::text),
+    ('org_b', v_org_b::text), ('grp', v_grp::text), ('grp_b', v_grp_b::text),
     ('own', v_own::text), ('own2', v_own2::text), ('member', v_member::text),
     ('assigned', v_assigned::text), ('group', v_group::text), ('public', v_public::text),
     ('private', v_private::text), ('foreign', v_foreign::text),
@@ -747,12 +751,191 @@ END $org_service$;
 
 RESET ROLE;
 
+-- ── the organization of a template, as B, signed in ─────────
+SET LOCAL ROLE authenticated;
+
+DO $tpl_b$
+DECLARE
+  v_b uuid; v_tpl uuid; v_id uuid; v_org_s uuid; n int; v_msg text; v_ok boolean; r record;
+  c_msg constant text := 'a template changes organization or group only through set_template_org and set_template_group';
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM _fx WHERE k = 'B') THEN RETURN; END IF;
+  SELECT v::uuid INTO v_b FROM _fx WHERE k = 'B';
+  SELECT v::uuid INTO v_org_s FROM _fx WHERE k = 'org_s';
+  PERFORM set_config('request.headers', '{}', true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_b::text)::text, true);
+
+  -- ── 40. an assigned student takes the project to an organization of their own ──
+  -- The policy of 042 lets them edit the template. Once it is in their
+  -- organization, set_template_group would bring the sessions along.
+  SELECT v::uuid INTO v_tpl FROM _fx WHERE k = 'assigned';
+  BEGIN
+    UPDATE templates SET org_id = (SELECT v::uuid FROM _fx WHERE k = 'org_b') WHERE id = v_tpl;
+    v_ok := set_template_group(v_tpl, (SELECT v::uuid FROM _fx WHERE k = 'grp_b'));
+    -- Raised so that the block undoes it and the later checks start clean.
+    RAISE EXCEPTION 'update succeeded, then set_template_group=%', v_ok;
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (40, 'an assigned student cannot take the project to their own organization',
+      CASE WHEN SQLERRM = c_msg
+            AND NOT set_template_group(v_tpl, (SELECT v::uuid FROM _fx WHERE k = 'grp_b'))
+           THEN 'PASS' ELSE 'FAIL' END, SQLERRM);
+  END;
+
+  -- ── 49. nor by becoming its creator first ─────────────────
+  -- set_template_org asks who created the template, so taking that over would
+  -- open the same way by the front door.
+  BEGIN
+    UPDATE templates SET user_id = v_b WHERE id = v_tpl;
+    v_ok := set_template_org(v_tpl, (SELECT v::uuid FROM _fx WHERE k = 'org_b'));
+    RAISE EXCEPTION 'update succeeded, then set_template_org=%', v_ok;
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (49, 'an assigned student cannot make themselves the creator',
+      CASE WHEN SQLERRM = 'the creator of a template cannot be changed' THEN 'PASS' ELSE 'FAIL' END, SQLERRM);
+  END;
+
+  -- ── 41. nor the group, nor an owner their own template ────
+  -- Each on a template B may edit: own is B's, group is the class's.
+  n := 0; v_msg := NULL;
+  FOR r IN SELECT * FROM (VALUES ('own', 'org_x', 'none'), ('group', 'org_s', 'grp_b'),
+                                 ('group', 'org_s', 'none')) AS x(tpl, org, grp) LOOP
+    BEGIN
+      UPDATE templates SET org_id = (SELECT v::uuid FROM _fx WHERE k = r.org),
+                           org_group_id = (SELECT v::uuid FROM _fx WHERE k = r.grp)
+       WHERE id = (SELECT v::uuid FROM _fx WHERE k = r.tpl);
+      RAISE EXCEPTION 'update succeeded: % to %/%', r.tpl, r.org, r.grp;
+    EXCEPTION WHEN OTHERS THEN
+      IF SQLERRM = c_msg THEN n := n + 1; ELSE v_msg := concat_ws(', ', v_msg, SQLERRM); END IF;
+    END;
+  END LOOP;
+  INSERT INTO _result VALUES (41, 'nor put a template in a stranger''s organization, or change its group',
+    CASE WHEN n = 3 THEN 'PASS' ELSE 'FAIL' END, coalesce(v_msg, 'refused=' || n));
+
+  -- ── 42. the rest of a shared template stays editable ──────
+  SELECT v::uuid INTO v_tpl FROM _fx WHERE k = 'unassigned';
+  BEGIN
+    UPDATE templates SET description = 'ZZ edited', org_id = org_id, org_group_id = org_group_id
+     WHERE id = (SELECT v::uuid FROM _fx WHERE k = 'group') OR id = v_tpl;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    INSERT INTO _result VALUES (42, 'a student still edits their project, and only theirs',
+      CASE WHEN n = 1 THEN 'PASS' ELSE 'FAIL' END, 'rows=' || n);
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (42, 'a student still edits their project, and only theirs', 'FAIL', SQLERRM);
+  END;
+
+  -- ── 43. a template cannot be born where B does not belong ──
+  -- A stranger's organization, a group without its organization, and a group
+  -- of another organization than the one named.
+  n := 0; v_msg := NULL;
+  FOR r IN SELECT * FROM (VALUES ('org_x', 'none'), ('none', 'grp'), ('org_b', 'grp')) AS x(org, grp) LOOP
+    BEGIN
+      INSERT INTO templates (name, user_id, org_id, org_group_id)
+        VALUES ('ZZ access born inside', v_b, (SELECT v::uuid FROM _fx WHERE k = r.org),
+                (SELECT v::uuid FROM _fx WHERE k = r.grp));
+      RAISE EXCEPTION 'insert succeeded: %/%', r.org, r.grp;
+    EXCEPTION WHEN OTHERS THEN
+      IF SQLERRM = 'new row violates row-level security policy for table "templates"' THEN n := n + 1;
+      ELSE v_msg := concat_ws(', ', v_msg, SQLERRM); END IF;
+    END;
+  END LOOP;
+  INSERT INTO _result VALUES (43, 'a new template cannot name an organization or group B is not in',
+    CASE WHEN n = 3 THEN 'PASS' ELSE 'FAIL' END, coalesce(v_msg, 'refused=' || n));
+
+  -- ── 48. where they do belong, it can ──────────────────────
+  BEGIN
+    INSERT INTO templates (name, user_id, org_id) VALUES
+      ('ZZ access born inside', v_b, (SELECT v::uuid FROM _fx WHERE k = 'org_b')) RETURNING id INTO v_id;
+    INSERT INTO _fx VALUES ('made own org', v_id::text);
+    INSERT INTO templates (name, user_id, org_id, org_group_id) VALUES
+      ('ZZ access born inside', v_b, v_org_s, (SELECT v::uuid FROM _fx WHERE k = 'grp')) RETURNING id INTO v_id;
+    INSERT INTO _fx VALUES ('made own group', v_id::text);
+    INSERT INTO _result VALUES (48, 'a new template can name an organization and group B is in', 'PASS', 'created');
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (48, 'a new template can name an organization and group B is in', 'FAIL', SQLERRM);
+  END;
+
+  -- ── 44. create, then share, as the pages do ───────────────
+  BEGIN
+    INSERT INTO templates (name, user_id) VALUES ('ZZ access shared', v_b) RETURNING id INTO v_id;
+    INSERT INTO _fx VALUES ('made shared', v_id::text);
+    v_ok := set_template_org(v_id, v_org_s);
+    SELECT org_id, consent_text INTO r FROM templates WHERE id = v_id;
+    INSERT INTO _result VALUES (44, 'creating and then sharing works, and takes the defaults of 051',
+      CASE WHEN v_ok AND r.org_id = v_org_s AND r.consent_text = 'The text of the class.' THEN 'PASS' ELSE 'FAIL' END,
+      'returned=' || coalesce(v_ok::text, 'null') || ' text=' || coalesce(r.consent_text, 'null'));
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (44, 'creating and then sharing works, and takes the defaults of 051', 'FAIL', SQLERRM);
+  END;
+END $tpl_b$;
+
+-- ── and as A, who owns the organization of the class ────────
+DO $tpl_a$
+DECLARE v_a uuid; v_tpl uuid; v_grp uuid; v_org uuid; v_in uuid; n int; v_ok1 boolean; v_ok2 boolean; v_ok3 boolean;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM _fx WHERE k = 'B') THEN RETURN; END IF;
+  SELECT v::uuid INTO v_a FROM _fx WHERE k = 'A';
+  SELECT v::uuid INTO v_grp FROM _fx WHERE k = 'grp';
+  SELECT v::uuid INTO v_org FROM _fx WHERE k = 'org_s';
+  SELECT v::uuid INTO v_tpl FROM _fx WHERE k = 'made shared';
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_a::text)::text, true);
+
+  -- ── 45. the owner groups, ungroups and removes a student's template ──
+  BEGIN
+    v_ok1 := set_template_group(v_tpl, v_grp);
+    SELECT org_group_id INTO v_in FROM templates WHERE id = v_tpl;
+    v_ok2 := set_template_group(v_tpl, NULL);
+    n := apply_org_defaults(v_org, false, true, false);
+    v_ok3 := set_template_org(v_tpl, NULL);
+    INSERT INTO _result VALUES (45, 'the owner of the organization groups, ungroups and removes a template',
+      CASE WHEN v_ok1 AND v_in = v_grp AND v_ok2 AND n > 0 AND v_ok3 THEN 'PASS' ELSE 'FAIL' END,
+      'defaults applied to ' || n);
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (45, 'the owner of the organization groups, ungroups and removes a template', 'FAIL', SQLERRM);
+  END;
+
+  -- ── 46. deleting the group, then the organization ─────────
+  -- A created these templates, so A still reads them afterwards.
+  BEGIN
+    SELECT v::uuid INTO v_tpl FROM _fx WHERE k = 'group';
+    DELETE FROM org_groups WHERE id = v_grp;
+    SELECT org_group_id IS NULL AND org_id = v_org INTO v_ok1 FROM templates WHERE id = v_tpl;
+    DELETE FROM organizations WHERE id = v_org;
+    SELECT org_id IS NULL INTO v_ok2 FROM templates WHERE id = v_tpl;
+    INSERT INTO _result VALUES (46, 'deleting a group and an organization lets go of the template',
+      CASE WHEN v_ok1 AND v_ok2 THEN 'PASS' ELSE 'FAIL' END,
+      'group=' || coalesce(v_ok1::text, 'null') || ' organization=' || coalesce(v_ok2::text, 'null'));
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (46, 'deleting a group and an organization lets go of the template', 'FAIL', SQLERRM);
+  END;
+END $tpl_a$;
+
+RESET ROLE;
+SET LOCAL ROLE service_role;
+
+DO $tpl_service$
+DECLARE n int;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM _fx WHERE k = 'B') THEN RETURN; END IF;
+  -- ── 47. the service role can still repair a template ──────
+  BEGIN
+    UPDATE templates SET org_id = (SELECT v::uuid FROM _fx WHERE k = 'org_x')
+     WHERE id = (SELECT v::uuid FROM _fx WHERE k = 'own2');
+    GET DIAGNOSTICS n = ROW_COUNT;
+    INSERT INTO _result VALUES (47, 'the service role can still move a template',
+      CASE WHEN n = 1 THEN 'PASS' ELSE 'FAIL' END, 'rows=' || n);
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO _result VALUES (47, 'the service role can still move a template', 'FAIL', SQLERRM);
+  END;
+END $tpl_service$;
+
+RESET ROLE;
+
 DO $clean$
 DECLARE v_tpls uuid[]; v_orgs uuid[];
 BEGIN
   SELECT array_agg(v::uuid) INTO v_tpls FROM _fx
    WHERE k IN ('own', 'own2', 'member', 'assigned', 'group', 'public', 'private',
-               'foreign', 'unassigned', 'left');
+               'foreign', 'unassigned', 'left')
+      OR k LIKE 'made%';
   SELECT array_agg(v::uuid) INTO v_orgs FROM _fx WHERE k IN ('org_m', 'org_s', 'org_x', 'org_l', 'org_b');
   -- The participants of these sessions are all this script's own: the fixture's
   -- and the one that joined. test_sessions.template_id does not cascade, so the

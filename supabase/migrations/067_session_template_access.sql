@@ -22,6 +22,11 @@
 -- on INSERT, so whoever ran a session could afterwards move it to an
 -- organization they had just created. That makes them its instructor to
 -- instructs_session (053), who reads teammates' reflections before writing one.
+-- The template offered the same way round: whoever may edit it, an assigned
+-- student included (042), could write its org_id directly, take the project to
+-- an organization of their own, and let set_template_group bring the sessions.
+-- Or write its user_id, and as its creator use set_template_org.
+-- A new template could also name an organization its creator is not in.
 --
 -- WHAT
 -- can_run_template says who may run a template: whoever can_use_template (052)
@@ -34,7 +39,10 @@
 -- redeemed. The template of a session, and of an invitation, is fixed once the
 -- row exists; no screen changes either. The organization of a session follows
 -- its template: only the 041 trigger, set_template_org (060), set_template_group
--- (047) and the foreign key, when an organization is deleted, write it.
+-- (047) and the foreign key, when an organization is deleted, write it. The
+-- organization and group of a template change only through those two functions
+-- as well, which check who is asking, and a new template can only name an
+-- organization and a group its creator is in. Who created it does not change.
 --
 -- Editing does NOT ask can_run_template. A moderator whose template leaves the
 -- organization in the middle of a session must still be able to finish it, and
@@ -175,6 +183,59 @@ END $$;
 CREATE TRIGGER trg_session_keep_org
   BEFORE UPDATE OF org_id ON test_sessions
   FOR EACH ROW EXECUTE FUNCTION keep_session_org();
+
+-- And the organization and group of a template, where the policies of 002 and
+-- 042 let whoever may edit the template write any column. Deleting a group or
+-- an organization clears them through the foreign key, as the table owner. The
+-- creator is kept too, because set_template_org trusts it; nothing writes it.
+CREATE OR REPLACE FUNCTION keep_template_org() RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = public AS $$
+BEGIN
+  IF (NEW.org_id IS DISTINCT FROM OLD.org_id
+      OR NEW.org_group_id IS DISTINCT FROM OLD.org_group_id)
+     AND row_security_active(TG_RELID) THEN
+    RAISE EXCEPTION 'a template changes organization or group only through set_template_org and set_template_group'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF NEW.user_id IS DISTINCT FROM OLD.user_id
+     AND row_security_active(TG_RELID) THEN
+    RAISE EXCEPTION 'the creator of a template cannot be changed'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_template_keep_org
+  BEFORE UPDATE OF org_id, org_group_id, user_id ON templates
+  FOR EACH ROW EXECUTE FUNCTION keep_template_org();
+
+-- A new template: no organization, or one its creator is in, which is what
+-- set_template_org asks. A group has to be of that organization, and the
+-- creator in it or an owner. The app creates without either and shares after.
+CREATE OR REPLACE FUNCTION can_create_template_in(org uuid, grp uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = public AS $$
+  SELECT (org IS NULL OR is_org_member(org))
+     AND (grp IS NULL OR EXISTS (
+           SELECT 1 FROM org_groups g
+            WHERE g.id = grp AND g.org_id = org
+              AND (is_org_owner(org) OR is_group_member(grp))));
+$$;
+
+REVOKE ALL ON FUNCTION can_create_template_in(uuid, uuid) FROM public, anon;
+GRANT EXECUTE ON FUNCTION can_create_template_in(uuid, uuid) TO authenticated;
+
+COMMENT ON FUNCTION can_create_template_in(uuid, uuid) IS
+  'Whether the signed-in user may create a template already in this organization and group. Both null is always allowed.';
+
+-- TO authenticated for the reason given in section 3.
+DROP POLICY IF EXISTS "templates_insert" ON templates;
+
+CREATE POLICY "templates_insert"
+  ON templates FOR INSERT
+  TO authenticated
+  WITH CHECK (auth.uid() = user_id AND can_create_template_in(org_id, org_group_id));
 
 -- ── 6. an evaluator's record of consent is an update ─────────
 
