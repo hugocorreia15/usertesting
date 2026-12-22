@@ -37,7 +37,6 @@ import type {
   TemplateWithRelations,
   TestSessionWithRelations,
 } from "@/types";
-import type { TemplateListRow } from "@/hooks/use-templates";
 import { exampleProtocol } from "@/lib/example-protocol";
 
 import { at, T0, USERS } from "./base";
@@ -578,11 +577,18 @@ const bikeEvaluators = [
 
 // ── a new account ─────────────────────────────────────────────
 
-// Filipa's copy of the example, as the templates list reads it: the counts
-// the database gives for template_tasks(count) and the rest, not the rows.
+// Filipa's copy of the example, with its rows as the template page and New
+// session read them. The templates list asks for counts, which the mock works
+// out from these rows: 5 tasks. The example makes new ids on every call; the
+// demo's stay the same from one load to the next.
+const EX = "tpl-example";
 const example = exampleProtocol();
-const exampleRow: TemplateListRow = {
-  id: "tpl-example",
+const groupId = new Map(example.groups.map((g, i) => [g.id, `${EX}-g${i}`]));
+const exampleRow: TemplateWithRelations & {
+  template_members: TemplateMember[];
+  test_sessions: { count: number }[];
+} = {
+  id: EX,
   name: example.name,
   description: example.description ?? null,
   user_id: USERS.filipa.id,
@@ -602,9 +608,58 @@ const exampleRow: TemplateListRow = {
   require_inspection: false,
   created_at: at(100),
   updated_at: at(100),
-  template_tasks: [{ count: 5 }],
+  task_groups: example.groups.map((g, i) => ({
+    id: `${EX}-g${i}`,
+    template_id: EX,
+    name: g.name,
+    sort_order: g.sort_order,
+    created_at: at(100),
+  })),
+  template_tasks: example.tasks.map((t, i) => ({
+    id: `${EX}-t${i}`,
+    template_id: EX,
+    group_id: t.group_id === null ? null : (groupId.get(t.group_id) ?? null),
+    sort_order: t.sort_order,
+    name: t.name,
+    description: t.description,
+    optimal_time_seconds: t.optimal_time_seconds,
+    optimal_actions: t.optimal_actions,
+    is_practice: t.is_practice ?? false,
+    created_at: at(100),
+    from_problem_id: null,
+    task_questions: (t.task_questions ?? []).map((q, j) => ({
+      ...q,
+      id: `${EX}-t${i}-q${j}`,
+      task_id: `${EX}-t${i}`,
+      created_at: at(100),
+    })),
+  })),
+  template_error_types: example.error_types.map((e, i) => ({
+    ...e,
+    id: `${EX}-e${i}`,
+    template_id: EX,
+    created_at: at(100),
+  })),
+  template_questions: example.questions.map((q, i) => ({
+    ...q,
+    id: `${EX}-i${i}`,
+    template_id: EX,
+    created_at: at(100),
+  })),
+  template_participant_fields: example.participant_fields.map((f, i) => ({
+    id: `${EX}-f${i}`,
+    template_id: EX,
+    label: f.label,
+    field_type: f.field_type,
+    rating_min: f.rating_min ?? null,
+    rating_max: f.rating_max ?? null,
+    options: f.options,
+    sort_order: f.sort_order,
+    created_at: at(100),
+  })),
+  template_codes: [],
+  template_members: [],
   test_sessions: [{ count: 0 }],
-  inspections: [{ count: 0 }],
 };
 
 // ── the table store the mock reads ────────────────────────────
@@ -755,7 +810,6 @@ export const DB: Record<string, unknown[]> = {
   auto_events: [],
 };
 
-// Filipa's copy of the example joins the demo's templates. Its row has the
-// counts the list reads rather than the rows the other templates carry, so it
-// is added here and not through the map above, and it needs no team.
+// Filipa's copy of the example joins the demo's templates. It is added here,
+// not through the map above, because it belongs to no team.
 DB.templates.push(seenBy(exampleRow, "filipa"));
