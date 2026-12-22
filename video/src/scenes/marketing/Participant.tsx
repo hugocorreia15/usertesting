@@ -7,6 +7,15 @@ import { SyncLink } from "../../components/ui/SyncLink";
 import { theme } from "../../theme";
 import { copy } from "../../copy/en";
 
+const EVALUATOR = {
+  file: "help/08-live-evaluator.png",
+  from: { x: 0.235, y: 0.07, w: 0.65 },
+  to: { x: 0.25, y: 0.11, w: 0.6 },
+  duration: 280,
+  delay: 22,
+  url: "avalux.pt/sessions/live",
+} as const;
+
 /** The participant's device, in step with the evaluator's. */
 export const Participant: React.FC = () => {
   const c = copy.marketing.participant;
@@ -35,16 +44,7 @@ export const Participant: React.FC = () => {
       </div>
 
       <div style={{ position: "absolute", left: theme.safe.x, top: 470 }}>
-        <Screenshot
-          file="08-live-evaluator.png"
-          width={700}
-          delay={22}
-          from={{ x: 0.235, y: 0.07, w: 0.65 }}
-          to={{ x: 0.25, y: 0.11, w: 0.6 }}
-          duration={280}
-          url="avalux.pt/sessions/live"
-          name="Evaluator"
-        />
+        <Screenshot shot={EVALUATOR} width={700} name="Evaluator" />
         <div
           style={{
             marginTop: 22,

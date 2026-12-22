@@ -71,6 +71,9 @@ data. `v01` is the dashboard in the dark theme:
 bash scripts/help-screenshots/capture.sh v01
 ```
 
+The walkthrough video draws rings on 01, 03, 05, 08 and 13. After capturing one
+of them again, run `npm run stills` in `video/` and look at its `.ring` stills.
+
 ## Adding a shot
 
 Add a block to `capture.sh` that visits a path, waits for text, scrolls if

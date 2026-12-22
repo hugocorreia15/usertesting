@@ -1,4 +1,5 @@
 import { beatCount, beatFrames, beatStart } from "./chapters";
+import { SHOTS } from "./shots";
 import { TUTORIAL_CHAPTERS, TUTORIAL_DURATION, tutorialStarts } from "./timeline";
 
 export type CheckFrame = { id: string; frame: number };
@@ -14,6 +15,14 @@ export function checkFrames(): CheckFrame[] {
       // Late in the beat, when everything has arrived and nothing is fading.
       frames.push({ id: `${key}.${i + 1}`, frame: beatStart(key, i) + beatFrames(key) - 20 });
     }
+  }
+
+  // Each ring once it is drawn: one that fades out is in no late still.
+  for (const [id, shot] of Object.entries(SHOTS)) {
+    (shot.annotations ?? []).forEach((a, j) => {
+      const frame = beatStart(shot.chapter, shot.beat) + (a.delay ?? 0) + 30;
+      frames.push({ id: `${id}.ring${j + 1}`, frame });
+    });
   }
 
   frames.push({ id: "outro", frame: TUTORIAL_DURATION - 10 });

@@ -7,6 +7,7 @@ import {
   staticFile,
   useCurrentFrame,
 } from "remotion";
+import type { ShotSpec } from "../shots";
 import { EASE_OUT, theme } from "../theme";
 import { Callout } from "./Callout";
 import { usePart } from "./Frame";
@@ -18,63 +19,18 @@ const IMG_W = 1440;
 const IMG_H = 900;
 const ASPECT = IMG_W / IMG_H;
 
-export type Region = {
-  /** Left edge of the visible region, 0 to 1 of the source width. */
-  x: number;
-  /** Top edge, 0 to 1 of the source height. */
-  y: number;
-  /** Visible width, 0 to 1. Height follows, since the shell shares the source aspect. */
-  w: number;
-};
-
-const FULL: Region = { x: 0, y: 0, w: 1 };
-
-/**
- * A ring to draw over the capture, given in *image* coordinates (0 to 1 of the
- * source). The component converts to shell coordinates against the live crop,
- * so an annotation stays glued to its UI element while the shot moves.
- */
-export type Annotation = {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  label?: string;
-  delay?: number;
-  color?: string;
-  labelSide?: "top" | "bottom";
-  fadeOutAt?: number;
-};
-
 /**
  * A real product screenshot in a browser shell, with a slow move between two
  * regions. Cropping to a region is how a callout gets to fill the frame.
  */
 export const Screenshot: React.FC<{
-  /** File name inside `public/help`. */
-  file: string;
+  /** An entry of `SHOTS`, or a picture outside the walkthrough's chapters. */
+  shot: Omit<ShotSpec, "chapter" | "beat">;
   width: number;
-  from?: Region;
-  to?: Region;
-  /** Frames over which `from` becomes `to`. */
-  duration?: number;
-  delay?: number;
-  url?: string;
-  annotations?: Annotation[];
   children?: React.ReactNode;
   name?: string;
-}> = ({
-  file,
-  width,
-  from = FULL,
-  to,
-  duration = 240,
-  delay = 0,
-  url = "avalux.pt",
-  annotations = [],
-  children,
-  name = "Screenshot",
-}) => {
+}> = ({ shot, width, children, name = "Screenshot" }) => {
+  const { file, from, to, duration, delay, url, annotations = [] } = shot;
   const frame = useCurrentFrame();
   const target = to ?? from;
   const ring = usePart().strong;
@@ -160,7 +116,7 @@ export const Screenshot: React.FC<{
 
       <div style={{ position: "relative", width, height: shellH, overflow: "hidden" }}>
         <CanvasImage
-          src={staticFile(`help/${file}`)}
+          src={staticFile(file)}
           style={{
             position: "absolute",
             width: IMG_W * scale,

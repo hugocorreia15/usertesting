@@ -1,0 +1,88 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+import { beatCount, beatFrames, beatStart } from "../../../video/src/chapters";
+import { checkFrames } from "../../../video/src/checks";
+import { SHOTS } from "../../../video/src/shots";
+
+const root = resolve(__dirname, "../../..");
+const shots = Object.entries(SHOTS);
+const rings = shots.flatMap(([id, shot]) =>
+  (shot.annotations ?? []).map((a, j) => ({ id: `${id}.ring${j + 1}`, shot, a })),
+);
+
+/** The help pictures are the app's own; the extra ones exist only for the video. */
+const path = (file: string) =>
+  resolve(root, file.startsWith("help/") ? "public" : "video/public", file);
+
+/** The last frame of a beat before it starts to fade. */
+const fade = (shot: (typeof shots)[number][1]) => beatFrames(shot.chapter) - 14;
+
+/** Rounding: 0.14 + 0.86 must count as 1. */
+const E = 1e-9;
+
+describe("walkthrough shots", () => {
+  it("plays each picture in a beat its chapter has", () => {
+    for (const [id, shot] of shots) expect(shot.beat, id).toBeLessThan(beatCount(shot.chapter));
+  });
+
+  it("never crops past the edge of a picture", () => {
+    for (const [id, { from, to = from }] of shots) {
+      for (const r of [from, to]) {
+        expect(Math.min(r.x, r.y), id).toBeGreaterThanOrEqual(0);
+        expect(r.x + r.w, id).toBeLessThanOrEqual(1 + E);
+        expect(r.y + r.w, id).toBeLessThanOrEqual(1 + E);
+      }
+    }
+  });
+
+  // Each edge of the view moves in a straight line, so what both ends show is shown all the way.
+  it("keeps every ring in view for the whole move", () => {
+    for (const { id, shot, a } of rings) {
+      const { from, to = from } = shot;
+      expect(a.x, id).toBeGreaterThanOrEqual(Math.max(from.x, to.x) - E);
+      expect(a.y, id).toBeGreaterThanOrEqual(Math.max(from.y, to.y) - E);
+      expect(a.x + a.w, id).toBeLessThanOrEqual(Math.min(from.x + from.w, to.x + to.w) + E);
+      expect(a.y + a.h, id).toBeLessThanOrEqual(Math.min(from.y + from.w, to.y + to.w) + E);
+    }
+  });
+
+  it("leaves every ring readable for two seconds", () => {
+    for (const { id, shot, a } of rings) {
+      const drawn = (a.delay ?? 0) + 30;
+      expect((a.fadeOutAt ?? fade(shot)) - drawn, id).toBeGreaterThanOrEqual(60);
+    }
+  });
+
+  it("finishes each move before its beat fades", () => {
+    for (const [id, shot] of shots) expect(shot.delay + shot.duration, id).toBeLessThanOrEqual(fade(shot));
+  });
+
+  it("takes one still of every ring while it is on screen", () => {
+    const frames = new Map(checkFrames().map((f) => [f.id, f.frame]));
+    for (const { id, shot, a } of rings) {
+      const since = (frames.get(id) ?? Number.NaN) - beatStart(shot.chapter, shot.beat);
+      expect(since, id).toBeGreaterThanOrEqual((a.delay ?? 0) + 30);
+      expect(since, id).toBeLessThanOrEqual(a.fadeOutAt ?? fade(shot));
+    }
+  });
+
+  it("names pictures that exist, at 1440x900", () => {
+    for (const [id, shot] of shots) {
+      for (const file of [shot.file, shot.dark]) {
+        if (!file) continue;
+        expect(existsSync(path(file)), `${id} ${file}`).toBe(true);
+        const png = readFileSync(path(file));
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)], `${id} ${file}`).toEqual([1440, 900]);
+      }
+    }
+  });
+
+  it("lists in the capture README every picture the walkthrough rings", () => {
+    const readme = readFileSync(resolve(root, "scripts/help-screenshots/README.md"), "utf8");
+    const list = readme.match(/draws rings on ([\d,\sand]+)\./)?.[1] ?? "";
+    const listed = list.match(/\d+/g) ?? [];
+    for (const { id, shot } of rings) expect(listed, id).toContain(shot.file.match(/\/(\d+)-/)?.[1]);
+  });
+});
