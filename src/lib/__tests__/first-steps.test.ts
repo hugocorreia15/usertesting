@@ -36,7 +36,7 @@ const ses = (over: Partial<StepSession> = {}): StepSession => ({
   ...over,
 });
 
-const inv =(over: Partial<StepInvitation> = {}): StepInvitation => ({
+const inv = (over: Partial<StepInvitation> = {}): StepInvitation => ({
   id: "i1",
   template_id: "ready",
   created_at: "2026-12-02T10:00:00Z",
