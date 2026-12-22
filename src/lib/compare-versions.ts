@@ -657,9 +657,9 @@ export function comparisonNotes(
 
 /**
  * One line per thing worth knowing, in this order: pilot sessions left out,
- * people in both versions, questionnaires asked in one version, then sides
- * with no or few sessions. A side with no sessions says so in place of the
- * few line.
+ * participants recorded in both versions, questionnaires asked in one
+ * version, then sides with no or few sessions. A side with no sessions says
+ * so in place of the few line.
  */
 export function noticeLines(
   notes: ComparisonNotes,
@@ -679,7 +679,7 @@ export function noticeLines(
   const shared = notes.sharedParticipants;
   if (shared > 0) {
     lines.push(
-      `${shared === 1 ? "1 person" : `${shared} people`} took part in both versions. They had seen the tasks before, and the intervals treat the two groups as different people.`,
+      `${shared === 1 ? "1 participant was" : `${shared} participants were`} recorded in both versions. They had seen the tasks before, and the intervals treat the two groups as different people.`,
     );
   }
   for (const q of onlyOneSide) {

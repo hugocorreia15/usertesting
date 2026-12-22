@@ -408,8 +408,9 @@ Decisions:
   for means and times, no spread on either side, never reads better or worse.
 - **The same sessions as Analytics (D5):** completed, not pilots, no practice
   tasks. Pilots left out are counted in a notice.
-- **People in both versions are counted, not modelled (D6).** The intervals
-  assume different people, and a notice says how many took part in both.
+- **Participants recorded in both versions are counted, not modelled (D6).**
+  The intervals assume different people, and a notice says how many
+  participants were recorded in both versions.
 - **Charts (D7):** one measure at a time, as a dumbbell on its side that fits a
   phone, in two new colour tokens. SUS is three tiles.
 - **A CSV, no PDF (D8).** The report and the data export still describe one

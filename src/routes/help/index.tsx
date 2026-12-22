@@ -361,7 +361,14 @@ function HelpPage() {
                   It does not show they are the same. <em>Too few to tell</em>:
                   fewer than two values on a side, so there is no interval to
                   read. On any measure but completion, the same happens when no
-                  value varies on either side and the two sides differ.
+                  value varies on either side and the two sides differ. For
+                  completion the interval adds one success and one failure to
+                  each side, so it is not centred on the change shown. A page
+                  holds many intervals, and even with no real change about one
+                  in twenty reads <em>Better after</em> or{" "}
+                  <em>Worse after</em> by chance, so trust a reading more when
+                  other measures of the same task agree with it and it matches
+                  what you saw in the sessions.
                 </li>
                 <li>
                   <strong>Time</strong> is a typical time, the geometric mean,

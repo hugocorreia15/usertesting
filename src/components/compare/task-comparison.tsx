@@ -144,7 +144,9 @@ export function TaskComparison({
           </Table>
           <p className="text-xs text-muted-foreground">
             An interval that includes no change means these sessions cannot tell the versions apart on that measure.
-            It does not show they are the same.
+            It does not show they are the same. Even with no real change, about one in twenty intervals reads Better
+            after or Worse after by chance, so trust a reading more when the task's other measures and the sessions
+            agree.
           </p>
         </CardContent>
       </Card>

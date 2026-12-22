@@ -77,6 +77,28 @@ describe("the section on instructor review and consent", () => {
   });
 });
 
+describe("the readings of a comparison of two versions", () => {
+  const readings = () => {
+    render(<Page />);
+    const item = [...document.querySelectorAll("li")].find((li) => li.textContent!.trim().startsWith("Readings."));
+    return item!.textContent!.replace(/\s+/g, " ");
+  };
+
+  it("say that some of many intervals read better or worse by chance", () => {
+    const text = readings();
+    expect(text).toContain(
+      "A page holds many intervals, and even with no real change about one in twenty reads Better after or Worse after by chance",
+    );
+    expect(text).toContain("other measures of the same task agree with it and it matches what you saw in the sessions");
+  });
+
+  it("say why the completion interval is not centred on the change shown", () => {
+    expect(readings()).toContain(
+      "For completion the interval adds one success and one failure to each side, so it is not centred on the change shown.",
+    );
+  });
+});
+
 describe("the list of sections", () => {
   const entries = Array.from({ length: 17 }, (_, i) => ({ id: `s${i}`, label: `Section ${i}` }));
   const rect = (top: number, height: number) =>

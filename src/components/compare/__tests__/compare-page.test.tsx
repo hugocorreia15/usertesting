@@ -350,7 +350,7 @@ describe("the tasks of two versions", () => {
     "Ask for a refund",
   ];
   const LAST_LINE =
-    "An interval that includes no change means these sessions cannot tell the versions apart on that measure. It does not show they are the same.";
+    "An interval that includes no change means these sessions cannot tell the versions apart on that measure. It does not show they are the same. Even with no real change, about one in twenty intervals reads Better after or Worse after by chance, so trust a reading more when the task's other measures and the sessions agree.";
 
   const tasksOf = (prefix: string, names: string[]): ComparableTask[] =>
     names.map((name, i) => ({ id: `${prefix}-t${i + 1}`, name, sort_order: i, is_practice: false }));
@@ -550,7 +550,7 @@ describe("the tasks of two versions", () => {
     expect(cells.n.textContent).toBe("5 / 1");
   });
 
-  it("ends the table with what an interval that includes no change means", () => {
+  it("ends the table with what an interval that includes no change means, and that some read by chance", () => {
     show();
     const line = screen.getByText(LAST_LINE);
     expect(taskTable().compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

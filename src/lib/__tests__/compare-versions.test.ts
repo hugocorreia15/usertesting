@@ -1270,14 +1270,14 @@ describe("noticeLines", () => {
     );
   });
 
-  it("names the people who took part in both versions", () => {
+  it("counts the participants recorded in both versions, not people", () => {
     const rest =
-      "took part in both versions. They had seen the tasks before, and the intervals treat the two groups as different people.";
+      "in both versions. They had seen the tasks before, and the intervals treat the two groups as different people.";
     expect(noticeLines(notes({ sharedParticipants: 2 }), [])).toEqual([
-      `2 people ${rest}`,
+      `2 participants were recorded ${rest}`,
     ]);
     expect(noticeLines(notes({ sharedParticipants: 1 }), [])).toEqual([
-      `1 person ${rest}`,
+      `1 participant was recorded ${rest}`,
     ]);
   });
 
@@ -1366,7 +1366,7 @@ describe("noticeLines", () => {
       ),
     ).toEqual([
       "2 pilot sessions in After are left out, as on the Analytics page.",
-      "1 person took part in both versions. They had seen the tasks before, and the intervals treat the two groups as different people.",
+      "1 participant was recorded in both versions. They had seen the tasks before, and the intervals treat the two groups as different people.",
       "NASA-TLX was asked only in After, so it is not compared.",
       "Fewer than 5 completed sessions in Before, so the intervals are wide.",
     ]);

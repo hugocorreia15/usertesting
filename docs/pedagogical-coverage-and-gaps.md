@@ -148,8 +148,8 @@ completion, typical time, errors, actions and ease, each with its interval and
 a reading in words. When the sessions cannot tell the versions apart, it says
 so. Tasks are paired by name, or by hand when one was renamed, and it reads the
 same sessions as the Analytics page, so pilots are left out and counted.
-**Left.** A paired analysis for people who took part in both versions: the page
-counts them, but its intervals assume different people. And a way to make the
+**Left.** A paired analysis for participants recorded in both versions: the
+page counts them, but its intervals assume different people. And a way to make the
 second version inside its project: in a class, a copy made with Duplicate is
 private until it is shared with the organization and the instructor adds the
 team, and under a required review its sessions are pilots until it is approved.
