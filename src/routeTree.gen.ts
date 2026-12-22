@@ -31,6 +31,7 @@ import { Route as LegalPrivacyRouteImport } from './routes/legal/privacy'
 import { Route as LegalCookiesRouteImport } from './routes/legal/cookies'
 import { Route as JoinCodeRouteImport } from './routes/join/$code'
 import { Route as InspectionsInspectionIdRouteImport } from './routes/inspections/$inspectionId'
+import { Route as AnalyticsCompareRouteImport } from './routes/analytics/compare'
 import { Route as TemplatesTemplateIdIndexRouteImport } from './routes/templates/$templateId/index'
 import { Route as SessionsSessionIdIndexRouteImport } from './routes/sessions/$sessionId/index'
 import { Route as OrganizationsOrgIdIndexRouteImport } from './routes/organizations/$orgId/index'
@@ -152,6 +153,11 @@ const InspectionsInspectionIdRoute = InspectionsInspectionIdRouteImport.update({
   path: '/inspections/$inspectionId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AnalyticsCompareRoute = AnalyticsCompareRouteImport.update({
+  id: '/analytics/compare',
+  path: '/analytics/compare',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TemplatesTemplateIdIndexRoute =
   TemplatesTemplateIdIndexRouteImport.update({
     id: '/templates/$templateId/',
@@ -208,6 +214,7 @@ export interface FileRoutesByFullPath {
   '/complete-profile': typeof CompleteProfileRoute
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
+  '/analytics/compare': typeof AnalyticsCompareRoute
   '/inspections/$inspectionId': typeof InspectionsInspectionIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/legal/cookies': typeof LegalCookiesRoute
@@ -241,6 +248,7 @@ export interface FileRoutesByTo {
   '/complete-profile': typeof CompleteProfileRoute
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
+  '/analytics/compare': typeof AnalyticsCompareRoute
   '/inspections/$inspectionId': typeof InspectionsInspectionIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/legal/cookies': typeof LegalCookiesRoute
@@ -275,6 +283,7 @@ export interface FileRoutesById {
   '/complete-profile': typeof CompleteProfileRoute
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
+  '/analytics/compare': typeof AnalyticsCompareRoute
   '/inspections/$inspectionId': typeof InspectionsInspectionIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/legal/cookies': typeof LegalCookiesRoute
@@ -310,6 +319,7 @@ export interface FileRouteTypes {
     | '/complete-profile'
     | '/login'
     | '/profile'
+    | '/analytics/compare'
     | '/inspections/$inspectionId'
     | '/join/$code'
     | '/legal/cookies'
@@ -343,6 +353,7 @@ export interface FileRouteTypes {
     | '/complete-profile'
     | '/login'
     | '/profile'
+    | '/analytics/compare'
     | '/inspections/$inspectionId'
     | '/join/$code'
     | '/legal/cookies'
@@ -376,6 +387,7 @@ export interface FileRouteTypes {
     | '/complete-profile'
     | '/login'
     | '/profile'
+    | '/analytics/compare'
     | '/inspections/$inspectionId'
     | '/join/$code'
     | '/legal/cookies'
@@ -410,6 +422,7 @@ export interface RootRouteChildren {
   CompleteProfileRoute: typeof CompleteProfileRoute
   LoginRoute: typeof LoginRoute
   ProfileRoute: typeof ProfileRoute
+  AnalyticsCompareRoute: typeof AnalyticsCompareRoute
   InspectionsInspectionIdRoute: typeof InspectionsInspectionIdRoute
   JoinCodeRoute: typeof JoinCodeRoute
   LegalCookiesRoute: typeof LegalCookiesRoute
@@ -594,6 +607,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InspectionsInspectionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/analytics/compare': {
+      id: '/analytics/compare'
+      path: '/analytics/compare'
+      fullPath: '/analytics/compare'
+      preLoaderRoute: typeof AnalyticsCompareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/templates/$templateId/': {
       id: '/templates/$templateId/'
       path: '/templates/$templateId'
@@ -666,6 +686,7 @@ const rootRouteChildren: RootRouteChildren = {
   CompleteProfileRoute: CompleteProfileRoute,
   LoginRoute: LoginRoute,
   ProfileRoute: ProfileRoute,
+  AnalyticsCompareRoute: AnalyticsCompareRoute,
   InspectionsInspectionIdRoute: InspectionsInspectionIdRoute,
   JoinCodeRoute: JoinCodeRoute,
   LegalCookiesRoute: LegalCookiesRoute,

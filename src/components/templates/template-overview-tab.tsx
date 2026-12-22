@@ -1,4 +1,7 @@
+import { Link } from "@tanstack/react-router";
+import { ArrowLeftRight } from "lucide-react";
 import { AnalyticsSummary } from "@/components/charts/analytics-summary";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -85,6 +88,14 @@ export function TemplateOverviewTab({
   return (
     <div className="space-y-6">
       {review}
+      <div className="flex justify-end">
+        <Button asChild variant="outline" size="sm">
+          <Link to="/analytics/compare" search={{ before: templateId }}>
+            <ArrowLeftRight className="mr-2 h-4 w-4" />
+            Compare with another version
+          </Link>
+        </Button>
+      </div>
       <AnalyticsSummary summary={analytics.summary} />
 
       {/* Task Completion Chart */}

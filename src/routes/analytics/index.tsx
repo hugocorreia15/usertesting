@@ -1,7 +1,9 @@
 import { AnalyticsSummary } from "@/components/charts/analytics-summary";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
+import { ArrowLeftRight } from "lucide-react";
 import { PageWrapper } from "@/components/layout/page-wrapper";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -62,22 +64,30 @@ function AnalyticsPage() {
       description="Visualize usability test results across sessions"
     >
       {/* Template selector */}
-      <div className="max-w-sm">
-        <Select
-          value={selectedTemplateId ?? ""}
-          onValueChange={setSelectedTemplateId}
-        >
-          <SelectTrigger>
-            <SelectValue placeholder="Select a template" />
-          </SelectTrigger>
-          <SelectContent>
-            {templates?.map((t) => (
-              <SelectItem key={t.id} value={t.id}>
-                {t.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="max-w-sm">
+          <Select
+            value={selectedTemplateId ?? ""}
+            onValueChange={setSelectedTemplateId}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="Select a template" />
+            </SelectTrigger>
+            <SelectContent>
+              {templates?.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  {t.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Button asChild variant="outline">
+          <Link to="/analytics/compare" search={{ before: selectedTemplateId }}>
+            <ArrowLeftRight className="mr-2 h-4 w-4" />
+            Compare two versions
+          </Link>
+        </Button>
       </div>
 
       {!selectedTemplateId && (

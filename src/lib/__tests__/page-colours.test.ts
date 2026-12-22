@@ -12,6 +12,7 @@ describe("pageThing", () => {
     ["/inspections/abc", "templates"],
     ["/participants", "participants"],
     ["/analytics", "analytics"],
+    ["/analytics/compare", "analytics"],
     ["/", "dashboard"],
   ])("%s is about %s", (path, thing) => {
     expect(pageThing(path)).toBe(thing);
