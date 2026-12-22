@@ -84,21 +84,25 @@ function RowIssue({
         : { kind: "test_only", problemId, templateId, issueUrl },
       {
         onSuccess: () => toast.success(issueUrl ? "Issue linked" : "Issue link removed"),
-        onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Could not save"),
+        // A database error is a plain object with a message, not an Error.
+        onError: (e: { message: string }) => toast.error(e.message),
       },
     );
   };
 
   return (
-    <ProblemIssue
-      facts={issueFacts(issueRef, context)}
-      repoUrl={repoUrl}
-      people={typeof names === "string" ? [] : names}
-      linkedUrl={linkedUrl}
-      saving={link.isPending}
-      onSaveLink={save}
-      disabledReason={names === "loading" ? NAMES_LOADING : names === "failed" ? NAMES_FAILED : null}
-    />
+    // Bounds the control, so that a long issue label is cut short, not pushed off the row.
+    <div className="max-w-full min-w-0">
+      <ProblemIssue
+        facts={issueFacts(issueRef, context)}
+        repoUrl={repoUrl}
+        people={typeof names === "string" ? [] : names}
+        linkedUrl={linkedUrl}
+        saving={link.isPending}
+        onSaveLink={save}
+        disabledReason={names === "loading" ? NAMES_LOADING : names === "failed" ? NAMES_FAILED : null}
+      />
+    </div>
   );
 }
 
@@ -270,7 +274,7 @@ export function SynthesisCard({
                 <li key={p.id} className="space-y-2 rounded-md border p-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0 wrap-anywhere">{p.title}</span>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
                       {subjectKind !== "comparator" && issueButton({ kind: "predicted", problem: p })}
                       <Select
                         value={p.test_outcome}
@@ -321,7 +325,7 @@ export function SynthesisCard({
                         {severityShort(t.severity)}
                       </Badge>
                     </span>
-                    {/* No wrap: a long issue label is cut short before the bin drops a line. */}
+                    {/* No wrap: the bin stays beside the issue. */}
                     <div className="flex min-w-0 max-w-full items-center gap-2">
                       {issueButton({ kind: "test_only", problem: t })}
                       <Button

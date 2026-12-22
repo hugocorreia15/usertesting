@@ -7,7 +7,7 @@ import { SynthesisCard } from "../synthesis-card";
 const mocks = vi.hoisted(() => ({
   sessions: { data: undefined as unknown, isError: false },
   link: vi.fn(),
-  linkError: null as Error | null,
+  linkError: null as { message: string } | null,
   success: vi.fn(),
   error: vi.fn(),
 }));
@@ -45,7 +45,7 @@ vi.mock("@/hooks/use-synthesis", () => {
       const [isPending, setPending] = useState(false);
       return {
         isPending,
-        mutate: (input: unknown, options: { onSuccess: () => void; onError: (e: Error) => void }) => {
+        mutate: (input: unknown, options: { onSuccess: () => void; onError: (e: { message: string }) => void }) => {
           mocks.link(input);
           if (mocks.linkError) options.onError(mocks.linkError);
           else {
@@ -224,7 +224,8 @@ describe("SynthesisCard issues", () => {
   });
 
   it("says why a save failed and leaves the dialog open", () => {
-    mocks.linkError = new Error("You may no longer have access to this problem.");
+    // A database error reaches the caller as a plain object, not an Error.
+    mocks.linkError = { message: "You may no longer have access to this problem." };
     renderCard();
     fireEvent.click(issueButtons()[0]);
     linkIssue(12);
