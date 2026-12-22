@@ -164,7 +164,7 @@ src/
                 task ordering, session gating, CSV/JSON and PDF export
   types/        shared TypeScript types
 supabase/
-  migrations/   66 SQL migrations: schema, RLS policies, storage, RPCs
+  migrations/   67 SQL migrations: schema, RLS policies, storage, RPCs
   functions/    Edge Functions: the two model-assistance endpoints
 scripts/
   verify/       checks run by hand against a deployed instance: RLS probes,
