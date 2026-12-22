@@ -7,9 +7,11 @@
  * written anywhere.
  *
  * Reads return the stored rows, which already carry their nested relations, so
- * a select string like "*, template_tasks(*)" needs no parsing. Filters that
- * matter for picking rows (eq, neq, in, is) are applied; everything else is
- * accepted and ignored. Writes succeed and change nothing.
+ * a select string like "*, template_tasks(*)" needs no parsing. The one part of
+ * it that is read is "rel(count)", which the database answers with a count in
+ * place of the rows (see withCounts). Filters that matter for picking rows
+ * (eq, neq, in, is) are applied; everything else is accepted and ignored.
+ * Writes succeed and change nothing.
  */
 
 import { DB, userFor } from "./fixtures";
@@ -23,18 +25,54 @@ const DEMO_LEGAL_ACCEPTED = true;
 type Row = Record<string, unknown>;
 type Result = { data: unknown; error: null; count?: number };
 
+/** Whether the signed-in person would be given the row: one that names no one is seen by everyone. */
+function isSeen(r: Row): boolean {
+  return !Array.isArray(r.seen_by) || r.seen_by.includes(user.id);
+}
+
+const isCountShape = (v: unknown) =>
+  Array.isArray(v) && v.length === 1 && typeof (v[0] as Row | null)?.count === "number";
+
+/**
+ * "rel(count)" in a select asks for how many related rows there are, and the
+ * database answers [{ count: n }] in place of the rows. The rows here mostly
+ * carry the related rows themselves, which a page that opens one template
+ * needs, so the count is worked out per read and the stored row is left as it
+ * is:
+ * - an array of rows gives its length;
+ * - a stored [{ count }] is given as it is;
+ * - a relation the row does not carry is counted in its own table, among the
+ *   rows the signed-in person sees, by the column that points back here
+ *   ("templates" is pointed at by "template_id").
+ */
+function withCounts(table: string, row: Row, counted: string[]): Row {
+  if (counted.length === 0) return row;
+  const out: Row = { ...row };
+  const back = `${table.replace(/s$/, "")}_id`;
+  for (const rel of counted) {
+    const stored = row[rel];
+    out[rel] = isCountShape(stored)
+      ? stored
+      : Array.isArray(stored)
+        ? [{ count: stored.length }]
+        : [{ count: ((DB[rel] as Row[] | undefined) ?? []).filter((r) => isSeen(r) && r[back] === row.id).length }];
+  }
+  return out;
+}
+
 function query(table: string) {
   // A row the signed-in person would not be given is left out, unless it is
   // asked for by its code: that is how a participant without an account gets in.
   const all = (DB[table] as Row[] | undefined) ?? [];
-  const isSeen = (r: Row) => !Array.isArray(r.seen_by) || r.seen_by.includes(user.id);
   let rows: Row[] = all.filter(isSeen);
   let mode: "many" | "single" | "maybe" = "many";
   let head = false;
+  let counted: string[] = [];
 
   const api: Record<string, unknown> = {
-    select(_cols?: string, opts?: { head?: boolean }) {
+    select(cols?: string, opts?: { head?: boolean }) {
       if (opts?.head) head = true;
+      counted = [...(cols ?? "").matchAll(/(\w+)\(count\)/g)].map((m) => m[1]);
       return proxy;
     },
     eq(col: string, val: unknown) {
@@ -79,7 +117,8 @@ function query(table: string) {
       return proxy;
     },
     then(resolve: (r: Result) => unknown, reject?: (e: unknown) => unknown) {
-      const data = mode === "many" ? rows : (rows[0] ?? null);
+      const read = rows.map((r) => withCounts(table, r, counted));
+      const data = mode === "many" ? read : (read[0] ?? null);
       const result: Result = { data: head ? null : data, error: null, count: rows.length };
       return Promise.resolve(result).then(resolve, reject);
     },

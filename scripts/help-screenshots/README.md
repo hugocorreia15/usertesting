@@ -45,6 +45,9 @@ Where the real app would hide rows from the viewer, the fixtures leave them
 out, or name who sees them in `seen_by`, so a screenshot never shows something
 row-level security would refuse.
 
+A select that asks for `rel(count)` gets `[{ count }]` in place of the related
+rows, as from the database, so the templates list reads real task counts.
+
 The fixtures are type-checked against the app's types:
 
 ```
