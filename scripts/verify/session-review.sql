@@ -319,51 +319,6 @@ BEGIN
     CASE WHEN n = 1 AND n_two = 1 THEN 'PASS' ELSE 'FAIL' END, 'stored=' || n || ' pilot=' || n_two);
 END $rls$;
 
--- ── a time that is no number, and each way onto the team ────
-DO $paths$
-DECLARE
-  v_c uuid; v_d uuid; v_other uuid; v_k_two uuid; v_sid uuid; v_new uuid;
-  p record; e record;
-  v_role text;
-  long text := 'The participant looked for the menu first, not the button.';
-BEGIN
-  SELECT v INTO v_c FROM _fx WHERE k = 'C';
-  IF v_c IS NULL THEN RETURN; END IF;
-  SELECT v INTO v_d FROM _fx WHERE k = 'D';
-  SELECT v INTO v_other FROM _fx WHERE k = 'other';
-  SELECT v INTO v_k_two FROM _fx WHERE k = 'k_two';
-
-  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_c::text)::text, true);
-  e := pg_temp.refusal(format('SELECT post_session_review(%L, %L, NULL, %L, %L)',
-    v_other, 'Text', v_k_two, 'NaN'));
-  INSERT INTO _result VALUES (21, 'a time that is not a number is refused',
-    CASE WHEN e.msg = 'a time must be a number' THEN 'PASS' ELSE 'FAIL' END,
-    COALESCE(e.msg, 'it was not refused'));
-
-  FOR p IN SELECT * FROM (VALUES
-      (23, 's_assigned', 'an assigned student who did not moderate is on the team'),
-      (24, 's_grouped', 'a member of the template group is on the team'),
-      (25, 's_made', 'the template creator who did not moderate is on the team')
-    ) AS t(n, k, label)
-  LOOP
-    IF v_d IS NULL THEN
-      INSERT INTO _result VALUES (p.n, p.label, 'SKIP', 'needs four accounts');
-      CONTINUE;
-    END IF;
-    SELECT v INTO v_sid FROM _fx WHERE k = p.k;
-    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_d::text)::text, true);
-    INSERT INTO session_reflections (session_id, user_id, surprised, protocol_change, may_have_led)
-      VALUES (v_sid, v_d, long, long, long);
-    PERFORM submit_session_reflection(v_sid);
-    e := pg_temp.refusal(format('SELECT post_session_review(%L, %L)', v_sid, 'We ran it as written.'));
-    SELECT string_agg(author_role, ',') INTO v_role
-      FROM session_review_messages WHERE session_id = v_sid AND author_id = v_d;
-    INSERT INTO _result VALUES (p.n, p.label,
-      CASE WHEN e.msg IS NULL AND v_role = 'team' THEN 'PASS' ELSE 'FAIL' END,
-      COALESCE(e.msg, 'role=' || COALESCE(v_role, '-')));
-  END LOOP;
-END $paths$;
-
 RESET ROLE;
 
 -- ── the template leaves the organization (060) ──────────────
@@ -407,7 +362,7 @@ END $after$;
 RESET ROLE;
 
 DO $table$
-DECLARE v_done uuid; v_other uuid; e record;
+DECLARE v_done uuid; e record;
 BEGIN
   SELECT v INTO v_done FROM _fx WHERE k = 'done';
   IF v_done IS NULL THEN RETURN; END IF;
@@ -418,37 +373,251 @@ BEGIN
   INSERT INTO _result VALUES (19, 'the table itself refuses an empty post with no decision',
     CASE WHEN e.code = '23514' THEN 'PASS' ELSE 'FAIL' END, COALESCE(e.msg, 'it was not refused'));
 
+  SELECT count(*) FILTER (WHERE has_function_privilege('anon', f, 'EXECUTE')) AS anon,
+         count(*) FILTER (WHERE has_function_privilege('authenticated', f, 'EXECUTE')) AS signed_in
+    INTO e
+    FROM unnest(ARRAY['on_session_team(uuid)', 'session_review_count(uuid)',
+                      'post_session_review(uuid,text,text,uuid,numeric)',
+                      'review_post_counts(uuid,uuid)']) AS f;
+  INSERT INTO _result VALUES (20, 'a visitor who is not signed in cannot call the functions',
+    CASE WHEN e.anon = 0 AND e.signed_in = 4 THEN 'PASS' ELSE 'FAIL' END,
+    'anon=' || e.anon || ' authenticated=' || e.signed_in);
+END $table$;
+
+-- ── a time that is no number, and each way onto the team ────
+DO $paths$
+DECLARE
+  v_c uuid; v_d uuid; v_other uuid; v_k_two uuid; v_sid uuid; v_new uuid;
+  p record; e record;
+  v_role text;
+  long text := 'The participant looked for the menu first, not the button.';
+BEGIN
+  SELECT v INTO v_c FROM _fx WHERE k = 'C';
+  IF v_c IS NULL THEN RETURN; END IF;
+  SELECT v INTO v_d FROM _fx WHERE k = 'D';
   SELECT v INTO v_other FROM _fx WHERE k = 'other';
+  SELECT v INTO v_k_two FROM _fx WHERE k = 'k_two';
+
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_c::text)::text, true);
+  e := pg_temp.refusal(format('SELECT post_session_review(%L, %L, NULL, %L, %L)',
+    v_other, 'Text', v_k_two, 'NaN'));
+  INSERT INTO _result VALUES (21, 'a time that is not a number is refused',
+    CASE WHEN e.msg = 'a time must be a number' THEN 'PASS' ELSE 'FAIL' END,
+    COALESCE(e.msg, 'it was not refused'));
+
+  RESET ROLE;
   e := pg_temp.refusal(format(
     'INSERT INTO session_review_messages (session_id, author_role, body, timer_seconds) VALUES (%L, %L, %L, %L)',
     v_other, 'instructor', 'Text', 'NaN'));
   INSERT INTO _result VALUES (22, 'the table itself refuses a time that is not a number',
     CASE WHEN e.code = '23514' THEN 'PASS' ELSE 'FAIL' END, COALESCE(e.msg, 'it was not refused'));
 
-  SELECT count(*) FILTER (WHERE has_function_privilege('anon', f, 'EXECUTE')) AS anon,
-         count(*) FILTER (WHERE has_function_privilege('authenticated', f, 'EXECUTE')) AS signed_in
-    INTO e
-    FROM unnest(ARRAY['on_session_team(uuid)', 'session_review_count(uuid)',
-                      'post_session_review(uuid,text,text,uuid,numeric)']) AS f;
-  INSERT INTO _result VALUES (20, 'a visitor who is not signed in cannot call the functions',
-    CASE WHEN e.anon = 0 AND e.signed_in = 3 THEN 'PASS' ELSE 'FAIL' END,
-    'anon=' || e.anon || ' authenticated=' || e.signed_in);
-END $table$;
+  SET LOCAL ROLE authenticated;
+  FOR p IN SELECT * FROM (VALUES
+      (23, 's_assigned', 'an assigned student who did not moderate is on the team'),
+      (24, 's_grouped', 'a member of the template group is on the team'),
+      (25, 's_made', 'the template creator who did not moderate is on the team')
+    ) AS t(n, k, label)
+  LOOP
+    IF v_d IS NULL THEN
+      INSERT INTO _result VALUES (p.n, p.label, 'SKIP', 'needs four accounts');
+      CONTINUE;
+    END IF;
+    SELECT v INTO v_sid FROM _fx WHERE k = p.k;
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_d::text)::text, true);
+    INSERT INTO session_reflections (session_id, user_id, surprised, protocol_change, may_have_led)
+      VALUES (v_sid, v_d, long, long, long);
+    PERFORM submit_session_reflection(v_sid);
+    e := pg_temp.refusal(format('SELECT post_session_review(%L, %L)', v_sid, 'We ran it as written.'));
+    SELECT string_agg(author_role, ',') INTO v_role
+      FROM session_review_messages WHERE session_id = v_sid AND author_id = v_d;
+    INSERT INTO _result VALUES (p.n, p.label,
+      CASE WHEN e.msg IS NULL AND v_role = 'team' THEN 'PASS' ELSE 'FAIL' END,
+      COALESCE(e.msg, 'role=' || COALESCE(v_role, '-')));
+  END LOOP;
+  RESET ROLE;
+END $paths$;
+
+-- ── blank text and very long times ──────────────────────────
+DO $text$
+DECLARE
+  v_c uuid; v_other uuid; v_k_two uuid; v_new uuid;
+  e record; e_two record; e_three record;
+  v_body text;
+BEGIN
+  SELECT v INTO v_c FROM _fx WHERE k = 'C';
+  IF v_c IS NULL THEN RETURN; END IF;
+  SELECT v INTO v_other FROM _fx WHERE k = 'other';
+  SELECT v INTO v_k_two FROM _fx WHERE k = 'k_two';
+
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_c::text)::text, true);
+  e := pg_temp.refusal(format('SELECT post_session_review(%L, %L, %L)', v_other, E'\n\n', 'redo'));
+  e_two := pg_temp.refusal(format('SELECT post_session_review(%L, %L)', v_other, E' \t\r\n'));
+  v_new := post_session_review(v_other, E'\n\t Timed from the second screen. \r\n');
+  SELECT body INTO v_body FROM session_review_messages WHERE id = v_new;
+  RESET ROLE;
+  e_three := pg_temp.refusal(format(
+    'INSERT INTO session_review_messages (session_id, author_role, body) VALUES (%L, %L, %L)',
+    v_other, 'instructor', E'\n\t\n'));
+  INSERT INTO _result VALUES (26, 'line breaks and tabs are not text, and are trimmed off',
+    CASE WHEN e.msg = 'say why before asking to run it again or to discuss it in class'
+          AND e_two.msg = 'write something first'
+          AND v_body = 'Timed from the second screen.'
+          AND e_three.code = '23514' THEN 'PASS' ELSE 'FAIL' END,
+    concat_ws('; ', COALESCE(e.msg, 'redo ran'), COALESCE(e_two.msg, 'blank ran'),
+      'stored length=' || length(v_body), COALESCE(e_three.code, 'insert ran')));
+
+  SET LOCAL ROLE authenticated;
+  e := pg_temp.refusal(format('SELECT post_session_review(%L, %L, NULL, %L, 86401)',
+    v_other, 'Text', v_k_two));
+  e_two := pg_temp.refusal(format('SELECT post_session_review(%L, %L, NULL, %L, 86400)',
+    v_other, 'Text', v_k_two));
+  RESET ROLE;
+  e_three := pg_temp.refusal(format(
+    'INSERT INTO session_review_messages (session_id, author_role, body, timer_seconds) VALUES (%L, %L, %L, 86401)',
+    v_other, 'instructor', 'Text'));
+  INSERT INTO _result VALUES (27, 'a time cannot be longer than a day',
+    CASE WHEN e.msg = 'a time cannot be longer than a day' AND e_two.msg IS NULL
+          AND e_three.code = '23514' THEN 'PASS' ELSE 'FAIL' END,
+    concat_ws('; ', COALESCE(e.msg, 'ran'), COALESCE(e_two.msg, 'a day ran'),
+      COALESCE(e_three.code, 'insert ran')));
+END $text$;
+
+-- ── a session that moves between organizations ──────────────
+-- A moderator can move their own session with a direct UPDATE, and a template's
+-- creator can move it with set_template_org(). Either way they own the place it
+-- lands in. Rows 28 and 29 try both; row 30 is an honest move.
+DO $moves$
+DECLARE
+  v_a uuid; v_b uuid; v_c uuid; v_org uuid; v_part uuid;
+  v_mine uuid; v_next uuid; v_tpl uuid; v_sid uuid;
+  p record;
+  early int; early_count int; forged int; counted int; latest text;
+  old_seen int; old_count int; new_seen int; new_count int; team_seen int; back int;
+  long text := 'The participant looked for the menu first, not the button.';
+BEGIN
+  SELECT v INTO v_c FROM _fx WHERE k = 'C';
+  IF v_c IS NULL THEN RETURN; END IF;
+  SELECT v INTO v_a FROM _fx WHERE k = 'A';
+  SELECT v INTO v_b FROM _fx WHERE k = 'B';
+  SELECT v INTO v_org FROM _fx WHERE k = 'org';
+  SELECT v INTO v_part FROM _fx WHERE k = 'part';
+
+  -- One template and session for each row, with the instructor's `redo` on it.
+  FOR p IN SELECT * FROM (VALUES (28, 'direct'), (29, 'template'), (30, 'honest')) AS t(n, k)
+  LOOP
+    INSERT INTO templates (name, user_id, org_id)
+      VALUES ('ZZ review scratch move ' || p.k, v_a, v_org) RETURNING id INTO v_tpl;
+    INSERT INTO test_sessions (template_id, participant_id, evaluator_name, user_id, status)
+      VALUES (v_tpl, v_part, 'ZZ', v_a, 'completed') RETURNING id INTO v_sid;
+    INSERT INTO _fx VALUES ('tpl_' || p.k, v_tpl), ('s_' || p.k, v_sid);
+    SET LOCAL ROLE authenticated;
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_c::text)::text, true);
+    PERFORM post_session_review(v_sid, 'Run it again without the hint.', 'redo');
+    RESET ROLE;
+  END LOOP;
+
+  -- A makes an organization of their own, as the client can.
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_a::text)::text, true);
+  INSERT INTO organizations (name, created_by) VALUES ('ZZ review scratch own', v_a)
+    RETURNING id INTO v_mine;
+  INSERT INTO organization_members (org_id, user_id, role) VALUES (v_mine, v_a, 'owner')
+    ON CONFLICT DO NOTHING;
+  INSERT INTO _fx VALUES ('org_mine', v_mine);
+
+  FOR p IN SELECT * FROM (VALUES
+      (28, 'direct', 'moving your own session does not open or forge the review'),
+      (29, 'template', 'moving your own template does not open or forge the review')
+    ) AS t(n, k, label)
+  LOOP
+    SELECT v INTO v_sid FROM _fx WHERE k = 's_' || p.k;
+    SELECT v INTO v_tpl FROM _fx WHERE k = 'tpl_' || p.k;
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_a::text)::text, true);
+    IF p.k = 'direct' THEN
+      UPDATE test_sessions SET org_id = v_mine WHERE id = v_sid;
+    ELSE
+      PERFORM set_template_org(v_tpl, v_mine);
+    END IF;
+    SELECT count(*) INTO early FROM session_review_messages WHERE session_id = v_sid;
+    early_count := session_review_count(v_sid);
+    PERFORM post_session_review(v_sid, '', 'fine');
+    IF p.k = 'direct' THEN
+      UPDATE test_sessions SET org_id = v_org WHERE id = v_sid;
+    ELSE
+      PERFORM set_template_org(v_tpl, v_org);
+    END IF;
+
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_c::text)::text, true);
+    SELECT count(*) INTO forged FROM session_review_messages
+     WHERE session_id = v_sid AND author_id = v_a;
+    counted := session_review_count(v_sid);
+    SELECT decision INTO latest FROM session_review_messages
+     WHERE session_id = v_sid AND decision IS NOT NULL ORDER BY seq DESC LIMIT 1;
+    INSERT INTO _result VALUES (p.n, p.label,
+      CASE WHEN early = 0 AND early_count = 0 AND forged = 0 AND counted = 1 AND latest = 'redo'
+        THEN 'PASS' ELSE 'FAIL' END,
+      'read early=' || early || ' counted early=' || early_count || ' forged=' || forged
+        || ' count=' || counted || ' latest=' || COALESCE(latest, '-'));
+  END LOOP;
+  RESET ROLE;
+
+  -- ── an honest move to another organization ────────────────
+  SELECT v INTO v_sid FROM _fx WHERE k = 's_honest';
+  SELECT v INTO v_tpl FROM _fx WHERE k = 'tpl_honest';
+  INSERT INTO organizations (name, created_by) VALUES ('ZZ review scratch next', v_b)
+    RETURNING id INTO v_next;
+  INSERT INTO organization_members (org_id, user_id, role) VALUES
+    (v_next, v_b, 'owner'), (v_next, v_a, 'student') ON CONFLICT DO NOTHING;
+  INSERT INTO _fx VALUES ('org_next', v_next);
+
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_a::text)::text, true);
+  PERFORM set_template_org(v_tpl, v_next);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_b::text)::text, true);
+  SELECT count(*) INTO old_seen FROM session_review_messages WHERE session_id = v_sid;
+  old_count := session_review_count(v_sid);
+  PERFORM post_session_review(v_sid, 'Bring this one to class.', 'discuss');
+  SELECT count(*) INTO new_seen FROM session_review_messages WHERE session_id = v_sid;
+  new_count := session_review_count(v_sid);
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_a::text)::text, true);
+  INSERT INTO session_reflections (session_id, user_id, surprised, protocol_change, may_have_led)
+    VALUES (v_sid, v_a, long, long, long);
+  PERFORM submit_session_reflection(v_sid);
+  SELECT count(*) INTO team_seen FROM session_review_messages
+   WHERE session_id = v_sid AND decision = 'discuss';
+  SELECT team_seen * 10 + count(*) INTO team_seen FROM session_review_messages
+   WHERE session_id = v_sid;
+  PERFORM set_template_org(v_tpl, v_org);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_c::text)::text, true);
+  SELECT count(*) INTO back FROM session_review_messages
+   WHERE session_id = v_sid AND decision = 'redo';
+  SELECT back * 10 + count(*) INTO back FROM session_review_messages WHERE session_id = v_sid;
+  RESET ROLE;
+
+  INSERT INTO _result VALUES (30, 'another organization starts its own thread, and the old one returns',
+    CASE WHEN old_seen = 0 AND old_count = 0 AND new_seen = 1 AND new_count = 1
+          AND team_seen = 11 AND back = 11 THEN 'PASS' ELSE 'FAIL' END,
+    'new owner saw=' || old_seen || ' then ' || new_seen || '; team (discuss, all)=' || team_seen
+      || '; old owner after return (redo, all)=' || back);
+END $moves$;
 
 DO $clean$
-DECLARE v_org uuid; v_org_paths uuid; v_part uuid; tpls uuid[];
+DECLARE v_org uuid; v_part uuid; tpls uuid[]; orgs uuid[];
 BEGIN
   SELECT v INTO v_org FROM _fx WHERE k = 'org';
   SELECT v INTO v_part FROM _fx WHERE k = 'part';
   IF v_org IS NOT NULL THEN
-    SELECT v INTO v_org_paths FROM _fx WHERE k = 'org_paths';
-    SELECT array_agg(v) INTO tpls FROM _fx
-     WHERE k IN ('tpl', 'tpl_two', 'tpl_out', 'tpl_assigned', 'tpl_grouped', 'tpl_made');
+    SELECT array_agg(v) INTO orgs FROM _fx WHERE k LIKE 'org%';
+    SELECT array_agg(v) INTO tpls FROM _fx WHERE k LIKE 'tpl%';
     -- Sessions cascade to their reflections and reviews.
     DELETE FROM test_sessions WHERE template_id = ANY (tpls);
     DELETE FROM participants WHERE id = v_part;
     DELETE FROM templates WHERE id = ANY (tpls);
-    DELETE FROM organizations WHERE id IN (v_org, v_org_paths);
+    DELETE FROM organizations WHERE id = ANY (orgs);
   END IF;
 END $clean$;
 

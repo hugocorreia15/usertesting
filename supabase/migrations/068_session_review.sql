@@ -27,6 +27,16 @@
 -- what the instructor thought. Until then session_review_count() says that
 -- something is there, never what it says.
 --
+-- EACH POST BELONGS TO THE ORGANIZATION IT WAS WRITTEN IN
+-- test_sessions.org_id is not the instructor's to guard: whoever ran a session
+-- can update it, and a template's creator can move it with set_template_org()
+-- or set_template_group(). A student could put a session in an organization
+-- they own, which makes them its "instructor", read the thread without
+-- reflecting, post a decision and move it back. So every post keeps the
+-- organization it was written in, and is read and counted only while the
+-- session is in that one. It comes back if the session returns. A session in no
+-- organization shows the whole thread to the team that reflected.
+--
 -- SHAPE
 -- One row per post, append-only. A decision is a post with `decision` set, and
 -- the current one is the latest by `seq`, because now() cannot order two rows
@@ -39,17 +49,21 @@ CREATE TABLE session_review_messages (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   seq           bigint GENERATED ALWAYS AS IDENTITY,
   session_id    uuid NOT NULL REFERENCES test_sessions(id) ON DELETE CASCADE,
+  -- The session's organization when this was written, stamped by the function.
+  -- The session's own org_id can change later, and its owner with it.
+  org_id        uuid REFERENCES organizations(id) ON DELETE SET NULL,
   author_id     uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   author_role   text NOT NULL CHECK (author_role IN ('instructor', 'team')),
   body          text NOT NULL DEFAULT '' CHECK (length(body) <= 4000),
   decision      text CHECK (decision IN ('fine', 'redo', 'discuss')),
   task_id       uuid REFERENCES template_tasks(id) ON DELETE SET NULL,
-  -- NaN sorts above every number, so `>= 0` alone would let it in.
-  timer_seconds numeric(8, 1) CHECK (timer_seconds >= 0 AND timer_seconds <> 'NaN'),
+  -- NaN sorts above every number, so the upper bound keeps it out too.
+  timer_seconds numeric(8, 1) CHECK (timer_seconds >= 0 AND timer_seconds <= 86400),
   created_at    timestamptz NOT NULL DEFAULT clock_timestamp(),
   CHECK (decision IS NULL OR author_role = 'instructor'),
   -- Not `decision = 'fine'`: with no decision that is NULL, and a CHECK passes on NULL.
-  CHECK (length(btrim(body)) > 0 OR decision IS NOT DISTINCT FROM 'fine')
+  -- Not btrim(), which strips spaces only and would count a line break as text.
+  CHECK (body ~ '\S' OR decision IS NOT DISTINCT FROM 'fine')
 );
 
 CREATE INDEX idx_session_review_messages_session ON session_review_messages(session_id, seq);
@@ -74,12 +88,20 @@ SET search_path = public AS $$
                       WHERE gm.group_id = t.org_group_id AND gm.user_id = auth.uid())));
 $$;
 
+CREATE FUNCTION review_post_counts(sid uuid, post_org uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public AS $$
+  SELECT EXISTS (SELECT 1 FROM test_sessions ts
+                 WHERE ts.id = sid AND (ts.org_id IS NULL OR ts.org_id = post_org));
+$$;
+
 CREATE FUNCTION session_review_count(sid uuid)
 RETURNS int LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = public AS $$
   SELECT CASE
     WHEN instructs_session(sid) OR can_read_session(sid)
-      THEN (SELECT count(*)::int FROM session_review_messages WHERE session_id = sid)
+      THEN (SELECT count(*)::int FROM session_review_messages m
+            WHERE m.session_id = sid AND review_post_counts(sid, m.org_id))
     ELSE 0
   END;
 $$;
@@ -98,7 +120,7 @@ CREATE FUNCTION post_session_review(
 DECLARE
   s      record;
   v_role text;
-  v_body text := btrim(coalesce(body_in, ''));
+  v_body text := regexp_replace(coalesce(body_in, ''), '^\s+|\s+$', '', 'g');
   v_id   uuid;
 BEGIN
   IF auth.uid() IS NULL THEN
@@ -118,7 +140,9 @@ BEGIN
   END IF;
 
   -- The instructor first: an owner who ran a session posts as instructor.
-  IF instructs_session(sid) THEN
+  -- instructs_session() would read org_id again, and the session can move in
+  -- between: the role and the organization stamped come from the one read above.
+  IF is_org_owner(s.org_id) THEN
     v_role := 'instructor';
   ELSIF on_session_team(sid) THEN
     v_role := 'team';
@@ -162,20 +186,25 @@ BEGIN
   IF timer_seconds_in < 0 THEN
     RAISE EXCEPTION 'a time cannot be negative';
   END IF;
+  IF timer_seconds_in > 86400 THEN
+    RAISE EXCEPTION 'a time cannot be longer than a day';
+  END IF;
 
   INSERT INTO session_review_messages
-    (session_id, author_id, author_role, body, decision, task_id, timer_seconds)
+    (session_id, org_id, author_id, author_role, body, decision, task_id, timer_seconds)
   VALUES
-    (sid, auth.uid(), v_role, v_body, decision_in, task_in, timer_seconds_in)
+    (sid, s.org_id, auth.uid(), v_role, v_body, decision_in, task_in, timer_seconds_in)
   RETURNING id INTO v_id;
   RETURN v_id;
 END $$;
 
 -- anon has its own default grant, which revoking from public does not remove.
 REVOKE ALL ON FUNCTION on_session_team(uuid)      FROM public, anon;
+REVOKE ALL ON FUNCTION review_post_counts(uuid, uuid) FROM public, anon;
 REVOKE ALL ON FUNCTION session_review_count(uuid) FROM public, anon;
 REVOKE ALL ON FUNCTION post_session_review(uuid, text, text, uuid, numeric) FROM public, anon;
 GRANT EXECUTE ON FUNCTION on_session_team(uuid)      TO authenticated;
+GRANT EXECUTE ON FUNCTION review_post_counts(uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION session_review_count(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION post_session_review(uuid, text, text, uuid, numeric) TO authenticated;
 
@@ -186,6 +215,7 @@ ALTER TABLE session_review_messages ENABLE ROW LEVEL SECURITY;
 CREATE POLICY session_review_messages_read ON session_review_messages
   FOR SELECT TO authenticated
   USING (
-    instructs_session(session_id)
-    OR (has_submitted_reflection(session_id) AND can_read_session(session_id))
+    review_post_counts(session_id, org_id)
+    AND (instructs_session(session_id)
+         OR (has_submitted_reflection(session_id) AND can_read_session(session_id)))
   );
