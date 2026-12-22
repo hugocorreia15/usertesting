@@ -30,15 +30,18 @@ curl -sL "$(curl -s https://api.github.com/repos/grafana/k6/releases/latest \
    one of them a practice task), and three shared invitation codes:
    `loadtest1` (uncapped), `loadspike1` (capped at 25 responses) and
    `loadscreen1` (one screening question, with a limit on one answer).
-   The last one needs migration 071.
+   `seed.sql`, `reset.sql` and the join spike (both its scenarios) need
+   migration 071.
 2. **Credentials**: the scripts auto-read `VITE_SUPABASE_URL` /
    `VITE_SUPABASE_ANON_KEY` from the repo's `.env.local`; override with
    `-e SUPABASE_URL=… -e SUPABASE_ANON_KEY=…` to point elsewhere.
 
 Between runs use `reset.sql` (clears synthetic sessions, re-arms all
-three codes); when finished, `cleanup.sql` removes everything. All synthetic
-rows are namespaced (`[LOADTEST]` template, `LT-` participants), so
-real study data is never touched — but see the safety notes below.
+three codes); when finished, `cleanup.sql` removes everything. All three
+scripts touch one account only: its `[LOADTEST] Synthetic checkout`
+template with its sessions, and its participants named as the k6 scripts
+name them that are left with no session. See also the safety notes
+below.
 
 ## Scenarios
 
@@ -82,7 +85,11 @@ at least 25 (or `SPIKE_VUS`, if that is smaller).
 
 The lower bounds matter as much as the limits: without them a run in
 which every request is refused passes. `SCREEN_VUS` must be a multiple
-of 4, and the thresholds above are for the default of 40.
+of 4, and the thresholds above are for the default of 40. Three more
+counters, `screen_tried_never`, `screen_tried_daily` and
+`screen_tried_weekly` (20, 10 and 10), show that the answers were split
+as intended. Both scenarios also require every check to pass, so a join
+that is only partly written fails the run.
 
 ```bash
 npm run loadtest:spike
@@ -139,7 +146,7 @@ stream results to InfluxDB/Grafana with `k6 run --out …`.
   Prefer off-hours, start small (the defaults are modest), or point the
   scripts at a local `supabase start` stack.
 - The journey/spike scenarios **write real rows** (that's the point).
-  They are all namespaced and `cleanup.sql` removes every one of them;
+  `cleanup.sql` removes every one of them;
   never report load-test sessions as study data.
 - Realtime scenario: 100+ concurrent sockets can exhaust the plan's
   Realtime connection quota for the duration of the run — real

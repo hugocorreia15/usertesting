@@ -18,9 +18,14 @@ BEGIN
   END IF;
 
   DELETE FROM test_sessions
-   WHERE template_id IN (SELECT id FROM templates WHERE name LIKE '[LOADTEST]%');
-  DELETE FROM participants
-   WHERE user_id = owner_id AND name LIKE 'LT-%';
+   WHERE template_id IN (SELECT id FROM templates
+                          WHERE user_id = owner_id
+                            AND name = '[LOADTEST] Synthetic checkout');
+  -- Named as the k6 scripts name them, and in no other study
+  DELETE FROM participants p
+   WHERE p.user_id = owner_id
+     AND p.name ~ '^LT-([0-9]+-[0-9]+|spike-[0-9]+|screen-[0-9]+)-[a-z0-9]{1,8}$'
+     AND NOT EXISTS (SELECT 1 FROM test_sessions s WHERE s.participant_id = p.id);
 
   DELETE FROM invitation_claims
    WHERE invitation_id IN (SELECT id FROM session_invitations

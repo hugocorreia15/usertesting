@@ -9,8 +9,10 @@
 --   loadscreen1: asks how often you take the bus; accepts Every day (no
 --                limit) and Never (limit 4) (join-spike, screened)
 --
--- Idempotent: re-running wipes previous load-test data first (only
--- rows namespaced [LOADTEST]/LT- — real study data is never touched).
+-- Idempotent: re-running wipes previous load-test data first: the owner's
+-- '[LOADTEST] Synthetic checkout' template with its sessions, and the
+-- owner's participants named as the scripts name them that are left with
+-- no session. Nothing of another account is touched.
 -- Edit the email below if the template should belong to another account.
 
 DO $$
@@ -28,12 +30,18 @@ BEGIN
     RAISE EXCEPTION 'Owner account not found — edit the email in loadtests/seed.sql';
   END IF;
 
-  -- ── Reset previous load-test data (namespaced rows only) ──
+  -- ── Reset previous load-test data (this account's only) ──
   DELETE FROM test_sessions
-   WHERE template_id IN (SELECT id FROM templates WHERE name LIKE '[LOADTEST]%');
-  DELETE FROM participants
-   WHERE user_id = owner_id AND name LIKE 'LT-%';
-  DELETE FROM templates WHERE name LIKE '[LOADTEST]%';
+   WHERE template_id IN (SELECT id FROM templates
+                          WHERE user_id = owner_id
+                            AND name = '[LOADTEST] Synthetic checkout');
+  -- Named as the k6 scripts name them, and in no other study
+  DELETE FROM participants p
+   WHERE p.user_id = owner_id
+     AND p.name ~ '^LT-([0-9]+-[0-9]+|spike-[0-9]+|screen-[0-9]+)-[a-z0-9]{1,8}$'
+     AND NOT EXISTS (SELECT 1 FROM test_sessions s WHERE s.participant_id = p.id);
+  DELETE FROM templates
+   WHERE user_id = owner_id AND name = '[LOADTEST] Synthetic checkout';
 
   -- ── Template + tasks ──
   INSERT INTO templates (user_id, name, description, instruments)

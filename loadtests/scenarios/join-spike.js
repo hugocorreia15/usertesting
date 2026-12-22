@@ -51,6 +51,11 @@ const admittedByAnswer = {
   "Every day": new Counter("screen_admitted_daily"),
 };
 const screenSessionsCreated = new Counter("screen_sessions_created");
+const triedByAnswer = {
+  Never: new Counter("screen_tried_never"),
+  "Every week": new Counter("screen_tried_weekly"),
+  "Every day": new Counter("screen_tried_daily"),
+};
 
 const spikeBounds = [
   `count<=${SPIKE_MAX}`,
@@ -83,20 +88,30 @@ export const options = {
     screen_admitted_daily: ["count<=10", "count>=10"],
     screen_admitted_weekly: ["count<=0"],
     screen_sessions_created: ["count<=14", "count>=14"],
+    // Who asked: with a wrong split the counts above could still be met
+    screen_tried_never: ["count<=20", "count>=20"],
+    screen_tried_daily: ["count<=10", "count>=10"],
+    screen_tried_weekly: ["count<=10", "count>=10"],
+    // Every request of a join is checked, so a join that is only partly
+    // written fails the run. A refusal is a 200 and passes its check.
+    checks: ["rate==1"],
     http_req_failed: ["rate<0.05"],
   },
 };
 
-// The join page: the invitation, readable only with its code
+// The join page: the invitation as useInvitationByCode reads it, one object.
+// The page sends the code from the URL as both headers until there is a
+// session with a code of its own. A link that cannot be read fails the check.
 function openLink(code) {
-  const invite = { "x-invite-code": code };
-  const rows = api.select(
-    `session_invitations?code=eq.${code}&is_active=eq.true&select=*`,
+  const invite = { "x-invite-code": code, "x-join-code": code };
+  const invitation = api.select(
+    `session_invitations?code=eq.${code}&is_active=eq.true` +
+      `&select=*,templates(*,template_tasks(*),template_participant_fields(*))`,
     "GET invitation by code",
     undefined,
-    invite,
+    Object.assign({ Accept: "application/vnd.pgrst.object+json" }, invite),
   );
-  return { invitation: rows[0], invite };
+  return { invitation, invite };
 }
 
 function screenInvitation(invite, answers, attempt, takePlace) {
@@ -157,7 +172,7 @@ function writeJoin(invitation, invite, name, answers, sessions) {
 
   // From here on the session's own code goes with every request
   const joinCode = randomSuffix();
-  const codes = Object.assign({ "x-join-code": joinCode }, invite);
+  const codes = Object.assign({}, invite, { "x-join-code": joinCode });
   const session = api.insertOne(
     "test_sessions",
     {
@@ -219,11 +234,6 @@ export default function () {
 
   // All VUs read the invitation; a place-first link stays active when full
   const { invitation, invite } = openLink(SPIKE_CODE);
-  if (!invitation) {
-    // Seed or reset not run: 0 accepted fails the thresholds
-    rejected.add(1);
-    return;
-  }
 
   // ...then all of them join at once
   group("concurrent join", () => {
@@ -245,10 +255,10 @@ export default function () {
 export function screenedJoin() {
   // A counter that must stay at zero has to exist too
   Object.values(admittedByAnswer).forEach((counter) => counter.add(0));
+  Object.values(triedByAnswer).forEach((counter) => counter.add(0));
   screenSessionsCreated.add(0);
 
   const { invitation, invite } = openLink(SCREEN_CODE);
-  if (!invitation) return;
 
   // Counted within this scenario: __VU ids are shared out between both
   const answer = SCREEN_ANSWERS[exec.scenario.iterationInTest % 4];
@@ -256,6 +266,7 @@ export function screenedJoin() {
   const attempt = uuidv4();
 
   group("screened join", () => {
+    triedByAnswer[answer].add(1);
     // After the question (takes no place), then on Join (takes it)
     if (screenInvitation(invite, answers, attempt, false) !== "admitted") return;
     if (screenInvitation(invite, answers, attempt, true) !== "admitted") return;
