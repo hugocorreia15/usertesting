@@ -11,6 +11,7 @@ import {
 import {
   mergeScreeningValues,
   parseScreeningOutcome,
+  ScreeningCheckFailedError,
   ScreeningRefusedError,
   takesPlaceFirst,
   type ScreeningOutcome,
@@ -98,19 +99,11 @@ export function useInvitationByCode(code: string | undefined) {
   });
 }
 
-// The page shows this message as it is, so the technical reason is its cause.
-const couldNotCheck = (cause: unknown) =>
-  Object.assign(
-    new Error(
-      "We couldn't check whether you can take part. Check your connection and try again.",
-    ),
-    { cause },
-  );
-
 /**
  * Asks whether somebody with these answers (field id to answer) may join, and
  * with takePlace also takes the place, once per attempt id (migration 071).
- * A refusal is returned; only having no answer at all throws.
+ * A refusal is returned; only having no answer at all throws
+ * ScreeningCheckFailedError.
  */
 export async function screenInvitation(input: {
   code: string;
@@ -128,7 +121,7 @@ export async function screenInvitation(input: {
     if (error) throw error;
     return parseScreeningOutcome(data);
   } catch (cause) {
-    throw couldNotCheck(cause);
+    throw new ScreeningCheckFailedError(cause);
   }
 }
 
@@ -160,7 +153,7 @@ interface JoinSessionInput {
   consent_text_shown?: string | null;
   /**
    * Needed on a link that takes its place first (takesPlaceFirst). The page
-   * makes the attempt id: the same one for every retry with the same answers,
+   * makes the attempt id, a UUID: the same one for every retry with the same answers,
    * so that a retry takes no second place, and a new one when an answer
    * changes. `answers` are the screening answers, field id to answer.
    */
@@ -181,7 +174,9 @@ export function useJoinSession() {
       const placeFirst = takesPlaceFirst(invitation);
       if (placeFirst) {
         const { attempt, answers = {} } = input.place ?? {};
-        if (!attempt) throw couldNotCheck(new Error("No attempt id to take a place with"));
+        if (!attempt) {
+          throw new ScreeningCheckFailedError(new Error("No attempt id to take a place with"));
+        }
         const outcome = await screenInvitation({
           code: invitation.code,
           answers,

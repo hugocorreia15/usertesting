@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { SessionInvitation } from "@/types";
 import { ConsentTextChangedError } from "@/lib/consent-record";
-import { ScreeningRefusedError } from "@/lib/screening";
+import { ScreeningCheckFailedError, ScreeningRefusedError } from "@/lib/screening";
+import { setParticipantCodes } from "@/lib/supabase";
 import { fakeTables, type FakeTables } from "./helpers/fake-tables";
 
 /**
@@ -51,6 +52,7 @@ let screenReplies: Reply[];
 let rpc: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  vi.mocked(setParticipantCodes).mockClear();
   holder.fake = fakeTables();
   holder.fake.tables = {
     templates: [{ id: "template-1", consent_text: null }],
@@ -120,12 +122,11 @@ describe("useJoinSession on a link that joins as before", () => {
 
 /** A link that asks one question before joining. */
 const SCREENED = { ...INVITATION, screening_field_ids: ["tf1"] };
-const PLACE = { attempt: "att-1", answers: { tf1: "Every day" } };
+const ATTEMPT = "6f1c2a9e-3b7d-4c15-9a0e-1d2f3a4b5c6d";
+const OTHER_ATTEMPT = "b2d4e6f8-1a3c-4e5f-8a9b-0c1d2e3f4a5b";
+const PLACE = { attempt: ATTEMPT, answers: { tf1: "Every day" } };
 
 const answer = (data: unknown): Reply => ({ data, error: null });
-const COULD_NOT_CHECK =
-  "We couldn't check whether you can take part. Check your connection and try again.";
-
 const screenArgs = () =>
   rpc.mock.calls.filter(([name]) => name === "screen_invitation").map(([, args]) => args);
 
@@ -137,8 +138,24 @@ describe("useJoinSession on a link that takes its place first", () => {
     await join(SCREENED, { place: PLACE });
     expect(holder.fake.log).toEqual(PLACE_FIRST);
     expect(screenArgs()).toEqual([
-      { invitation_code: "abc12345", answers: { tf1: "Every day" }, attempt: "att-1", take_place: true },
+      { invitation_code: "abc12345", answers: { tf1: "Every day" }, attempt: ATTEMPT, take_place: true },
     ]);
+  });
+
+  it("sends the invitation's codes with requests only once admitted", async () => {
+    screenReplies = [answer("group_full"), answer(null), answer("admitted")];
+    await expect(join(SCREENED, { place: PLACE })).rejects.toBeInstanceOf(ScreeningRefusedError);
+    await expect(join(SCREENED, { place: PLACE })).rejects.toBeInstanceOf(ScreeningCheckFailedError);
+    expect(setParticipantCodes).not.toHaveBeenCalled();
+
+    let calledBeforeTheAnswer: number | undefined;
+    rpc.mockImplementationOnce(async () => {
+      calledBeforeTheAnswer = vi.mocked(setParticipantCodes).mock.calls.length;
+      return answer("admitted");
+    });
+    await join(SCREENED, { place: PLACE });
+    expect(calledBeforeTheAnswer).toBe(0);
+    expect(setParticipantCodes).toHaveBeenCalledOnce();
   });
 
   it("saves the screening answer as the field's value, once", async () => {
@@ -175,32 +192,35 @@ describe("useJoinSession on a link that takes its place first", () => {
     ["an error", { data: null, error: { message: "function does not exist" } }],
     // Whatever came with it, an error is not an admission.
     ["an error beside a value", { data: "admitted", error: { message: "timeout" } }],
-  ])("writes nothing and says it could not check, on %s", async (_name, reply) => {
+  ])("writes nothing and fails as an unmade check, on %s", async (_name, reply) => {
     screenReplies = [reply];
     const error = await join(SCREENED, { place: PLACE }).catch((e) => e);
     expect(error).not.toBeInstanceOf(ScreeningRefusedError);
-    // The page shows the message, so the technical reason is only the cause.
-    expect(error.message).toBe(COULD_NOT_CHECK);
+    // The page words the sentence itself; the technical reason is the cause.
+    expect(error).toBeInstanceOf(ScreeningCheckFailedError);
     expect(error.cause).toBeTruthy();
     if (reply.error) expect(error.cause).toBe(reply.error);
     expect(holder.fake.log).toEqual(["rpc screen_invitation"]);
   });
 
-  it("says the same when the request itself throws", async () => {
+  it("fails the same way when the request itself throws", async () => {
     const thrown = new TypeError("Failed to fetch");
-    rpc.mockRejectedValueOnce(thrown);
+    rpc.mockImplementationOnce(async (name: string) => {
+      holder.fake.log.push(`rpc ${name}`);
+      throw thrown;
+    });
     const error = await join(SCREENED, { place: PLACE }).catch((e) => e);
-    expect(error.message).toBe(COULD_NOT_CHECK);
+    expect(error).toBeInstanceOf(ScreeningCheckFailedError);
     expect(error.cause).toBe(thrown);
-    expect(inserted()).toEqual([]);
+    expect(holder.fake.log).toEqual(["rpc screen_invitation"]);
   });
 
   it("a link with only a total takes its place with no answers", async () => {
     screenReplies = [answer("admitted")];
-    await join({ ...INVITATION, max_responses: 12 }, { place: { attempt: "att-2" } });
+    await join({ ...INVITATION, max_responses: 12 }, { place: { attempt: OTHER_ATTEMPT } });
     expect(holder.fake.log).toEqual(PLACE_FIRST);
     expect(screenArgs()).toEqual([
-      { invitation_code: "abc12345", answers: {}, attempt: "att-2", take_place: true },
+      { invitation_code: "abc12345", answers: {}, attempt: OTHER_ATTEMPT, take_place: true },
     ]);
     expect(fieldValues()).toEqual(CUSTOM);
   });
@@ -208,7 +228,7 @@ describe("useJoinSession on a link that takes its place first", () => {
   it("a link with only a total that is full writes nothing", async () => {
     screenReplies = [answer("link_full")];
     await expect(
-      join({ ...INVITATION, max_responses: 12 }, { place: { attempt: "att-2" } }),
+      join({ ...INVITATION, max_responses: 12 }, { place: { attempt: OTHER_ATTEMPT } }),
     ).rejects.toMatchObject({ outcome: "link_full" });
     expect(holder.fake.log).toEqual(["rpc screen_invitation"]);
   });
@@ -218,7 +238,7 @@ describe("useJoinSession on a link that takes its place first", () => {
     ["an empty attempt id", { attempt: "" }],
   ])("is refused before any request with %s", async (_name, place) => {
     const error = await join(SCREENED, { place }).catch((e) => e);
-    expect(error.message).toBe(COULD_NOT_CHECK);
+    expect(error).toBeInstanceOf(ScreeningCheckFailedError);
     expect(holder.fake.log).toEqual([]);
   });
 
@@ -232,7 +252,7 @@ describe("useJoinSession on a link that takes its place first", () => {
     expect(holder.fake.log).toEqual(["rpc screen_invitation", "select templates"]);
 
     await join(SCREENED, { place: PLACE, consent_text_shown: "Voluntary. Recorded." });
-    expect(screenArgs().map((a) => a.attempt)).toEqual(["att-1", "att-1"]);
+    expect(screenArgs().map((a) => a.attempt)).toEqual([ATTEMPT, ATTEMPT]);
     expect(stored("participants")).toHaveLength(1);
     expect(stored("test_sessions")).toHaveLength(1);
   });
@@ -248,8 +268,26 @@ describe("useJoinSession on a link that takes its place first", () => {
 
     holder.fake.failWrites.clear();
     await join(SCREENED, { place: PLACE });
-    expect(screenArgs().map((a) => a.attempt)).toEqual(["att-1", "att-1"]);
+    expect(screenArgs().map((a) => a.attempt)).toEqual([ATTEMPT, ATTEMPT]);
     expect(stored("participants")).toHaveLength(1);
+    expect(holder.fake.log).not.toContain("rpc consume_invitation");
+  });
+
+  it("stops at a session that cannot be written, and admits the retry", async () => {
+    screenReplies = [answer("admitted"), answer("admitted")];
+    holder.fake.failWrites.add("test_sessions");
+
+    await expect(join(SCREENED, { place: PLACE })).rejects.toEqual({
+      message: "could not write test_sessions",
+    });
+    expect(holder.fake.log).toEqual(
+      PLACE_FIRST.slice(0, PLACE_FIRST.indexOf("insert test_sessions") + 1),
+    );
+
+    holder.fake.failWrites.clear();
+    await join(SCREENED, { place: PLACE });
+    expect(screenArgs().map((a) => a.attempt)).toEqual([ATTEMPT, ATTEMPT]);
+    expect(stored("test_sessions")).toHaveLength(1);
     expect(holder.fake.log).not.toContain("rpc consume_invitation");
   });
 });
@@ -267,19 +305,19 @@ describe("asking before joining", () => {
 
     // A refusal is an answer here, not a failure.
     await expect(
-      result.current.mutateAsync({ code: "abc12345", answers: PLACE.answers, attempt: "att-1" }),
+      result.current.mutateAsync({ code: "abc12345", answers: PLACE.answers, attempt: ATTEMPT }),
     ).resolves.toBe("group_full");
     expect(screenArgs()).toEqual([
-      { invitation_code: "abc12345", answers: { tf1: "Every day" }, attempt: "att-1", take_place: false },
+      { invitation_code: "abc12345", answers: { tf1: "Every day" }, attempt: ATTEMPT, take_place: false },
     ]);
     expect(invalidate).not.toHaveBeenCalled();
     expect(holder.fake.log).toEqual(["rpc screen_invitation"]);
   });
 
-  it("fails with the same sentence when there is no answer", async () => {
+  it("fails as an unmade check when there is no answer", async () => {
     screenReplies = [answer(null)];
     await expect(
-      screenInvitation({ code: "abc12345", answers: {}, attempt: "att-1", takePlace: false }),
-    ).rejects.toThrow(COULD_NOT_CHECK);
+      screenInvitation({ code: "abc12345", answers: {}, attempt: ATTEMPT, takePlace: false }),
+    ).rejects.toBeInstanceOf(ScreeningCheckFailedError);
   });
 });

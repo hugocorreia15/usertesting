@@ -24,6 +24,21 @@ export class ScreeningRefusedError extends Error {
   }
 }
 
+/**
+ * screen_invitation gave no answer. The place may or may not have been taken.
+ * The page words this for the participant; the reason is the cause.
+ */
+export class ScreeningCheckFailedError extends Error {
+  // Declared by hand: the compiler's lib is ES2020, with no Error options.
+  readonly cause: unknown;
+
+  constructor(cause: unknown) {
+    super("Screening check failed");
+    this.name = "ScreeningCheckFailedError";
+    this.cause = cause;
+  }
+}
+
 /** Throws on anything that is not an outcome, so that nothing is written. */
 export function parseScreeningOutcome(raw: unknown): ScreeningOutcome {
   const outcome = OUTCOMES.find((o) => o === raw);
