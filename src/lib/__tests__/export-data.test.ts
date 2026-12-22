@@ -3,6 +3,7 @@ import { csvEscape, toCsv, toPortugueseExcelCsv, buildExportTables } from "../ex
 import { calculateSusScore } from "../sus";
 import type {
   TemplateWithRelations,
+  SessionReviewMessage,
   TestSessionWithRelations,
 } from "@/types";
 
@@ -846,5 +847,120 @@ describe("consent in the export", () => {
     expect(column(tables.sessions, "consent_text_kept")).toEqual(["false"]);
     expect(column(tables.sessions, "consent_version")).toEqual([null]);
     expect(tables.consent_texts.rows).toEqual([]);
+  });
+});
+
+// ── the instructor review of a session ──
+
+describe("session reviews in the export", () => {
+  const post = (
+    seq: number,
+    sessionId: string,
+    over: Partial<SessionReviewMessage> = {},
+  ): SessionReviewMessage => ({
+    id: `m${seq}`,
+    seq,
+    session_id: sessionId,
+    author_id: "u-inst",
+    author_role: "instructor",
+    body: `post ${seq}`,
+    decision: null,
+    task_id: null,
+    timer_seconds: null,
+    created_at: `2026-10-01T10:0${seq}:00Z`,
+    ...over,
+  });
+
+  /** A template that still holds the one task the fake sessions ran. */
+  const template = (): TemplateWithRelations => ({
+    ...fakeTemplate(),
+    template_tasks: [fakeSession().task_results![0].template_tasks!],
+  });
+
+  const build = (sessionReviews?: SessionReviewMessage[]) =>
+    buildExportTables(template(), [fakeSession(), { ...fakeSession(), id: "s2" }], {
+      sessionReviews,
+    });
+
+  const HEADERS = [
+    "session_id",
+    "seq",
+    "created_at",
+    "author_role",
+    "author_id",
+    "decision",
+    "task_id",
+    "task_name",
+    "timer_seconds",
+    "body",
+  ];
+
+  it("has headers and no rows when there is no review to export", () => {
+    const t = build().session_reviews;
+    expect(t.headers).toEqual(HEADERS);
+    expect(t.rows).toEqual([]);
+  });
+
+  it("sits after review_events and takes no earlier table away", () => {
+    const names = Object.keys(build());
+    expect(names[names.indexOf("review_events") + 1]).toBe("session_reviews");
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "sessions",
+        "consent_texts",
+        "task_results",
+        "error_logs",
+        "hesitation_logs",
+        "task_question_answers",
+        "interview_answers",
+        "sus_answers",
+        "instrument_answers",
+        "answer_codes",
+        "auto_events",
+        "observer_notes",
+        "rater_scores",
+        "reflections",
+        "review_events",
+        "inspections",
+        "inspection_evaluators",
+        "inspection_findings",
+        "inspection_problems",
+        "test_problems",
+        "problem_evidence",
+        "moderation_events",
+      ]),
+    );
+  });
+
+  it("orders posts by seq across sessions and drops those of other sessions", () => {
+    const rows = build([
+      post(3, "s1"),
+      post(4, "s-other"),
+      post(1, "s2", { author_role: "team", author_id: null }),
+      post(2, "s1", { decision: "redo", task_id: "task1", timer_seconds: 12.5, body: "Run it again" }),
+    ]).session_reviews.rows;
+    expect(rows.map((r) => r[1])).toEqual([1, 2, 3]);
+    expect(rows[0].slice(0, 5)).toEqual(["s2", 1, "2026-10-01T10:01:00Z", "team", null]);
+    expect(rows[1]).toEqual([
+      "s1", 2, "2026-10-01T10:02:00Z", "instructor", "u-inst",
+      "redo", "task1", "Find the thing", 12.5, "Run it again",
+    ]);
+  });
+
+  it("leaves task_name empty for a task no longer in the template", () => {
+    const [row] = build([post(1, "s1", { task_id: "removed" })]).session_reviews.rows;
+    expect(row[HEADERS.indexOf("task_id")]).toBe("removed");
+    expect(row[HEADERS.indexOf("task_name")]).toBeNull();
+  });
+
+  it("exports Fine as it is, posted alone, with an empty body", () => {
+    const [row] = build([post(1, "s1", { decision: "fine", body: "" })]).session_reviews.rows;
+    expect(row[HEADERS.indexOf("decision")]).toBe("fine");
+    expect(row[HEADERS.indexOf("body")]).toBe("");
+  });
+
+  it("quotes a body with commas, quotes and line breaks in CSV", () => {
+    const t = build([post(1, "s1", { body: 'Slow, but\n"fine".' })]).session_reviews;
+    expect(toCsv(t)).toContain(',"Slow, but\n""fine""."\n');
   });
 });

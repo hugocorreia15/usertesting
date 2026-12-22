@@ -15,6 +15,7 @@ import type {
   InspectionProblem,
   ProblemEvidence,
   SessionReflection,
+  SessionReviewMessage,
   TestProblem,
   TemplateReviewEvent,
   AutoEvent,
@@ -87,6 +88,7 @@ export interface ExportExtras {
   testProblems?: TestProblem[];
   problemEvidence?: ProblemEvidence[];
   moderationEvents?: ModerationEvent[];
+  sessionReviews?: SessionReviewMessage[];
 }
 
 export function buildExportTables(
@@ -105,6 +107,7 @@ export function buildExportTables(
     testProblems = [],
     problemEvidence = [],
     moderationEvents = [],
+    sessionReviews = [],
   }: ExportExtras = {},
 ): Record<string, ExportTable> {
   const interviewQuestionText = new Map(
@@ -477,6 +480,29 @@ export function buildExportTables(
       ]),
   };
 
+  // The instructor review of each session. These are the rows the exporting
+  // person may read, so a team member who has not reflected on a session
+  // exports none of its thread.
+  const taskNameById = new Map((template.template_tasks ?? []).map((t) => [t.id, t.name]));
+  const sessionReviewsT: ExportTable = {
+    headers: ["session_id", "seq", "created_at", "author_role", "author_id", "decision", "task_id", "task_name", "timer_seconds", "body"],
+    rows: sessionReviews
+      .filter((m) => sessionIds.has(m.session_id))
+      .sort((a, b) => a.seq - b.seq)
+      .map((m) => [
+        m.session_id,
+        m.seq,
+        m.created_at,
+        m.author_role,
+        m.author_id,
+        m.decision,
+        m.task_id,
+        m.task_id ? (taskNameById.get(m.task_id) ?? null) : null,
+        m.timer_seconds != null ? Number(m.timer_seconds) : null,
+        m.body,
+      ]),
+  };
+
   const inspectionIds = new Set(
     inspections.filter((i) => i.template_id === template.id).map((i) => i.id),
   );
@@ -553,6 +579,7 @@ export function buildExportTables(
     rater_scores: raterScoresT,
     reflections: reflectionsT,
     review_events: reviewEventsT,
+    session_reviews: sessionReviewsT,
     inspections: inspectionsT,
     inspection_evaluators: inspectionEvaluatorsT,
     inspection_findings: inspectionFindingsT,
