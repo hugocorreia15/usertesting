@@ -388,6 +388,29 @@ export interface SessionInvitation {
   response_count: number;
   created_at: string;
   expires_at: string | null;
+  /** Migration 071: participant fields asked before joining, in order. */
+  screening_field_ids?: string[];
+  /** Migration 071: how many times somebody was not eligible. */
+  screened_out_count?: number;
+}
+
+/** Migration 071: an answer a screened link accepts. Only `cap` can be changed. */
+export interface InvitationAcceptedAnswer {
+  id: string;
+  invitation_id: string;
+  field_id: string;
+  answer: string;
+  /** How many people with this answer may join. Null: no limit. */
+  cap: number | null;
+  /** How many times somebody was turned away because this group was full. */
+  full_count: number;
+  created_at: string;
+}
+
+/** Migration 071: a row of invitation_answer_counts(), for the link's owner. */
+export interface InvitationAnswerCount {
+  answer_id: string;
+  joined: number;
 }
 
 // Inter-rater reliability co-scores (migration 046)
