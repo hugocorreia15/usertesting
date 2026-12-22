@@ -70,8 +70,12 @@ export function ReflectionCard({
     standing.owed || (!standing.mine && standing.others.length > 0),
   );
   const [writing, setWriting] = useState(false);
-  const forced = standing.owed || writing;
-  const showForm = forced && !mine?.submitted_at;
+  // Writing holds the card open only until the reflection is submitted; from
+  // then on it folds to its line like the owner's, and stays open (`open` was
+  // set when writing began) until the reader leaves.
+  const mineSubmitted = !!mine?.submitted_at;
+  const forced = standing.owed || (writing && !mineSubmitted);
+  const showForm = forced && !mineSubmitted;
 
   return (
     <Card>
@@ -99,7 +103,9 @@ export function ReflectionCard({
           </CardHeader>
         )}
         <CollapsibleContent>
-          <CardContent className="space-y-5 pt-4 text-sm">
+          {/* pb-1 leaves room for the focus ring of the form's buttons, which
+              the content's overflow-hidden would otherwise cut at the bottom. */}
+          <CardContent className="space-y-5 pt-4 pb-1 text-sm">
             {showForm && user && (
               <ReflectionForm
                 sessionId={sessionId}
@@ -121,7 +127,10 @@ export function ReflectionCard({
                   size="sm"
                   variant="outline"
                   className="cursor-pointer"
-                  onClick={() => setWriting(true)}
+                  onClick={() => {
+                    setWriting(true);
+                    setOpen(true);
+                  }}
                 >
                   Write a reflection
                 </Button>

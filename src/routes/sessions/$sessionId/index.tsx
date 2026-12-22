@@ -43,7 +43,7 @@ export const Route = createFileRoute("/sessions/$sessionId/")({
 
 function SessionDetailPage() {
   const { sessionId } = Route.useParams();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { data: session, isLoading } = useOpenSession(sessionId);
 
@@ -71,9 +71,12 @@ function SessionDetailPage() {
   // Whether a reflection is owed depends on the reflections, the notes and the
   // scores; the corrections decide what the results are read with. Drawing
   // before they answer would push the results down a moment later. A query
-  // that failed has answered, so the page still opens.
+  // that failed has answered, so the page still opens. The signed-in user is
+  // waited for too: on a reload the page can be drawn before it is known, and
+  // the reflection card's open state is decided once, from who is reading.
   const ready =
     !isLoading &&
+    !authLoading &&
     [reflectionsQuery, notesQuery, scoresQuery, moderationQuery].every(
       (q) => q.status !== "pending",
     );

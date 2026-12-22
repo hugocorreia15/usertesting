@@ -30,6 +30,8 @@ const { world, q, waited, mutation } = vi.hoisted(() => {
     search: {} as Record<string, unknown>,
     /** Queries the page waits for that cannot be read. */
     failing: [] as Waited[],
+    /** The signed-in user is not known yet, as on a reload before the session is read. */
+    authLoading: false,
   };
   type Waited = "notes" | "scores" | "reflections" | "moderation";
   /** A query as the page reads it: pending until it has data. */
@@ -128,7 +130,7 @@ vi.mock("@/hooks/use-auto-events", () => ({
   useAutoEvents: () => q(world.autoEvents),
 }));
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: world.user }),
+  useAuth: () => ({ user: world.authLoading ? null : world.user, isLoading: world.authLoading }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -343,6 +345,7 @@ beforeEach(() => {
     answerCodes: [],
     search: {},
     failing: [],
+    authLoading: false,
   });
 });
 
@@ -692,6 +695,21 @@ describe("the session page", () => {
     expect(first.value).toBe(typed);
   });
 
+  it("folds a teammate's reflection like the owner's once she submits it, and keeps it open", () => {
+    world.user = { id: "u-dana" };
+    const { rerender } = render(page());
+    fireEvent.click(reflectionTrigger());
+    fireEvent.click(screen.getByRole("button", { name: "Write a reflection" }));
+    expect(screen.getByLabelText(firstQuestion)).toBeTruthy();
+
+    world.reflections = [reflectionBy("u-dana")];
+    rerender(page());
+    expect(screen.getByText(answerOf("u-dana"))).toBeTruthy();
+    expect(screen.getByText("Yours is in.")).toBeTruthy();
+    expect(reflectionTrigger().getAttribute("aria-expanded")).toBe("true");
+    expect(screen.queryByLabelText(firstQuestion)).toBeNull();
+  });
+
   it("stays open after you submit, until you leave", () => {
     const { rerender } = render(page());
     expect(screen.getByLabelText(firstQuestion)).toBeTruthy();
@@ -727,6 +745,22 @@ describe("the session page", () => {
       expect(screen.getByRole("tablist")).toBeTruthy();
       unmount();
     }
+  });
+
+  it("waits for the signed-in user before deciding whether the reflection is open", () => {
+    // Bruno's reflection is in. Read without knowing who is looking, it would
+    // count as someone else's and open the card.
+    world.reflections = [reflectionBy("u-bruno"), reflectionBy("u-carla")];
+    world.authLoading = true;
+    const { rerender } = render(page());
+    expect(screen.getByText("Loading...")).toBeTruthy();
+    expect(screen.queryByRole("tablist")).toBeNull();
+
+    world.authLoading = false;
+    rerender(page());
+    expect(screen.getByRole("tablist")).toBeTruthy();
+    expect(screen.getByText("Yours is in. 1 other to read.")).toBeTruthy();
+    expect(reflectionTrigger().getAttribute("aria-expanded")).toBe("false");
   });
 
   it("still opens when the notes cannot be read", () => {
