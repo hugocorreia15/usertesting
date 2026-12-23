@@ -96,7 +96,7 @@ export function normalizeDefinition(d: CustomInstrumentDefinition): CustomInstru
     items: d.items.map((item, index) => ({
       number: index + 1,
       text: item.text.trim(),
-      reversed: item.reversed,
+      reversed: item.reversed ?? false,
       subscale: optional(item.subscale),
       low_anchor: optional(item.low_anchor),
       high_anchor: optional(item.high_anchor),
@@ -261,8 +261,8 @@ export function toInstrumentDef(d: CustomInstrument): InstrumentDef {
     items: d.items.map((item) => ({
       number: item.number,
       prompt: item.text,
-      lowAnchor: item.low_anchor ?? d.low_anchor,
-      highAnchor: item.high_anchor ?? d.high_anchor,
+      lowAnchor: item.low_anchor || d.low_anchor,
+      highAnchor: item.high_anchor || d.high_anchor,
     })),
   };
 }
@@ -297,25 +297,25 @@ function versionInForce(id: string, byId: ReadonlyMap<string, Version>): string 
 }
 
 /**
- * The rows of an open form, each under the id of the version in force: an
- * archived id is followed along superseded_by to an active row. If the chain
- * ends elsewhere, or an earlier row of the form already has that id, the row
- * keeps the id it came with.
+ * The rows of an open form, each under the id of the version in force. A row
+ * with an active id keeps it. An archived id is followed along superseded_by to
+ * an active row, unless another row of the form holds that id or has already
+ * moved to it, or the chain ends elsewhere: then the row keeps the id it came
+ * with. No id is given to two rows.
  */
 export function followVersions<R extends { id?: string }>(
   incoming: readonly R[],
   stored: readonly Version[],
 ): R[] {
   const byId = new Map(stored.map((v) => [v.id, v]));
-  const taken = new Set<string>();
+  const taken = new Set(
+    incoming.flatMap((row) => (row.id && !byId.get(row.id)?.archived_at ? [row.id] : [])),
+  );
   return incoming.map((row) => {
     if (!row.id) return row;
     const target = versionInForce(row.id, byId);
-    if (!target || taken.has(target)) {
-      taken.add(row.id);
-      return row;
-    }
+    if (!target || taken.has(target)) return row;
     taken.add(target);
-    return target === row.id ? row : { ...row, id: target };
+    return { ...row, id: target };
   });
 }

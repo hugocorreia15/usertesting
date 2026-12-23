@@ -129,6 +129,16 @@ describe("scoring", () => {
     expect(scoreRange({ ...A, scoring: "sum" }, 4)).toEqual({ low: 4, high: 20 });
   });
 
+  it("gives totals and subscale ranges on a scale that starts at 0", () => {
+    const d: CustomInstrument = { ...A, scale_min: 0, scale_max: 10, scoring: "sum" };
+    const score = scoreCustom(d, rows("custom:c1", [0, 0, 3, 3]));
+    expect(score).toMatchObject({ overall: 20, range: { low: 0, high: 40 } });
+    expect(score?.subscales).toEqual([
+      { name: "Finding", score: 10, items: 2, range: { low: 0, high: 20 } },
+      { name: "Trust", score: 10, items: 2, range: { low: 0, high: 20 } },
+    ]);
+  });
+
   it("leaves an item without a subscale out of every subscale", () => {
     const score = scoreCustom(withItem(3, { subscale: null }), rows("custom:c1", [5, 1, 4, 2]));
     expect(score?.subscales[1]).toMatchObject({ name: "Trust", score: 4, items: 1 });
@@ -245,6 +255,32 @@ describe("normalizeDefinition and definitionChanged", () => {
     expect(normalizeDefinition(n)).toStrictEqual(n);
   });
 
+  it("takes an item without a reversed flag as not reversed", () => {
+    const loose = withItem(0, { reversed: undefined });
+    expect(normalizeDefinition(loose).items[0].reversed).toBe(false);
+    expect(definitionChanged(A, loose)).toBe(false);
+  });
+
+  it("ignores the order of an item's keys and keys the editor adds", () => {
+    const stored: CustomInstrument = {
+      ...A,
+      // jsonb returns keys by length, then by bytes.
+      items: A.items.map((i) => ({
+        text: i.text,
+        number: i.number,
+        reversed: i.reversed,
+        subscale: i.subscale,
+        low_anchor: i.low_anchor,
+        high_anchor: i.high_anchor,
+      })),
+    };
+    const edited: CustomInstrument = {
+      ...A,
+      items: A.items.map((i) => ({ ...i, clientKey: `k${i.number}` })),
+    };
+    expect(definitionChanged(stored, edited)).toBe(false);
+  });
+
   it("sees changes to wording and scoring only", () => {
     expect(definitionChanged(A, normalizeDefinition(A))).toBe(false);
     expect(definitionChanged(A, withItem(0, { reversed: true }))).toBe(true);
@@ -279,6 +315,8 @@ describe("toInstrumentDef", () => {
     expect(def.items[0]).toEqual({ number: 1, prompt: A.items[0].text, lowAnchor: "hard", highAnchor: "easy" });
     expect(def.items[1]).toMatchObject({ lowAnchor: A.low_anchor, highAnchor: A.high_anchor });
     expect(toInstrumentDef({ ...A, instructions: null }).description).toBe("");
+    const blank = toInstrumentDef(withItem(0, { low_anchor: "", high_anchor: "" }));
+    expect(blank.items[0]).toMatchObject({ lowAnchor: A.low_anchor, highAnchor: A.high_anchor });
   });
 });
 
@@ -298,9 +336,16 @@ describe("versions", () => {
 
   it("moves a row to the version in force", () => {
     expect(followVersions([{ id: "v1", sort_order: 0 }], line)).toEqual([{ id: "v3", sort_order: 0 }]);
-    expect(followVersions([{ id: "v1" }, { id: "v3" }], line).map((r) => r.id)).toEqual(["v3", "v3"]);
+    expect(followVersions([{ id: "v1" }, { id: "v3" }], line).map((r) => r.id)).toEqual(["v1", "v3"]);
     expect(followVersions([{ id: "v1" }, { id: "v2" }], line).map((r) => r.id)).toEqual(["v3", "v2"]);
     expect(followVersions([{ id: "v3" }, { id: "v1" }], line).map((r) => r.id)).toEqual(["v3", "v1"]);
+  });
+
+  it("never returns one id twice", () => {
+    const ids = (sent: string[]) => followVersions(sent.map((id) => ({ id })), line).map((r) => r.id);
+    expect(ids(["v1", "v2", "v3"])).toEqual(["v1", "v2", "v3"]);
+    expect(ids(["v2", "v1"])).toEqual(["v3", "v1"]);
+    expect(ids(["v1", "v1"])).toEqual(["v3", "v1"]);
   });
 
   it("leaves a row whose chain ends nowhere, and a new row", () => {
