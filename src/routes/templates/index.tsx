@@ -104,7 +104,7 @@ function TemplatesPage() {
         {templates?.map((t) => (
           <Card
             key={t.id}
-            className="group relative cursor-pointer transition-all duration-200 hover:bg-card-hover hover:-translate-y-0.5"
+            className="group cursor-pointer transition-all duration-200 hover:bg-card-hover hover:-translate-y-0.5"
             onClick={() => setPreviewTemplate(t)}
           >
             <CardHeader>
@@ -117,56 +117,58 @@ function TemplatesPage() {
 
               <TemplateCardFacts facts={factsFor(t, templateCounts(t))} />
 
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span title={`Created ${new Date(t.created_at).toLocaleString()}`}>
-                  Created {new Date(t.created_at).toLocaleDateString()}
-                </span>
-                <span aria-hidden>·</span>
-                <span>{t.is_public ? "Public" : "Private"}</span>
-                {t.org_id && (
-                  <>
-                    <span aria-hidden>·</span>
-                    <span>Shared with an organization</span>
-                  </>
-                )}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span title={`Created ${new Date(t.created_at).toLocaleString()}`}>
+                    Created {new Date(t.created_at).toLocaleDateString()}
+                  </span>
+                  <span aria-hidden>·</span>
+                  <span>{t.is_public ? "Public" : "Private"}</span>
+                  {t.org_id && (
+                    <>
+                      <span aria-hidden>·</span>
+                      <span>Shared with an organization</span>
+                    </>
+                  )}
+                </div>
+                <div className="-my-2 -mr-2 flex shrink-0 gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+                  <Button tooltip="Open template"
+                    variant="ghost"
+                    size="icon"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate({
+                        to: "/templates/$templateId",
+                        params: { templateId: t.id },
+                      });
+                    }}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button tooltip="Duplicate template"
+                    variant="ghost"
+                    size="icon"
+                    disabled={duplicateTemplate.isPending}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDuplicate(t.id);
+                    }}
+                  >
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                  <Button tooltip="Delete template"
+                    variant="ghost"
+                    size="icon"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDeleteTarget(t);
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             </CardContent>
-            <div className="absolute right-2 top-2 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-              <Button tooltip="Open template"
-                variant="ghost"
-                size="icon"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  navigate({
-                    to: "/templates/$templateId",
-                    params: { templateId: t.id },
-                  });
-                }}
-              >
-                <Pencil className="h-4 w-4" />
-              </Button>
-              <Button tooltip="Duplicate template"
-                variant="ghost"
-                size="icon"
-                disabled={duplicateTemplate.isPending}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDuplicate(t.id);
-                }}
-              >
-                <Copy className="h-4 w-4" />
-              </Button>
-              <Button tooltip="Delete template"
-                variant="ghost"
-                size="icon"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setDeleteTarget(t);
-                }}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
           </Card>
         ))}
       </div>

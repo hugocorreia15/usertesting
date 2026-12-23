@@ -60,7 +60,7 @@ function MyTemplatesPage() {
         {templates?.map((t) => (
           <Card
             key={t.id}
-            className="group relative cursor-pointer transition-all duration-200 hover:bg-card-hover hover:-translate-y-0.5"
+            className="group cursor-pointer transition-all duration-200 hover:bg-card-hover hover:-translate-y-0.5"
             onClick={() => setPreviewTemplate(t)}
           >
             <CardHeader>
@@ -70,40 +70,42 @@ function MyTemplatesPage() {
               <p className="line-clamp-2 text-sm text-muted-foreground">
                 {t.description || "No description"}
               </p>
-              <div className="mt-3 flex gap-2">
-                <Badge variant="secondary">
-                  {new Date(t.created_at).toLocaleDateString()}
-                </Badge>
-                <Badge variant={t.is_public ? "default" : "outline"}>
-                  {t.is_public ? "Public" : "Private"}
-                </Badge>
+              <div className="mt-3 flex items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap gap-2">
+                  <Badge variant="secondary">
+                    {new Date(t.created_at).toLocaleDateString()}
+                  </Badge>
+                  <Badge variant={t.is_public ? "default" : "outline"}>
+                    {t.is_public ? "Public" : "Private"}
+                  </Badge>
+                </div>
+                <div className="-my-2 -mr-2 flex shrink-0 gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+                  <Button tooltip="Open template"
+                    variant="ghost"
+                    size="icon"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate({
+                        to: "/templates/$templateId",
+                        params: { templateId: t.id },
+                      });
+                    }}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button tooltip="Delete template"
+                    variant="ghost"
+                    size="icon"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDeleteTarget(t);
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             </CardContent>
-            <div className="absolute right-2 top-2 flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-              <Button tooltip="Open template"
-                variant="ghost"
-                size="icon"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  navigate({
-                    to: "/templates/$templateId",
-                    params: { templateId: t.id },
-                  });
-                }}
-              >
-                <Pencil className="h-4 w-4" />
-              </Button>
-              <Button tooltip="Delete template"
-                variant="ghost"
-                size="icon"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setDeleteTarget(t);
-                }}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
           </Card>
         ))}
       </div>
