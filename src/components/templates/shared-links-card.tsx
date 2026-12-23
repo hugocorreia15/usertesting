@@ -23,6 +23,9 @@ import {
 import { answersOf, isSharedLink, joinedPerAnswer, limitError } from "@/lib/screening";
 import type { InvitationAcceptedAnswer, TemplateParticipantField } from "@/types/database";
 
+/** A study can have dozens of links, and the sessions are below this card. */
+const NEWEST = 3;
+
 type Link = NonNullable<ReturnType<typeof useTemplateInvitations>["data"]>[number];
 
 const FOCUS =
@@ -44,6 +47,7 @@ export function SharedLinksCard({
   fields: TemplateParticipantField[];
 }) {
   const { data, isError, refetch } = useTemplateInvitations(templateId);
+  const [showAll, setShowAll] = useState(false);
   const links = data?.filter(isSharedLink) ?? [];
   const failed = !data && isError;
   if (!failed && links.length === 0) return null;
@@ -67,9 +71,22 @@ export function SharedLinksCard({
             />
           </div>
         )}
-        {links.map((link) => (
+        {/* The others are not rendered, so their counts are not asked for. */}
+        {(showAll ? links : links.slice(0, NEWEST)).map((link) => (
           <SharedLink key={link.id} link={link} fields={fields} />
         ))}
+        {links.length > NEWEST && (
+          <div className="pt-4">
+            <Button
+              variant="outline"
+              size="sm"
+              aria-expanded={showAll}
+              onClick={() => setShowAll(!showAll)}
+            >
+              {showAll ? "Show fewer links" : `Show all ${links.length} links`}
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

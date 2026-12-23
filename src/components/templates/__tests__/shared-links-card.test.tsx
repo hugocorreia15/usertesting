@@ -123,6 +123,46 @@ describe("the shared links of a template", () => {
     expect(screen.getByText(WHY_NOT_ELIGIBLE)).toBeTruthy();
   });
 
+  // Newest first, as they are read.
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      link({ id: `l${i + 1}`, code: `code${i + 1}`, response_count: i + 1, max_responses: 100 }),
+    );
+  const headings = () => screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  const asked = () => [...new Set(hooks.countsOf.mock.calls.map(([id]) => id))];
+
+  it.each([1, 3])("shows %i links with no button to see more", (n) => {
+    show(many(n));
+    expect(headings()).toHaveLength(n);
+    expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
+  });
+
+  it("shows the three newest links, and the others on request", () => {
+    show(many(22));
+    expect(headings()).toEqual(["1 of 100 joined", "2 of 100 joined", "3 of 100 joined"]);
+    expect(asked()).toEqual(["l1", "l2", "l3"]);
+
+    const button = screen.getByRole("button", { name: "Show all 22 links" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    click(button);
+    expect(headings()).toHaveLength(22);
+    expect(asked()).toHaveLength(22);
+    expect(button.textContent).toBe("Show fewer links");
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(button);
+
+    click(button);
+    expect(headings()).toHaveLength(3);
+    expect(button.textContent).toBe("Show all 22 links");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("counts only shared links among those to show", () => {
+    show([...many(3), link({ id: "p", max_responses: 1, screening_field_ids: [] })]);
+    expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
+  });
+
   it("says how many joined a link with no total", () => {
     show([link({ max_responses: null, screening_field_ids: [], invitation_accepted_answers: [] })]);
     expect(screen.getByText("7 joined")).toBeTruthy();

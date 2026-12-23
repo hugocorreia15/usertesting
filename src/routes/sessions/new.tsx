@@ -409,7 +409,9 @@ function NewSessionPage() {
                   onClick={handleGenerateLink}
                 >
                   <Link2 className="mr-2 h-4 w-4" />
-                  Generate Personal Link
+                  {createInvitation.isPending && !makingShared
+                    ? "Generating..."
+                    : "Generate Personal Link"}
                 </Button>
               ) : (
                 <div className="space-y-3">
@@ -503,7 +505,7 @@ function NewSessionPage() {
                     onClick={handleGenerateSharedLink}
                   >
                     <Users className="mr-2 h-4 w-4" />
-                    Generate Shared Link
+                    {makingShared ? "Generating..." : "Generate Shared Link"}
                   </Button>
                   {missing.length > 0 && (
                     <ul id="shared-link-missing" className="space-y-1 text-sm text-muted-foreground">
@@ -544,6 +546,14 @@ function NewSessionPage() {
             </TabsContent>
           </Tabs>
         </CardContent>
+        {/* Outside the part that is inert meanwhile, where nothing is announced.
+            Offline, React Query holds the request until the connection is back. */}
+        <p
+          role="status"
+          className={createInvitation.isPaused ? "px-6 text-sm text-muted-foreground" : "sr-only"}
+        >
+          {createInvitation.isPaused && "Waiting for the connection."}
+        </p>
       </Card>
     </PageWrapper>
   );

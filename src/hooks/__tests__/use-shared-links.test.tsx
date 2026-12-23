@@ -123,6 +123,42 @@ describe("the hooks of the shared links", () => {
     expect(spy.mock.calls).toEqual(BOTH);
   });
 
+  it("takes a close that changed no row for a failure, and says so", async () => {
+    const spy = invalidated();
+    const result = hook(() => useDeactivateInvitation());
+    result.current.mutate("gone");
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(h.toast.error).toHaveBeenCalledWith("The link was not closed. Try again.");
+    expect(spy.mock.calls).toEqual(BOTH);
+  });
+
+  it.each([
+    ["close", () => useDeactivateInvitation(), "i1", { is_active: false }],
+    [
+      "limit",
+      () => useUpdateAnswerCap(),
+      { id: "a2", cap: 5 },
+      { invitation_accepted_answers: [{ ...answer(), cap: 5 }] },
+    ],
+  ] as const)("keeps a saved %s over a read that began before it", async (_, use, input, saved) => {
+    const queryKey = ["invitations", "template", "t1"];
+    qc.setQueryData(queryKey, [link()]);
+    let arrive = () => {};
+    // Nobody is looking at the list, so the refresh does not replace this read.
+    const slow = qc
+      .fetchQuery({
+        queryKey,
+        queryFn: () => new Promise((resolve) => (arrive = () => resolve([link()]))),
+      })
+      .catch(() => {});
+    const result = hook(use as () => ReturnType<typeof useDeactivateInvitation>);
+    result.current.mutate(input as string);
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    arrive();
+    await slow;
+    expect(qc.getQueryData(queryKey)).toEqual([link(saved)]);
+  });
+
   it("refreshes after a close that failed too: it may have happened", async () => {
     const spy = invalidated();
     db.failWrites.add("session_invitations");

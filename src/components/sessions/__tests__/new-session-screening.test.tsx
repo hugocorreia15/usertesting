@@ -8,6 +8,8 @@ const h = vi.hoisted(() => ({
   invite: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
+  pending: false,
+  paused: false,
   templates: [] as Record<string, unknown>[],
 }));
 
@@ -24,13 +26,20 @@ vi.mock("@/components/sessions/task-selector", () => ({
   TaskSelector: ({
     selectedIds,
     onSelectedIdsChange,
+    orderedTasks,
+    onOrderChange,
   }: {
     selectedIds: string[];
     onSelectedIdsChange: (ids: string[]) => void;
+    orderedTasks: { id: string }[];
+    onOrderChange: (tasks: { id: string }[]) => void;
   }) => (
-    <button onClick={() => onSelectedIdsChange(selectedIds.slice(1))}>
-      {selectedIds.length} tasks selected
-    </button>
+    <>
+      <button onClick={() => onSelectedIdsChange(selectedIds.slice(1))}>
+        {selectedIds.length} tasks selected
+      </button>
+      <button onClick={() => onOrderChange([...orderedTasks].reverse())}>Reverse the tasks</button>
+    </>
   ),
 }));
 // jsdom can open neither a Radix Select nor, by a click, a Radix tab.
@@ -51,7 +60,7 @@ vi.mock("@/hooks/use-orgs", () => ({ useMyOrgs: () => ({ data: [] }) }));
 vi.mock("@/hooks/use-participants", () => ({ useParticipants: () => ({ data: [], isFetching: false }) }));
 vi.mock("@/hooks/use-sessions", () => ({ useCreateSession: () => ({ isPending: false }) }));
 vi.mock("@/hooks/use-invitations", () => ({
-  useCreateInvitation: () => ({ isPending: false, mutateAsync: h.invite }),
+  useCreateInvitation: () => ({ isPending: h.pending, isPaused: h.paused, mutateAsync: h.invite }),
 }));
 vi.mock("@/hooks/use-templates", () => ({
   useTemplates: () => ({ data: h.templates }),
@@ -99,6 +108,8 @@ beforeEach(() => {
   h.invite.mockReset().mockResolvedValue({ code: "abc12345" });
   h.success.mockReset();
   h.error.mockReset();
+  h.pending = false;
+  h.paused = false;
 });
 afterEach(cleanup);
 
@@ -230,6 +241,73 @@ describe("New session, Shared Link", () => {
     h.templates = [{ ...h.templates[0], template_participant_fields: [] }, h.templates[1]];
     rerender(<NewSession />);
     expect(screen.getByRole("button", { name: "1 tasks selected" })).toBeTruthy();
+  });
+
+  const leaveOutTheFirst = () => fireEvent.click(screen.getByRole("button", { name: /tasks selected/ }));
+  const reverse = () => fireEvent.click(screen.getByRole("button", { name: "Reverse the tasks" }));
+  const sentTasks = async () => {
+    await press();
+    return h.invite.mock.lastCall?.[0].selected_task_ids;
+  };
+
+  it("ticks every task of another template", async () => {
+    h.templates[1].template_tasks = [{ id: "o1" }, { id: "o2" }, { id: "o3" }];
+    show();
+    leaveOutTheFirst();
+    reverse();
+    fireEvent.click(screen.getAllByRole("button", { name: "Pick the other template" })[0]);
+    expect(await sentTasks()).toEqual(["o1", "o2", "o3"]);
+  });
+
+  it("starts the tasks again, all and in the template's order, when a teammate adds one", async () => {
+    const { rerender } = show();
+    leaveOutTheFirst();
+    reverse();
+    h.templates = [
+      { ...h.templates[0], template_tasks: [{ id: "k1" }, { id: "added" }, { id: "k2" }] },
+      h.templates[1],
+    ];
+    rerender(<NewSession />);
+    expect(await sentTasks()).toEqual(["k1", "added", "k2"]);
+  });
+
+  describe("while the link is being made", () => {
+    const making = (paused: boolean) =>
+      h.invite.mockImplementation(() => {
+        h.pending = true;
+        h.paused = paused;
+        return new Promise(() => {});
+      });
+
+    it("says so on the button", async () => {
+      making(false);
+      show();
+      await press();
+      const button = screen.getByRole("button", { name: "Generating..." }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      expect(screen.getByRole("status").textContent).toBe("");
+    });
+
+    it("says so on the button of a personal link", () => {
+      const { rerender } = show();
+      openTab("Personal Link");
+      h.pending = h.paused = true;
+      rerender(<NewSession />);
+      expect(screen.getByRole("button", { name: "Generating..." })).toBeTruthy();
+      expect(screen.getByRole("status").textContent).toBe("Waiting for the connection.");
+    });
+
+    it("says that it waits for the connection, where a screen reader hears it", async () => {
+      making(true);
+      show();
+      const line = screen.getByRole("status");
+      await press();
+      expect(screen.getByRole("button", { name: "Generating..." })).toBeTruthy();
+      expect(line.textContent).toBe("Waiting for the connection.");
+      // Nothing inside an inert part of the page is announced.
+      expect(line.closest("[inert]")).toBeNull();
+      expect(document.querySelector("[inert]")).not.toBeNull();
+    });
   });
 
   it("shows why the rules were not saved, and no link", async () => {

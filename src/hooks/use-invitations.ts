@@ -96,15 +96,16 @@ type TemplateInvitations = NonNullable<ReturnType<typeof useTemplateInvitations>
 
 /**
  * Puts what a write is known to have changed into the lists already loaded, so
- * that they stay right if reading them again fails.
+ * that they stay right if reading them again fails. A read already on its way
+ * may have been answered before the write, so it is dropped first.
  */
-function patchTemplateInvitations(
+async function patchTemplateInvitations(
   qc: QueryClient,
   patch: (link: TemplateInvitations[number]) => TemplateInvitations[number],
 ) {
-  qc.setQueriesData<TemplateInvitations>({ queryKey: ["invitations", "template"] }, (links) =>
-    links?.map(patch),
-  );
+  const lists = { queryKey: ["invitations", "template"] };
+  await qc.cancelQueries(lists);
+  qc.setQueriesData<TemplateInvitations>(lists, (links) => links?.map(patch));
 }
 
 const refreshSharedLinks = (qc: QueryClient) =>
@@ -520,11 +521,14 @@ export function useDeactivateInvitation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("session_invitations")
         .update({ is_active: false })
-        .eq("id", id);
+        .eq("id", id)
+        .select("id");
       if (error) throw error;
+      // An update that row-level security lets nothing of is no error.
+      if (!data?.length) throw new Error("No link was closed");
     },
     onSuccess: (_, id) =>
       patchTemplateInvitations(qc, (link) =>
