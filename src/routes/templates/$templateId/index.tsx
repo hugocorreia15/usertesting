@@ -82,17 +82,21 @@ function TemplateDetailPage() {
     sharedOrg?.organization_members.filter((m) => m.role === "student") ?? [];
   const duplicateTemplate = useDuplicateTemplate();
 
+  const [exportingSheet, setExportingSheet] = useState(false);
   const [exportingReport, setExportingReport] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   // The exports are fetched on the click: what draws a PDF is not part of the page.
   const handleExportSheet = async () => {
     if (!template) return;
+    setExportingSheet(true);
     try {
       const { exportTemplatePdf } = await import("@/lib/export-template-pdf");
       await exportTemplatePdf(template);
     } catch {
       toast.error("Failed to export PDF");
+    } finally {
+      setExportingSheet(false);
     }
   };
 
@@ -272,10 +276,11 @@ function TemplateDetailPage() {
           <Button
             variant="outline"
             tooltip="A printable recording sheet of this protocol, for logging a session on paper"
+            disabled={exportingSheet}
             onClick={handleExportSheet}
           >
             <Download className="mr-2 h-4 w-4" />
-            Export PDF
+            {exportingSheet ? "Exporting..." : "Export PDF"}
           </Button>
           <Button
             variant="outline"
