@@ -3,7 +3,10 @@ import {
   TemplateForm,
   type TemplateFormData,
 } from "@/components/templates/template-form";
-import { useUpdateTemplate } from "@/hooks/use-templates";
+import { useIsFetching, useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { UPDATE_TEMPLATE_KEY, useUpdateTemplate } from "@/hooks/use-templates";
 import { useMyOrgs } from "@/hooks/use-orgs";
 import { useAnswerCounts } from "@/hooks/use-answer-counts";
 import type { TemplateWithRelations } from "@/types";
@@ -22,6 +25,21 @@ export function TemplateEditTab({ template }: TemplateEditTabProps) {
   // it would destroy rather than doing it silently.
   const { data: answerCounts } = useAnswerCounts(template.id);
   const orgDefault = orgs?.find((o) => o.id === template.org_id)?.default_consent_text;
+
+  // The form reads the template once, as it opens. It does not open while a
+  // save is under way or the copy in hand is older than the last one: saving an
+  // old copy would undo what was stored. Once open it stays.
+  const queryClient = useQueryClient();
+  const queryKey = ["templates", template.id];
+  const reading = useIsFetching({ queryKey, exact: true });
+  const writing = useIsMutating({
+    mutationKey: UPDATE_TEMPLATE_KEY,
+    predicate: (m) => (m.state.variables as { id?: string } | undefined)?.id === template.id,
+  });
+  const outdated = !!queryClient.getQueryState(queryKey)?.isInvalidated;
+  const [opened, setOpened] = useState(false);
+  const current = !reading && !writing && !outdated;
+  if (!opened && current) setOpened(true);
 
   const handleSubmit = async (
     data: TemplateFormData,
@@ -117,9 +135,25 @@ export function TemplateEditTab({ template }: TemplateEditTabProps) {
     }
   };
 
+  if (!opened && !current) {
+    if (reading || writing) return <p className="text-muted-foreground">Loading...</p>;
+    return (
+      <div className="space-y-3">
+        <p className="text-sm">
+          The template could not be read again after the last save. Check the connection and try
+          again.
+        </p>
+        <Button variant="outline" onClick={() => queryClient.refetchQueries({ queryKey, exact: true })}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <TemplateForm
-      initial={template}
+      // The read may have just ended, before the page hands the new copy down.
+      initial={queryClient.getQueryData<TemplateWithRelations>(queryKey) ?? template}
       onSubmit={handleSubmit}
       submitLabel="Save Changes"
       orgDefault={orgDefault}

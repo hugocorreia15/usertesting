@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/tabs";
 import { INSTRUMENT_KEYS, INSTRUMENTS, SUS_KEY } from "@/lib/instruments";
 import { activeOnly } from "@/lib/active-protocol";
-import { validateDefinition } from "@/lib/custom-instruments";
+import { normalizeDefinition, validateDefinition } from "@/lib/custom-instruments";
 import type { TemplateWithRelations, TemplateTaskWithQuestions } from "@/types";
 import { toast } from "sonner";
 
@@ -78,6 +78,12 @@ export interface TemplateFormData {
   custom_instruments: CustomInstrumentItem[];
   consent_text: string;
 }
+
+/** As they would be stored, so that a field typed in and cleared is no edit. */
+const asStored = (questionnaires: CustomInstrumentItem[]) =>
+  JSON.stringify(
+    questionnaires.map((q) => ({ key: q.key, ...normalizeDefinition(q) })),
+  );
 
 const SECTION_IDS = [
   "basics",
@@ -199,6 +205,9 @@ export function TemplateForm({
   const idOf = (key: string) => storedIds[key] ?? key;
   const [saving, setSaving] = useState(false);
   const [section, setSection] = useState<SectionId>("basics");
+  // The questionnaire a save was last refused for. A new object each time, so
+  // that the same one is shown again.
+  const [refused, setRefused] = useState<{ key: string }>();
 
   const formData: TemplateFormData = {
     name,
@@ -218,15 +227,16 @@ export function TemplateForm({
   // Compared against the form as it loaded, so the save bar can say whether
   // there is anything to save. Re-baselined after a successful save. After a
   // failed one, which may have saved a part, nothing matches until one succeeds.
-  const [savedSnapshot, setSavedSnapshot] = useState(() =>
-    JSON.stringify(formData),
-  );
-  const dirty = JSON.stringify(formData) !== savedSnapshot;
-  const [savedQuestionnaires, setSavedQuestionnaires] = useState(() =>
-    JSON.stringify(ownQuestionnaires),
-  );
-  const questionnairesEdited =
-    JSON.stringify(ownQuestionnaires) !== savedQuestionnaires;
+  const questionnaires = asStored(ownQuestionnaires);
+  const snapshot = JSON.stringify({
+    ...formData,
+    custom_instruments: questionnaires,
+  });
+  const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
+  const dirty = snapshot !== savedSnapshot;
+  const [savedQuestionnaires, setSavedQuestionnaires] =
+    useState(questionnaires);
+  const questionnairesEdited = questionnaires !== savedQuestionnaires;
 
   const sections: { id: SectionId; label: string; count?: number }[] = [
     { id: "basics", label: "Basics" },
@@ -259,6 +269,7 @@ export function TemplateForm({
       if (!issue) continue;
       const called = questionnaire.name.trim();
       setSection("questionnaires");
+      setRefused({ key: questionnaire.key });
       toast.error(
         `${called ? `"${called}"` : "A questionnaire without a name"} is not ready to save: ${issue.message}`,
       );
@@ -287,10 +298,11 @@ export function TemplateForm({
           ),
         }));
       }
-      setSavedSnapshot(JSON.stringify(formData));
-      setSavedQuestionnaires(JSON.stringify(ownQuestionnaires));
-    } catch {
-      // onSubmit has said why.
+      setSavedSnapshot(snapshot);
+      setSavedQuestionnaires(questionnaires);
+    } catch (error) {
+      // onSubmit has told the person why.
+      console.error("Template save failed:", error);
       setSavedSnapshot("");
       if (questionnairesEdited) setSavedQuestionnaires("");
     } finally {
@@ -302,7 +314,11 @@ export function TemplateForm({
     <form onSubmit={handleSubmit} className="space-y-4 pb-4">
       <Tabs
         value={section}
-        onValueChange={(v) => setSection(v as SectionId)}
+        onValueChange={(v) => {
+          setSection(v as SectionId);
+          // Coming back to the section later moves the focus nowhere.
+          setRefused(undefined);
+        }}
         className="space-y-4"
       >
         {/* Pill styling keeps this readable as sub-navigation rather than
@@ -532,6 +548,7 @@ export function TemplateForm({
               <CustomInstrumentList
                 items={ownQuestionnaires}
                 onChange={setOwnQuestionnaires}
+                reveal={refused}
                 answerCounts={
                   new Map(
                     ownQuestionnaires.map(({ key }) => [

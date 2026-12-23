@@ -19,6 +19,8 @@ export interface FakeTables {
   failWrites: Set<string>;
   /** Calls the database refuses with a reason of its own, by their name in the log. */
   refuse: Map<string, { code: string; message: string }>;
+  /** Calls that are carried out but whose reply never arrives, by their name in the log. */
+  lost: Set<string>;
   /** What somebody else does just before a call reaches the table, once. */
   before: Map<string, () => void>;
   /** What each insert and update sent, under the same name as in the log. */
@@ -35,6 +37,7 @@ export function fakeTables(): FakeTables {
     failReads: new Set(),
     failWrites: new Set(),
     refuse: new Map(),
+    lost: new Set(),
     before: new Map(),
     sent: [],
     log: [],
@@ -136,7 +139,8 @@ export function fakeTables(): FakeTables {
         const elsewhere = state.before.get(name);
         state.before.delete(name);
         elsewhere?.();
-        const reply = run();
+        const done = run();
+        const reply = state.lost.delete(name) ? { data: null, error: { message: "Failed to fetch" } } : done;
         const data = one && Array.isArray(reply.data) ? (reply.data[0] ?? null) : reply.data;
         return Promise.resolve({ ...reply, data }).then(resolve, reject);
       },

@@ -9,6 +9,15 @@ describe("questionnaireNames", () => {
     expect(questionnaireNames(["ueq_s"], undefined)).toBe("UEQ-S");
   });
 
+  it("names the evaluator's own in the editor's order", () => {
+    expect(
+      questionnaireNames([], [
+        { name: "Second", sort_order: 1 },
+        { name: "First", sort_order: 0 },
+      ]),
+    ).toBe("First, Second");
+  });
+
   it("leaves out archived ones", () => {
     expect(
       questionnaireNames([], [

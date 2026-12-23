@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentType } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { emptyDefinition } from "@/lib/custom-instruments";
 
 /** What the two template forms send about the questionnaires an evaluator wrote. */
 const mutateAsync = vi.hoisted(() => vi.fn());
-vi.mock("@/hooks/use-templates", () => ({
+vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+vi.mock("@/hooks/use-templates", async (original) => ({
+  ...(await original<typeof import("@/hooks/use-templates")>()),
   useUpdateTemplate: () => ({ mutateAsync }),
   useCreateTemplate: () => ({ mutateAsync }),
 }));
@@ -32,10 +35,25 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+const EXPECTED = ["Template update failed:", "Template create failed:", "Template save failed:"];
+
+const renderTab = () =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TemplateEditTab template={template} />
+    </QueryClientProvider>,
+  );
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  // What the forms log about a failed save; anything else is still printed.
+  const print = console.error;
+  vi.spyOn(console, "error").mockImplementation((...args) => {
+    if (!EXPECTED.includes(args[0])) print(...args);
+  });
   mutateAsync.mockResolvedValue(new Map());
 });
 
@@ -90,13 +108,13 @@ const rename = (to: string) => fireEvent.change(screen.getByLabelText("Name"), {
 
 describe("saving from the edit tab", () => {
   it("does not mention questionnaires nobody touched", async () => {
-    render(<TemplateEditTab template={template} />);
+    renderTab();
     fireEvent.change(screen.getByLabelText("Template Name"), { target: { value: "Meters 2" } });
     expect(await save()).not.toHaveProperty("custom_instruments");
   });
 
   it("sends an edited section whole, with the ids and the order", async () => {
-    render(<TemplateEditTab template={template} />);
+    renderTab();
     openCard();
     rename("Confidence in paying");
     fireEvent.click(screen.getByRole("button", { name: "Add a questionnaire" }));
@@ -107,7 +125,7 @@ describe("saving from the edit tab", () => {
   });
 
   it("sends an empty list once the last one is removed", async () => {
-    render(<TemplateEditTab template={template} />);
+    renderTab();
     selectTab(/Questionnaires/);
     fireEvent.click(screen.getByRole("button", { name: "Remove Confidence" }));
     expect((await save()).custom_instruments).toEqual([]);
@@ -116,7 +134,7 @@ describe("saving from the edit tab", () => {
   it("shows the database's message after a refused save, and sends the section again", async () => {
     const message = "Somebody has just answered a questionnaire you removed. Save again to archive it.";
     mutateAsync.mockRejectedValueOnce({ message, code: "P0001" });
-    render(<TemplateEditTab template={template} />);
+    renderTab();
     selectTab(/Questionnaires/);
     fireEvent.click(screen.getByRole("button", { name: "Remove Confidence" }));
     await save();
@@ -129,7 +147,7 @@ describe("saving from the edit tab", () => {
 
   it("names a new version by its own id at the next save", async () => {
     mutateAsync.mockResolvedValueOnce(new Map([["c1", "v2"]]));
-    render(<TemplateEditTab template={template} />);
+    renderTab();
     openCard();
     rename("Second wording");
     await save();

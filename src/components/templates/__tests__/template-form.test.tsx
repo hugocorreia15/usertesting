@@ -241,7 +241,8 @@ describe("TemplateForm questionnaires you write", () => {
   it("refuses to save a questionnaire with one item, opens Questionnaires and names it", () => {
     const onSubmit = open([stored("c1", NAME, 0, { items: stored("x", "x", 0).items.slice(0, 1) })]);
     selectTab(/Questionnaires/);
-    rename(NAME, `${NAME} `);
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${NAME}`) }));
+    fireEvent.change(screen.getByLabelText("Low end label"), { target: { value: "Never" } });
     selectTab(/Basics/);
     save();
     expect(onSubmit).not.toHaveBeenCalled();
@@ -314,6 +315,7 @@ describe("TemplateForm questionnaires you write", () => {
   });
 
   it("still counts as unsaved and edited after a failed save, even when the change is undone", async () => {
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
     const onSubmit = open([stored("c1", "First", 0)], vi.fn().mockRejectedValueOnce(new Error("no")).mockResolvedValue(undefined));
     selectTab(/Questionnaires/);
     rename("First", "Changed");
@@ -347,5 +349,65 @@ describe("TemplateForm questionnaires you write", () => {
     expect(screen.getByText(/Answered in 2 sessions/)).toBeTruthy();
     save();
     expect((await sent(onSubmit, 2))[0].custom_instruments[0].key).toBe("v3");
+  });
+
+  const statements = (count: number) => stored("x", "x", 0).items.slice(0, count);
+  const card = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name} \\d`) });
+
+  it("opens the refused questionnaire's card and moves the focus to it", () => {
+    open([stored("c1", "First", 0), stored("c2", "Second", 1, { items: statements(1) })]);
+    selectTab(/Questionnaires/);
+    rename("Second", "Second wording");
+    fireEvent.click(card("Second wording"));
+    selectTab(/Basics/);
+    save();
+    expect(card("Second wording").getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(card("Second wording"));
+    expect(card("First").getAttribute("aria-expanded")).toBe("false");
+    // Refused again without leaving the section: the focus comes back.
+    screen.getByRole<HTMLButtonElement>("button", { name: "Save Template" }).focus();
+    fireEvent.click(card("Second wording"));
+    save();
+    expect(card("Second wording").getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(card("Second wording"));
+    // Coming back to the section later takes the focus nowhere.
+    selectTab(/Basics/);
+    selectTab(/Questionnaires/);
+    expect(document.activeElement).not.toBe(card("Second wording"));
+  });
+
+  it("tells two questionnaires without a name apart by the focus", () => {
+    open([stored("c1", "", 0), stored("c2", "", 1)]);
+    selectTab(/Questionnaires/);
+    fireEvent.click(screen.getByRole("button", { name: "Add a questionnaire" }));
+    save();
+    const [first, second, added] = screen.getAllByRole("button", { name: /^Untitled questionnaire \d/ });
+    expect(document.activeElement).toBe(first);
+    expect([second, added]).not.toContain(document.activeElement);
+  });
+
+  it.each(["Source (optional)", "Instructions (optional)", "Item 1 subscale"])(
+    "is not edited after typing in %s and clearing it again",
+    async (label) => {
+      const onSubmit = open([stored("c1", "First", 0, { instructions: null })]);
+      selectTab(/Questionnaires/);
+      fireEvent.click(card("First"));
+      fireEvent.change(screen.getByLabelText(label), { target: { value: "x" } });
+      expect(screen.getByText("Unsaved changes")).toBeTruthy();
+      fireEvent.change(screen.getByLabelText(label), { target: { value: "" } });
+      expect(screen.getByText("All changes saved")).toBeTruthy();
+      save();
+      expect((await sent(onSubmit))[1]).toEqual({ ownQuestionnaires: false });
+    },
+  );
+
+  it("logs why a save failed", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const reason = new Error("no");
+    const onSubmit = open([], vi.fn().mockRejectedValue(reason));
+    save();
+    await sent(onSubmit);
+    expect(log).toHaveBeenCalledWith("Template save failed:", reason);
+    log.mockRestore();
   });
 });

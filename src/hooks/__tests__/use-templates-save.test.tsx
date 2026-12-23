@@ -421,6 +421,32 @@ describe("saving questionnaires", () => {
     expect([...(await save({ custom_instruments: [form(uuid(1), "Confidence")] }))!]).toEqual([[uuid(1), uuid(2)]]);
   });
 
+  it("leaves no second version when the reply to the successor's insert is lost", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.counts.set(uuid(1), 3);
+    holder.fake.lost.add(`insert ${TABLE}`);
+    await expect(save({ custom_instruments: [form(uuid(1), "Confidence, second")] })).rejects.toMatchObject({
+      message: "Failed to fetch",
+    });
+    expect(rowsIn(TABLE)).toEqual([expect.objectContaining({ id: uuid(1), archived_at: null })]);
+  });
+
+  it.each([
+    ["linked theirs first", () => {
+      Object.assign(byId(uuid(1))!, { superseded_by: uuid(9) });
+      holder.fake.tables[TABLE].push({ ...stored(uuid(9), "Confidence, theirs"), archived_at: null, superseded_by: null });
+    }, undefined],
+    ["could not be linked", undefined, { code: "42501", message: "permission denied" }],
+  ])("removes its new row when a brought-back questionnaire %s", async (_what, elsewhere, refusal) => {
+    put(TABLE, stored(uuid(1), "Confidence", { archived_at: OLD }));
+    if (elsewhere) holder.fake.before.set(`update ${TABLE}`, elsewhere);
+    if (refusal) holder.fake.refuse.set(`update ${TABLE}`, refusal);
+    await expect(save({ custom_instruments: [form(uuid(1), "Confidence, mine")] })).rejects.toThrow(
+      refusal ? refusal.message : RELOAD,
+    );
+    expect(rowsIn(TABLE).map((r) => r.name)).not.toContain("Confidence, mine");
+  });
+
   it("creates a template with its questionnaires, under the ids of the form", async () => {
     const { result } = renderHook(() => useCreateTemplate(), { wrapper });
     const created = await result.current.mutateAsync({

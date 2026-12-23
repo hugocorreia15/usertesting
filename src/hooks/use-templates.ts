@@ -5,6 +5,7 @@ import { activeOnly, activeProtocol } from "@/lib/active-protocol";
 import { definitionChanged, followVersions, normalizeDefinition } from "@/lib/custom-instruments";
 import { supabase } from "@/lib/supabase";
 import type { ParticipantFieldType } from "@/lib/participant-fields";
+import { newUuid } from "@/lib/uuid";
 import type { CustomInstrument, CustomInstrumentDefinition } from "@/types/database";
 import type {
   Template,
@@ -33,7 +34,7 @@ async function getCurrentUserId() {
  */
 export type TemplateListRow = Template & {
   /** Names only, for the preview. Archived ones included. */
-  custom_instruments?: { name: string; archived_at: string | null }[];
+  custom_instruments?: { name: string; archived_at: string | null; sort_order: number }[];
   template_tasks: { count: number }[];
   test_sessions: { count: number }[];
   inspections: { count: number }[];
@@ -46,7 +47,7 @@ export function useTemplates() {
       const { data, error } = await supabase
         .from("templates")
         .select(
-          "*, template_tasks(count), test_sessions(count), inspections(count), custom_instruments(name, archived_at)",
+          "*, template_tasks(count), test_sessions(count), inspections(count), custom_instruments(name, archived_at, sort_order)",
         )
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -291,9 +292,13 @@ interface UpdateTemplateInput extends CreateTemplateInput {
   id: string;
 }
 
+/** Of the update of a template, whose variables carry the template's id. */
+export const UPDATE_TEMPLATE_KEY = ["update-template"];
+
 export function useUpdateTemplate() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: UPDATE_TEMPLATE_KEY,
     mutationFn: async (input: UpdateTemplateInput) => {
       // 1. Update template metadata
       const { error: tErr } = await supabase
@@ -339,10 +344,9 @@ export function useUpdateTemplate() {
 
       return renamed;
     },
-    onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ["templates"] });
-      qc.invalidateQueries({ queryKey: ["templates", vars.id] });
-    },
+    // Also after a failure, which may have saved a part. Awaited, so that the
+    // save is not over while a form could still open on the old copy.
+    onSettled: () => qc.invalidateQueries({ queryKey: ["templates"] }),
   });
 }
 
@@ -679,6 +683,9 @@ async function applyQuestionnairePlan(
 ) {
   const parent = { template_id: templateId };
   const renamed = new Map<string, string>();
+  // A new version left behind would be asked next to the version in force. If it
+  // cannot be removed either, the first reason is the one to show.
+  const discard = (id: string) => supabase.from("custom_instruments").delete().eq("id", id);
   const changedElsewhere = (id: string) =>
     new Error(
       `Somebody else changed "${stored.get(id)?.name.trim()}" while you had it open. Reload the page to see their version.`,
@@ -707,42 +714,49 @@ async function applyQuestionnairePlan(
     }
 
     // A row that came with an archived id continues that questionnaire. Linked
-    // to it, the next save from the same form finds this row again.
+    // to it, the next save from the same form finds this row again. No row is
+    // hit when somebody else has brought it back and linked theirs meanwhile.
     for (const [i, { id }] of plan.toInsert.entries()) {
       const last = id ? lastVersion(id, stored) : null;
       if (!last?.archived_at) continue;
-      const { error: linkErr } = await supabase
+      const { data: linked, error: linkErr } = await supabase
         .from("custom_instruments")
         .update({ superseded_by: ids[i] })
         .eq("id", last.id)
-        .is("superseded_by", null);
-      if (linkErr) throw linkErr;
+        .is("superseded_by", null)
+        .select("id");
+      if (linkErr || !linked?.length) {
+        await discard(ids[i]);
+        throw linkErr ?? changedElsewhere(last.id);
+      }
     }
   }
 
   // The successor is written first so the archived row can point at it.
   for (const { id, replacement } of plan.toSupersede) {
     const { id: _drop, ...fields } = replacement;
-    const { data: successor, error } = await supabase
+    // The id is made here, so that the row can be removed even when the reply
+    // to its insert is lost.
+    const successor = newUuid();
+    const { error } = await supabase
       .from("custom_instruments")
-      .insert({ ...fields, ...parent })
-      .select("id")
-      .single();
-    if (error) throw error;
+      .insert({ ...fields, ...parent, id: successor });
+    if (error) {
+      await discard(successor);
+      throw error;
+    }
 
     const { data: archived, error: archErr } = await supabase
       .from("custom_instruments")
-      .update({ archived_at: new Date().toISOString(), superseded_by: successor.id })
+      .update({ archived_at: new Date().toISOString(), superseded_by: successor })
       .eq("id", id)
       .is("archived_at", null)
       .select("id");
     if (archErr || !archived?.length) {
-      // Left behind, the successor would be asked next to the version in force.
-      // If it cannot be removed either, the first reason is the one to show.
-      await supabase.from("custom_instruments").delete().eq("id", successor.id);
+      await discard(successor);
       throw archErr ?? changedElsewhere(id);
     }
-    renamed.set(id, successor.id);
+    renamed.set(id, successor);
   }
 
   if (plan.toArchiveIds.length > 0) {

@@ -54,11 +54,14 @@ export function CustomInstrumentList({
   items,
   onChange,
   answerCounts,
+  reveal,
 }: {
   items: CustomInstrumentItem[];
   onChange: (items: CustomInstrumentItem[]) => void;
   /** How many sessions answered each questionnaire, by key. */
   answerCounts?: ReadonlyMap<string, number>;
+  /** A card to open and move the focus to, each time a new object is given. */
+  reveal?: { key: string };
 }) {
   const id = useId();
   const addId = `${id}-add`;
@@ -99,6 +102,7 @@ export function CustomInstrumentList({
           id={headOrAdd(index)}
           nextId={headOrAdd(index + 1)}
           item={item}
+          reveal={reveal?.key === item.key ? reveal : undefined}
           sessions={answerCounts?.get(item.key) ?? 0}
           onChange={(patch) =>
             onChange(items.map((i) => (i.key === item.key ? { ...i, ...patch } : i)))
@@ -128,6 +132,7 @@ function InstrumentCard({
   nextId,
   item: d,
   sessions,
+  reveal,
   onChange,
   onRemove,
 }: {
@@ -137,11 +142,26 @@ function InstrumentCard({
   nextId: string;
   item: CustomInstrumentItem;
   sessions: number;
+  reveal?: object;
   onChange: (patch: Partial<CustomInstrumentDefinition>) => void;
   onRemove: () => void;
 }) {
   // One just added has no name yet and opens, ready to be written.
   const [open, setOpen] = useState(!d.name.trim());
+  useEffect(() => {
+    if (!reveal) return;
+    setOpen(true);
+    const head = document.getElementById(id);
+    // Centred, so that it does not end up under the form's save bar.
+    head?.scrollIntoView?.({ block: "center" });
+    // The ring is asked for: after a click on Save the browser would not draw
+    // it, and it is what tells two cards without a name apart.
+    const focus: FocusOptions & { focusVisible: boolean } = {
+      preventScroll: true,
+      focusVisible: true,
+    };
+    head?.focus(focus);
+  }, [reveal, id]);
   const preset = SCALE_PRESETS.find((p) => p.min === d.scale_min && p.max === d.scale_max);
   // "Other" stays chosen while its numbers pass a ready-made scale, such as the
   // 1 of "10" does. Only choosing a ready-made one closes it.
