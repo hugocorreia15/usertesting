@@ -38,10 +38,10 @@ const own = (over: Partial<QuestionnaireSummary> = {}) =>
     ...over,
   });
 
-const cells = (name: string) =>
-  within(screen.getByRole("row", { name: new RegExp(name) }))
-    .getAllByRole("cell")
-    .map((c) => c.textContent);
+const cells = (name: string) => {
+  const row = within(screen.getByRole("row", { name: new RegExp(name) }));
+  return [row.getByRole("rowheader"), ...row.getAllByRole("cell")].map((c) => c.textContent);
+};
 
 describe("QuestionnaireSummaryTable", () => {
   it("draws nothing without rows", () => {
@@ -109,8 +109,81 @@ describe("QuestionnaireSummaryTable", () => {
     expect(within(removed).queryByText("Earlier version")).toBeNull();
   });
 
+  it("names the table and heads each row with its questionnaire", () => {
+    render(<QuestionnaireSummaryTable rows={[summary()]} />);
+    expect(screen.getByRole("table", { name: "Questionnaires" })).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: "NASA-TLX" }).getAttribute("scope")).toBe("row");
+  });
+
+  it("says what an interval needs, and that there are no subscales", () => {
+    render(<QuestionnaireSummaryTable rows={[own()]} />);
+    expect(screen.getByText("Needs 2 sessions").className).toContain("text-muted-foreground");
+    expect(screen.getByText("None").className).toContain("sr-only");
+  });
+
+  it("marks the evaluator's words with their language, and nothing else", () => {
+    render(
+      <QuestionnaireSummaryTable
+        rows={[
+          own({ name: "Confiança ao pagar", language: "pt", subscales: [{ name: "Confiança", mean: 4 }] }),
+          summary(),
+        ]}
+      />,
+    );
+    expect(screen.getByText("Confiança ao pagar").getAttribute("lang")).toBe("pt");
+    const subscale = screen.getByText("Confiança");
+    expect(subscale.getAttribute("lang")).toBe("pt");
+    expect(subscale.textContent).toBe("Confiança");
+    expect([...document.querySelectorAll("[lang]")].map((e) => e.textContent)).toEqual([
+      "Confiança ao pagar",
+      "Confiança",
+    ]);
+  });
+
+  it("shows each subscale of a total with its range", () => {
+    render(
+      <QuestionnaireSummaryTable
+        rows={[
+          own({
+            scoring: "sum",
+            subscales: [{ name: "Trust", mean: 4, range: { low: 1, high: 5 } }],
+          }),
+        ]}
+      />,
+    );
+    expect(cells("Confidence")[4]).toBe("Trust 4.0 (1 to 5)");
+  });
+
+  it("gives an average's subscales no range", () => {
+    render(
+      <QuestionnaireSummaryTable
+        rows={[own({ subscales: [{ name: "Trust", mean: 4, range: { low: 1, high: 5 } }] })]}
+      />,
+    );
+    expect(cells("Confidence")[4]).toBe("Trust 4.00");
+  });
+
+  it("tells rows of one name apart by the day each was written", () => {
+    render(
+      <QuestionnaireSummaryTable
+        rows={[
+          own({ writtenAt: "2026-12-14T12:00:00Z" }),
+          own({ key: "custom:b", writtenAt: "2026-12-03T12:00:00Z", earlierVersion: true }),
+          own({ key: "custom:c", writtenAt: "2026-11-20T12:00:00Z", noLongerAsked: true }),
+          own({ key: "custom:d", name: "Alone", writtenAt: "2026-12-01T12:00:00Z", earlierVersion: true }),
+        ]}
+      />,
+    );
+    expect(screen.getByText("Written 14 Dec 2026")).toBeTruthy();
+    expect(screen.getByText("Earlier version, written 3 Dec 2026")).toBeTruthy();
+    expect(screen.getByText("No longer asked, written 20 Nov 2026")).toBeTruthy();
+    const alone = screen.getByRole("row", { name: /Alone/ });
+    expect(within(alone).getByText("Earlier version")).toBeTruthy();
+    expect(within(alone).queryByText(/written \d/i)).toBeNull();
+  });
+
   it("says that nobody has answered one", () => {
     render(<QuestionnaireSummaryTable rows={[own({ n: 0, mean: null })]} />);
-    expect(cells("Confidence").slice(1)).toEqual(["0", "Not answeredaverage, scale 1 to 5", "", ""]);
+    expect(cells("Confidence").slice(1)).toEqual(["0", "Not answeredaverage, scale 1 to 5", "", "None"]);
   });
 });

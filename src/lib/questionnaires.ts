@@ -107,13 +107,18 @@ export interface QuestionnaireScorer {
   earlierVersion: boolean;
   /** Archived, and nothing replaced it. */
   noLongerAsked: boolean;
+  /** Set for an own one: the language of its words, and when this version was written. */
+  language?: "en" | "pt";
+  writtenAt?: string;
+  /** A standard one the template does not ask: listed only if a session answered it. */
+  notAsked?: boolean;
   scoring: QuestionnaireScoring;
   range: ScoreRange;
   scoreLabel: string;
   /** Null unless the rows hold an answer to every item. */
   score(
     rows: readonly InstrumentAnswerRow[],
-  ): { overall: number; subscales: { name: string; score: number }[] } | null;
+  ): { overall: number; subscales: { name: string; score: number; range?: ScoreRange }[] } | null;
 }
 
 const STANDARD: Record<
@@ -160,6 +165,8 @@ function ownScorer(c: CustomInstrument): QuestionnaireScorer {
     own: true,
     earlierVersion: !!c.archived_at && c.superseded_by != null,
     noLongerAsked: !!c.archived_at && c.superseded_by == null,
+    language: c.language,
+    writtenAt: c.created_at,
     scoring: c.scoring,
     range: scoreRange(c, c.items.length),
     scoreLabel: describeScoring(c, c.items.length),
@@ -186,6 +193,7 @@ export function scorersFor(
       own: false,
       earlierVersion: false,
       noLongerAsked: false,
+      notAsked: !instruments?.includes(key),
       scoring: "mean" as const,
       ...STANDARD[key],
     }));
@@ -212,6 +220,8 @@ export interface QuestionnaireSummary {
   own: boolean;
   earlierVersion: boolean;
   noLongerAsked: boolean;
+  language?: "en" | "pt";
+  writtenAt?: string;
   scoring: QuestionnaireScoring;
   /** The sessions that answered every item. */
   n: number;
@@ -219,7 +229,7 @@ export interface QuestionnaireSummary {
   ci: ConfidenceInterval | null;
   range: ScoreRange;
   scoreLabel: string;
-  subscales: { name: string; mean: number }[];
+  subscales: { name: string; mean: number; range?: ScoreRange }[];
 }
 
 /** One row per scorer. A session that answered two versions counts once in each. */
@@ -227,8 +237,9 @@ export function summarizeQuestionnaires(
   scorers: readonly QuestionnaireScorer[],
   sessions: readonly { instrument_answers?: readonly InstrumentAnswerRow[] | null }[],
 ): QuestionnaireSummary[] {
-  return scorers.map(({ score, ...questionnaire }) => {
+  return scorers.flatMap(({ score, notAsked, ...questionnaire }) => {
     const scores = sessions.flatMap((s) => score(s.instrument_answers ?? []) ?? []);
+    if (notAsked && scores.length === 0) return [];
     const overall = scores.map((s) => s.overall);
     return {
       ...questionnaire,
@@ -236,8 +247,9 @@ export function summarizeQuestionnaires(
       mean: overall.length > 0 ? mean(overall) : null,
       ci: boundedInterval95(overall, questionnaire.range.low, questionnaire.range.high),
       // Every score of one questionnaire has the same subscales, in the same order.
-      subscales: (scores[0]?.subscales ?? []).map(({ name }, i) => ({
+      subscales: (scores[0]?.subscales ?? []).map(({ name, range }, i) => ({
         name,
+        range,
         mean: mean(scores.map((s) => s.subscales[i].score)),
       })),
     };

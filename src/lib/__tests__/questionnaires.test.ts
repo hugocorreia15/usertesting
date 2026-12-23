@@ -243,8 +243,9 @@ describe("summarizeQuestionnaires", () => {
     );
     expect(row.n).toBe(3);
     expect(row.mean).toBe(4);
-    expect(row.ci!.low).toBeGreaterThanOrEqual(1);
-    expect(row.ci!.high).toBeLessThanOrEqual(5);
+    // 4.5, 3.5 and 4: sd 0.5, t 4.303 for two degrees of freedom, cut at the top of the scale.
+    expect(row.ci!.low).toBeCloseTo(4 - (4.303 * 0.5) / Math.sqrt(3), 9);
+    expect(row.ci!.high).toBe(5);
     expect(row.subscales.map((s) => s.name)).toEqual(["Finding", "Trust"]);
     expect(row.subscales[0].mean).toBeCloseTo(13 / 3, 9);
     expect(row.subscales[1].mean).toBeCloseTo(11 / 3, 9);
@@ -291,6 +292,40 @@ describe("summarizeQuestionnaires", () => {
   it("one nobody answered says so", () => {
     const [row] = summarize([], [fixtureA("a")], [held()]);
     expect(row).toMatchObject({ n: 0, mean: null, ci: null, subscales: [] });
+  });
+
+  it("says the language and the day of an own one, and neither of a standard one", () => {
+    const rows = summarize(
+      ["nasa_tlx"],
+      [fixtureA("a", { language: "pt" })],
+      [held(answers("custom:a", [5, 1, 5, 1]))],
+    );
+    expect(rows.map((r) => [r.key, r.language, r.writtenAt])).toEqual([
+      ["nasa_tlx", undefined, undefined],
+      ["custom:a", "pt", "2026-12-01T00:00:00Z"],
+    ]);
+  });
+
+  it("gives the subscales of an own one their range", () => {
+    const [row] = summarize(
+      [],
+      [fixtureA("a", { scoring: "sum" })],
+      [held(answers("custom:a", [5, 1, 4, 2]))],
+    );
+    expect(row.subscales).toEqual([
+      { name: "Finding", mean: 10, range: { low: 2, high: 10 } },
+      { name: "Trust", mean: 8, range: { low: 2, high: 10 } },
+    ]);
+  });
+
+  it("leaves out a standard one the template does not ask and no session answered in full", () => {
+    const half = [held(answers("nasa_tlx", [10, 10, 10])), held(answers("ueq_s", [4, 4, 4, 4]))];
+    expect(summarize([], [], half)).toEqual([]);
+    // Two halves from two sessions are not one set.
+    expect(summarize([], [], [held(answers("ueq_s", [4, 4, 4, 4])), held()])).toEqual([]);
+    expect(summarize(["ueq_s"], [], half).map((r) => [r.key, r.n])).toEqual([["ueq_s", 0]]);
+    const full = [held(answers("ueq_s", [4, 4, 4, 4, 4, 4, 4, 4]))];
+    expect(summarize([], [], full).map((r) => [r.key, r.n])).toEqual([["ueq_s", 1]]);
   });
 
   it("gives NASA-TLX its six scales and UEQ-S its two qualities", () => {
