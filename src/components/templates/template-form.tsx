@@ -24,6 +24,10 @@ import {
   ParticipantFieldEditor,
   type ParticipantFieldItem,
 } from "@/components/templates/participant-field-editor";
+import {
+  CustomInstrumentList,
+  type CustomInstrumentItem,
+} from "@/components/templates/custom-instrument-editor";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Tabs,
@@ -32,12 +36,23 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { INSTRUMENT_KEYS, INSTRUMENTS, SUS_KEY } from "@/lib/instruments";
+import { activeOnly } from "@/lib/active-protocol";
+import { validateDefinition } from "@/lib/custom-instruments";
 import type { TemplateWithRelations, TemplateTaskWithQuestions } from "@/types";
 import { toast } from "sonner";
 
 interface TemplateFormProps {
   initial?: TemplateWithRelations;
-  onSubmit: (data: TemplateFormData) => Promise<void>;
+  /**
+   * Rejects when nothing was saved, or not all of it, after telling the person.
+   * `ownQuestionnaires` says whether that section was edited since the form
+   * opened or was last saved. Resolves with the new ids of the questionnaires
+   * that were saved under another one.
+   */
+  onSubmit: (
+    data: TemplateFormData,
+    edited: { ownQuestionnaires: boolean },
+  ) => Promise<ReadonlyMap<string, string> | void>;
   submitLabel: string;
   /** The organization's default consent text, offered in the builder. */
   orgDefault?: string | null;
@@ -59,6 +74,8 @@ export interface TemplateFormData {
   questions: QuestionItem[];
   participant_fields: ParticipantFieldItem[];
   instruments: string[];
+  /** The questionnaires the evaluator wrote. A stored one has its id as key. */
+  custom_instruments: CustomInstrumentItem[];
   consent_text: string;
 }
 
@@ -158,6 +175,28 @@ export function TemplateForm({
   const [instruments, setInstruments] = useState<string[]>(
     initial?.instruments ?? [],
   );
+  const [ownQuestionnaires, setOwnQuestionnaires] = useState<
+    CustomInstrumentItem[]
+  >(() =>
+    activeOnly(initial?.custom_instruments)
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map(
+        ({
+          id,
+          template_id: _template,
+          sort_order: _order,
+          revision: _revision,
+          archived_at: _archived,
+          superseded_by: _superseded,
+          created_at: _created,
+          ...definition
+        }) => ({ ...definition, key: id }),
+      ),
+  );
+  // A save can store a questionnaire under a new id. The key stays as it was,
+  // so that the card stays open, and the id is kept here.
+  const [storedIds, setStoredIds] = useState<Record<string, string>>({});
+  const idOf = (key: string) => storedIds[key] ?? key;
   const [saving, setSaving] = useState(false);
   const [section, setSection] = useState<SectionId>("basics");
 
@@ -172,15 +211,22 @@ export function TemplateForm({
     questions,
     participant_fields: participantFields,
     instruments,
+    custom_instruments: ownQuestionnaires,
     consent_text: consentText,
   };
 
   // Compared against the form as it loaded, so the save bar can say whether
-  // there is anything to save. Re-baselined after a successful save.
+  // there is anything to save. Re-baselined after a successful save. After a
+  // failed one, which may have saved a part, nothing matches until one succeeds.
   const [savedSnapshot, setSavedSnapshot] = useState(() =>
     JSON.stringify(formData),
   );
   const dirty = JSON.stringify(formData) !== savedSnapshot;
+  const [savedQuestionnaires, setSavedQuestionnaires] = useState(() =>
+    JSON.stringify(ownQuestionnaires),
+  );
+  const questionnairesEdited =
+    JSON.stringify(ownQuestionnaires) !== savedQuestionnaires;
 
   const sections: { id: SectionId; label: string; count?: number }[] = [
     { id: "basics", label: "Basics" },
@@ -195,7 +241,7 @@ export function TemplateForm({
     {
       id: "questionnaires",
       label: "Questionnaires",
-      count: instruments.length,
+      count: instruments.length + ownQuestionnaires.length,
     },
   ];
 
@@ -207,10 +253,46 @@ export function TemplateForm({
       toast.error("Template name is required");
       return;
     }
+    // An untouched section is not sent, so it cannot hold up another change.
+    for (const questionnaire of questionnairesEdited ? ownQuestionnaires : []) {
+      const [issue] = validateDefinition(questionnaire);
+      if (!issue) continue;
+      const called = questionnaire.name.trim();
+      setSection("questionnaires");
+      toast.error(
+        `${called ? `"${called}"` : "A questionnaire without a name"} is not ready to save: ${issue.message}`,
+      );
+      return;
+    }
     setSaving(true);
     try {
-      await onSubmit(formData);
+      const renamed = await onSubmit(
+        {
+          ...formData,
+          custom_instruments: ownQuestionnaires.map((q) => ({
+            ...q,
+            key: idOf(q.key),
+          })),
+        },
+        { ownQuestionnaires: questionnairesEdited },
+      );
+      if (renamed?.size) {
+        setStoredIds((ids) => ({
+          ...ids,
+          ...Object.fromEntries(
+            ownQuestionnaires.flatMap(({ key }) => {
+              const id = renamed.get(idOf(key));
+              return id ? [[key, id]] : [];
+            }),
+          ),
+        }));
+      }
       setSavedSnapshot(JSON.stringify(formData));
+      setSavedQuestionnaires(JSON.stringify(ownQuestionnaires));
+    } catch {
+      // onSubmit has said why.
+      setSavedSnapshot("");
+      if (questionnairesEdited) setSavedQuestionnaires("");
     } finally {
       setSaving(false);
     }
@@ -403,45 +485,60 @@ export function TemplateForm({
             <CardHeader>
               <CardTitle>Questionnaires</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                Standardized instruments the participant answers at the end of a
-                session.
-              </p>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={instruments.includes(SUS_KEY)}
-                  onCheckedChange={(checked) =>
-                    setInstruments((prev) =>
-                      checked
-                        ? [...prev, SUS_KEY]
-                        : prev.filter((k) => k !== SUS_KEY),
-                    )
-                  }
-                />
-                SUS — System Usability Scale
-                <span className="text-xs text-muted-foreground">
-                  — perceived usability, 10 items
-                </span>
-              </label>
-              {INSTRUMENT_KEYS.map((key) => (
-                <label key={key} className="flex items-center gap-2 text-sm">
+            <CardContent className="space-y-8">
+              <div className="space-y-3">
+                <h2 className="text-sm font-medium">Validated questionnaires</h2>
+                <p className="text-sm text-muted-foreground">
+                  Standardized instruments the participant answers at the end of a
+                  session.
+                </p>
+                <label className="flex items-center gap-2 text-sm">
                   <Checkbox
-                    checked={instruments.includes(key)}
+                    checked={instruments.includes(SUS_KEY)}
                     onCheckedChange={(checked) =>
                       setInstruments((prev) =>
-                        checked ? [...prev, key] : prev.filter((k) => k !== key),
+                        checked
+                          ? [...prev, SUS_KEY]
+                          : prev.filter((k) => k !== SUS_KEY),
                       )
                     }
                   />
-                  {INSTRUMENTS[key].name}
+                  SUS — System Usability Scale
                   <span className="text-xs text-muted-foreground">
-                    {key === "nasa_tlx"
-                      ? "— perceived workload, 6 subscales"
-                      : "— UX pragmatic/hedonic quality, 8 items"}
+                    — perceived usability, 10 items
                   </span>
                 </label>
-              ))}
+                {INSTRUMENT_KEYS.map((key) => (
+                  <label key={key} className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={instruments.includes(key)}
+                      onCheckedChange={(checked) =>
+                        setInstruments((prev) =>
+                          checked ? [...prev, key] : prev.filter((k) => k !== key),
+                        )
+                      }
+                    />
+                    {INSTRUMENTS[key].name}
+                    <span className="text-xs text-muted-foreground">
+                      {key === "nasa_tlx"
+                        ? "— perceived workload, 6 subscales"
+                        : "— UX pragmatic/hedonic quality, 8 items"}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <CustomInstrumentList
+                items={ownQuestionnaires}
+                onChange={setOwnQuestionnaires}
+                answerCounts={
+                  new Map(
+                    ownQuestionnaires.map(({ key }) => [
+                      key,
+                      answerCounts?.get(idOf(key)) ?? 0,
+                    ]),
+                  )
+                }
+              />
             </CardContent>
           </Card>
         </TabsContent>

@@ -35,6 +35,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { exportTemplatePdf } from "@/lib/export-template-pdf";
 import { exportReportPdf } from "@/lib/export-report-pdf";
+import { questionnaireNames } from "@/lib/questionnaire-names";
 import type { TemplateWithRelations } from "@/types";
 
 export const Route = createFileRoute("/templates/")({
@@ -212,9 +213,10 @@ function TemplatesPage() {
                         ).replace(/_/g, " ")}`}
                   </Detail>
                   <Detail label="Questionnaires">
-                    {previewTemplate.instruments?.length
-                      ? previewTemplate.instruments.join(", ").toUpperCase()
-                      : "None"}
+                    {questionnaireNames(
+                      previewTemplate.instruments,
+                      previewTemplate.custom_instruments,
+                    )}
                   </Detail>
                   <Detail label="Visibility">
                     {previewTemplate.is_public ? "Public" : "Private"}

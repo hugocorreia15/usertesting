@@ -23,9 +23,12 @@ export function TemplateEditTab({ template }: TemplateEditTabProps) {
   const { data: answerCounts } = useAnswerCounts(template.id);
   const orgDefault = orgs?.find((o) => o.id === template.org_id)?.default_consent_text;
 
-  const handleSubmit = async (data: TemplateFormData) => {
+  const handleSubmit = async (
+    data: TemplateFormData,
+    edited: { ownQuestionnaires: boolean },
+  ) => {
     try {
-      await updateTemplate.mutateAsync({
+      const renamed = await updateTemplate.mutateAsync({
         id: template.id,
         name: data.name,
         description: data.description || undefined,
@@ -93,12 +96,24 @@ export function TemplateEditTab({ template }: TemplateEditTabProps) {
             sort_order: i,
           })),
         instruments: data.instruments,
+        // Left out, they stay as they are: a form opened before somebody else
+        // changed them must not undo the change.
+        ...(edited.ownQuestionnaires && {
+          custom_instruments: data.custom_instruments.map(({ key, ...q }, i) => ({
+            ...q,
+            id: key,
+            sort_order: i,
+          })),
+        }),
       });
       toast.success("Template updated");
+      return renamed;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : (err as any)?.message ?? "Unknown error";
       console.error("Template update failed:", err);
       toast.error(`Failed to update template: ${msg}`);
+      // So that the form still counts as unsaved.
+      throw err;
     }
   };
 

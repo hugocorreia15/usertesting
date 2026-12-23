@@ -76,6 +76,11 @@ function NewTemplatePage() {
             sort_order: i,
           })),
         instruments: data.instruments,
+        custom_instruments: data.custom_instruments.map(({ key, ...q }, i) => ({
+          ...q,
+          id: key,
+          sort_order: i,
+        })),
       });
       toast.success("Template created");
       navigate({ to: "/templates/$templateId", params: { templateId: template.id } });
@@ -83,6 +88,8 @@ function NewTemplatePage() {
       const msg = err instanceof Error ? err.message : (err as any)?.message ?? "Unknown error";
       console.error("Template create failed:", err);
       toast.error(`Failed to create template: ${msg}`);
+      // So that the form still counts as unsaved.
+      throw err;
     }
   };
 

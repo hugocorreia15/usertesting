@@ -101,7 +101,7 @@ const keepTask = [{ id: TASK, name: "Read the meters", sort_order: 0, task_quest
 
 async function save(input: object) {
   const { result } = renderHook(() => useUpdateTemplate(), { wrapper });
-  await result.current.mutateAsync({
+  return result.current.mutateAsync({
     id: TEMPLATE, name: "Meters", groups: [], tasks: keepTask,
     error_types: [], questions: [], participant_fields: [], ...input,
   } as never);
@@ -391,6 +391,34 @@ describe("saving questionnaires", () => {
     const keys = (row: Row) => Object.keys(row).filter((k) => k !== "id").sort();
     expect(sentTo("insert").map(keys)).toEqual([content, content]);
     expect(sentTo("update").map(keys)).toEqual([content, ["archived_at", "superseded_by"]]);
+  });
+
+  it("says under which new ids it saved the rows of the form", async () => {
+    put(
+      TABLE,
+      stored(uuid(1), "Answered"),
+      stored(uuid(2), "Draft", { sort_order: 1 }),
+      stored(uuid(3), "Removed", { sort_order: 2, archived_at: OLD }),
+    );
+    holder.fake.counts.set(uuid(1), 3);
+    const renamed = await save({
+      custom_instruments: [
+        form(uuid(1), "Answered, changed"),
+        form(uuid(2), "Draft, changed", 1),
+        form(uuid(3), "Removed, back", 2),
+        form(uuid(4), "New", 3),
+      ],
+    });
+    // A draft and a new row keep their ids, so they are not listed.
+    expect([...renamed!]).toEqual([
+      [uuid(1), byId(uuid(1))?.superseded_by],
+      [uuid(3), byId(uuid(3))?.superseded_by],
+    ]);
+  });
+
+  it("says where a form's old id went when the wording is as the new version has it", async () => {
+    put(TABLE, stored(uuid(1), "Confidence", { archived_at: OLD, superseded_by: uuid(2) }), stored(uuid(2), "Confidence"));
+    expect([...(await save({ custom_instruments: [form(uuid(1), "Confidence")] }))!]).toEqual([[uuid(1), uuid(2)]]);
   });
 
   it("creates a template with its questionnaires, under the ids of the form", async () => {

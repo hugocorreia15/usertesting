@@ -32,6 +32,8 @@ async function getCurrentUserId() {
  * query per card, so a list of twenty studies is still one round trip.
  */
 export type TemplateListRow = Template & {
+  /** Names only, for the preview. Archived ones included. */
+  custom_instruments?: { name: string; archived_at: string | null }[];
   template_tasks: { count: number }[];
   test_sessions: { count: number }[];
   inspections: { count: number }[];
@@ -44,7 +46,7 @@ export function useTemplates() {
       const { data, error } = await supabase
         .from("templates")
         .select(
-          "*, template_tasks(count), test_sessions(count), inspections(count)",
+          "*, template_tasks(count), test_sessions(count), inspections(count), custom_instruments(name, archived_at)",
         )
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -326,13 +328,16 @@ export function useUpdateTemplate() {
       await syncQuestions(input.id, input.questions, answerCounts);
 
       // 6. The evaluator's questionnaires: same rule
-      if (input.custom_instruments !== undefined) {
-        await syncCustomInstruments(input.id, input.custom_instruments, answerCounts);
-      }
+      const renamed =
+        input.custom_instruments === undefined
+          ? new Map<string, string>()
+          : await syncCustomInstruments(input.id, input.custom_instruments, answerCounts);
 
       // 7. Sync participant fields (upsert + delete removed, to
       //    preserve participant_field_values FK references)
       await syncParticipantFields(input.id, input.participant_fields);
+
+      return renamed;
     },
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["templates"] });
@@ -664,6 +669,8 @@ type QuestionnaireRow = { id?: string; sort_order: number } & Partial<CustomInst
  * Every write to a row that was active when it was read checks that it still
  * is. Otherwise the second of two people to reword an answered questionnaire
  * would leave two versions of it being asked, one of them linked to nothing.
+ *
+ * Returns the new id of each row that was saved under another than it came with.
  */
 async function applyQuestionnairePlan(
   templateId: string,
@@ -671,6 +678,7 @@ async function applyQuestionnairePlan(
   stored: ReadonlyMap<string, StoredQuestionnaire>,
 ) {
   const parent = { template_id: templateId };
+  const renamed = new Map<string, string>();
   const changedElsewhere = (id: string) =>
     new Error(
       `Somebody else changed "${stored.get(id)?.name.trim()}" while you had it open. Reload the page to see their version.`,
@@ -693,6 +701,10 @@ async function applyQuestionnairePlan(
       .from("custom_instruments")
       .insert(plan.toInsert.map((r, i) => ({ ...r, ...parent, id: ids[i] })));
     if (error) throw error;
+
+    for (const [i, { id }] of plan.toInsert.entries()) {
+      if (id && id !== ids[i]) renamed.set(id, ids[i]);
+    }
 
     // A row that came with an archived id continues that questionnaire. Linked
     // to it, the next save from the same form finds this row again.
@@ -730,6 +742,7 @@ async function applyQuestionnairePlan(
       await supabase.from("custom_instruments").delete().eq("id", successor.id);
       throw archErr ?? changedElsewhere(id);
     }
+    renamed.set(id, successor.id);
   }
 
   if (plan.toArchiveIds.length > 0) {
@@ -755,6 +768,7 @@ async function applyQuestionnairePlan(
     }
     if (error) throw error;
   }
+  return renamed;
 }
 
 /** Where the superseded_by chain from `id` ends. Null for a loop or a missing row. */
@@ -799,7 +813,8 @@ async function syncCustomInstruments(
   // letter, so trimming what was stored with a stray space would count as a
   // change, and be refused once the questionnaire is answered.
   const unchanged = new Set<string>();
-  const incoming = followVersions(rows, stored).map((row): QuestionnaireRow => {
+  const followed = followVersions(rows, stored);
+  const incoming = followed.map((row): QuestionnaireRow => {
     const place = { id: row.id, sort_order: row.sort_order };
     const before = row.id ? inForce.get(row.id) : undefined;
     if (before && !definitionChanged(before, row)) {
@@ -816,7 +831,20 @@ async function syncCustomInstruments(
     (_row, id) => !unchanged.has(id),
   );
 
-  await applyQuestionnairePlan(templateId, plan, new Map(stored.map((q) => [q.id, q])));
+  const renamed = await applyQuestionnairePlan(
+    templateId,
+    plan,
+    new Map(stored.map((q) => [q.id, q])),
+  );
+
+  // By the id the form sent, which followVersions may already have moved on.
+  return new Map(
+    rows.flatMap(({ id }, i): [string, string][] => {
+      const at = followed[i].id;
+      const now = at && (renamed.get(at) ?? at);
+      return id && now && now !== id ? [[id, now]] : [];
+    }),
+  );
 }
 
 async function syncParticipantFields(
