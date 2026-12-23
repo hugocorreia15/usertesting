@@ -679,7 +679,7 @@ each, and stop after a total. Whoever does not fit is told right after the
 questions, or at Join if the place went meanwhile, and only a count is kept. A "Shared links" card on the
 template's Sessions tab shows the person who made a link how many joined with
 each answer and how many attempts were refused, and changes the limit of an
-answer. Help section 18 explains it, with pictures 34 to 36.
+answer. It shows the three newest links and a button for the rest. Help section 18 explains it, with pictures 34 to 36.
 Migration 071 adds `invitation_accepted_answers`, `invitation_claims`, two
 columns on `session_invitations`, and `screen_invitation`, which answers
 admitted, not_eligible, group_full, link_full or closed.
@@ -704,6 +704,11 @@ Decisions:
   change those numbers, so an answer can sometimes still be worked out. The help
   says so.
 - **A filter, not a lock.** A refused person can try again with other answers.
+- **Going back to an older version of the site.** It ignores the questions and
+  the limits of the answers, so anybody with a screened link could join. Close
+  the open screened links first, in the SQL editor, because the card shows each
+  person only their own. A link that has reached its total is still open too,
+  and the older version would let at least one more person in.
 - **The join spike works again** (`loadtests/scenarios/join-spike.js`): it had
   stopped joining, and now checks limits per answer under a burst too. It has
   not been run against a server.

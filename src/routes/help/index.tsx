@@ -189,10 +189,10 @@ function HelpPage() {
               <p>
                 <strong>Interview questions</strong> are asked once at the end
                 of the session. <strong>Participant fields</strong> are extra
-                labels (text, number, long text or dropdown) collected for each
-                participant of this template — e.g. Handedness, Device,
-                Condition/Group — shown on the join form and the participant’s
-                detail page.
+                details (Open Text, Single Choice, Multiple Choice, Rating,
+                Short Text or Number) collected for each participant of this
+                template, such as Handedness, Device or Condition/Group. They
+                are shown on the join form and on the participant’s detail page.
               </p>
             </div>
           </HelpSection>
@@ -1298,7 +1298,8 @@ function HelpPage() {
                   In the template’s <em>Edit</em> tab, under{" "}
                   <em>Participant Fields</em>, add each question as a{" "}
                   <Badge variant="secondary">Single Choice</Badge> field with at
-                  least two answers.
+                  least two answers. Participants see the field’s name as the
+                  question, so write it for them.
                 </li>
                 <li>
                   In{" "}
@@ -1359,16 +1360,23 @@ function HelpPage() {
                 place has gone, they are told that the study is full. The message
                 does not say which question or answer decided it. All of this is
                 in English or Portuguese, like the rest of the participant’s
-                screens.
+                screens, but your questions and answers stay in the language you
+                wrote them in.
               </p>
             </div>
             <div>
               <p className="font-medium">What is kept</p>
               <p>
                 Of somebody turned away because of an answer or its limit, no
-                answer, name or time is kept. Only a count goes up. The screening answers
-                of somebody who joins are saved with their other participant
-                fields, on their page under <em>Extra Info</em>.
+                answer, name or time is kept. Only a count goes up.
+              </p>
+              <p>
+                The screening answers of somebody who joins are saved with their
+                other participant fields, on their page under{" "}
+                <em>Extra Info</em>. Somebody who joins without a name is not in
+                your list of participants: open their page from the template’s{" "}
+                <em>Participants</em> tab. The exports do not include these
+                fields.
               </p>
               <p>
                 Anonymizing a participant removes those fields. Anonymizing does not change the numbers on the link, so an answer
@@ -1383,12 +1391,14 @@ function HelpPage() {
                 it there: others in the team do not. For each link it
                 shows how many have joined and, while the link is open,{" "}
                 <em>Copy link</em> and <em>Close link</em>. Closing stops new people from joining and
-                leaves the sessions already created as they are.
+                leaves the sessions already created as they are. The card shows
+                the three newest links, with a button for the others when there
+                are more.
               </p>
               <HelpScreenshot
                 src="/help/36-shared-links.png"
-                alt="The Shared links card: 7 of 12 joined, and a table with how many joined with each answer, its limit and how many were turned away"
-                caption="Seven of twelve have joined, and the group that hardly ever takes the bus is full."
+                alt="The Shared links card: 4 of 12 joined, and a table with how many joined with each answer, its limit and how many were turned away"
+                caption="Four of twelve have joined, and the group that hardly ever takes the bus is full."
               />
               <ul>
                 <li>
@@ -1420,10 +1430,23 @@ function HelpPage() {
               <p>
                 On a link with screening questions or a total, a place taken by
                 somebody who then gives up, or who reloads the page after a{" "}
-                <em>Join</em> that failed, stays taken. To let another person in,
-                raise the limit of that answer by one. If the link has reached its
-                total, make another link for the people still missing.
+                <em>Join</em> that failed, stays taken. Deleting that person’s
+                session does not free the place. To let somebody else in:
               </p>
+              <ul>
+                <li>
+                  If the link has not reached its total, raise the limit of the
+                  answer that is short.
+                </li>
+                <li>
+                  If it has, make a new link with limits for only those still
+                  missing, since it counts from zero.
+                </li>
+                <li>
+                  For one missing person, use a personal link and check the
+                  answers yourself, as it asks no screening questions.
+                </li>
+              </ul>
             </div>
             <div>
               <p className="font-medium">Good to know</p>
@@ -1441,9 +1464,11 @@ function HelpPage() {
                 <li>
                   While a link is open, do not delete a question it asks or change
                   the wording of an answer it accepts. A deleted question makes
-                  the link turn everyone away, and nobody can be accepted with an
-                  answer the question no longer has. The card says so when it
-                  happens.
+                  the link turn everyone away, and making the question again does
+                  not bring it back. Nobody can be accepted with an answer the
+                  question no longer has. The card says so when it happens, but
+                  only on your own links: a teammate’s link may depend on the
+                  question too.
                 </li>
               </ul>
             </div>

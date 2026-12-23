@@ -76,8 +76,8 @@ export function ScreeningEditor({
         <h2 className="text-sm font-medium">Screening questions</h2>
         <p className="text-xs text-muted-foreground">
           Ask some of this template's Single Choice participant fields before anyone joins. People
-          whose answer you don't accept, or whose group is full, are told politely before they give
-          any personal details, and only a count of them is kept.{" "}
+          whose answer you don't accept, or whose group is full, are told politely, and only a count
+          of them is kept.{" "}
           <Link
             to="/help"
             hash="screening"

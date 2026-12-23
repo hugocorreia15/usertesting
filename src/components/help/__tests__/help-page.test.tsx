@@ -16,6 +16,7 @@ vi.mock("@/components/help/help-video", () => ({ HelpVideo: () => null }));
 import { HelpToc } from "../help-toc";
 import { DuringAnswersPanel } from "@/components/live/during-answers-panel";
 import { DICTIONARIES } from "@/lib/i18n";
+import { PARTICIPANT_FIELD_TYPES } from "@/lib/participant-fields";
 import { Route } from "@/routes/help/index";
 
 const Page = (Route as unknown as { options: { component: ComponentType } }).options.component;
@@ -86,10 +87,33 @@ describe("the section on screening", () => {
     );
   });
 
+  it("says what to do when a place is lost, by what is missing", () => {
+    const text = section();
+    expect(text).toContain("Deleting that person's session does not free the place.");
+    expect(text).toContain("raise the limit of the answer that is short");
+    expect(text).toContain("it counts from zero");
+    expect(text).toContain("it asks no screening questions");
+  });
+
+  it("says where the answers of somebody without a name are", () => {
+    const text = section();
+    expect(text).toContain("open their page from the template's Participants tab");
+    expect(text).toContain("The exports do not include these fields.");
+  });
+
   it("says that it is no lock, and that the counts are of attempts", () => {
     const text = section();
     expect(text).toContain("It is a filter, not a lock.");
     expect(text).toContain("attempts, not people");
+  });
+});
+
+describe("the section on templates", () => {
+  it("names the types of participant field as the editor does", () => {
+    render(<Page />);
+    const text = document.getElementById("templates")!.textContent!.replace(/\s+/g, " ");
+    const names = PARTICIPANT_FIELD_TYPES.map((t) => t.label);
+    expect(text).toContain(`(${names.slice(0, -1).join(", ")} or ${names[names.length - 1]})`);
   });
 });
 

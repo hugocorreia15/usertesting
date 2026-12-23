@@ -23,7 +23,7 @@ The study and the people in the pictures are invented.
 - Evaluator cockpit: per-task timer that survives reloads and tab crashes, action counter, one-tap logging of typed errors and hesitation events with undo, and a per-task Single Ease Question (SEQ) rating.
 - Keyboard shortcuts: `A` action, `1`-`9` typed errors, `H` hesitation, `Z` undo.
 - Participant client on the participant's own device via join links (personal invitations or shared links), synchronized with the evaluator over realtime channels, with two-way gating so the session cannot advance while the participant is still answering.
-- Screening questions and per-answer limits on shared links: people who are turned away are told before giving any personal details, and only a count of them is kept.
+- Screening questions and per-answer limits on shared links: people who are turned away are told right after the screening questions, or at Join if the place has gone meanwhile, and nothing but a count of them is kept.
 - Numbers entered during a task: the participant gets all the fields beside a keypad, and the evaluator sees each value arrive. "I didn't catch it", a zero, and a field left blank are kept apart. Answers given without a connection stay on the device until it returns.
 - Participant screens in English and Portuguese.
 - Task order strategies per session: fixed, shuffled, or Latin square.
