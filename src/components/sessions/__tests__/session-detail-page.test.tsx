@@ -519,7 +519,7 @@ describe("the session page", () => {
     expect(places).not.toContain(-1);
     expect(places).toEqual([...places].sort((a, b) => a - b));
     // One result for what was answered, none for the version that was not.
-    expect(openPanel().getAllByText("Your own questionnaire")).toHaveLength(1);
+    expect(openPanel().getAllByText("Written for this study")).toHaveLength(1);
   });
 
   it("shows the earlier version a session answered, in the words it was asked in", () => {
@@ -548,7 +548,7 @@ describe("the session page", () => {
     renderPage();
     openTab("Questionnaires");
     expect(openPanel().getByText("No questionnaire answered yet.")).toBeTruthy();
-    expect(openPanel().queryByText("Your own questionnaire")).toBeNull();
+    expect(openPanel().queryByText("Written for this study")).toBeNull();
   });
 
   it("opens a session whose template has no such field", () => {
@@ -556,7 +556,7 @@ describe("the session page", () => {
     renderPage();
     openTab("Questionnaires");
     expect(openPanel().getByText("65.0")).toBeTruthy();
-    expect(openPanel().queryByText("Your own questionnaire")).toBeNull();
+    expect(openPanel().queryByText("Written for this study")).toBeNull();
   });
 
   it("hides Questionnaires when the study gives none and nothing was answered", () => {

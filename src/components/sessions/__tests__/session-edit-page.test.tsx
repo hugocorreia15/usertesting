@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import type { ComponentType, ReactNode } from "react";
 
@@ -22,7 +22,7 @@ const server = vi.hoisted(() => ({
   insertError: null as { code?: string; message: string } | null,
   failRead: false,
   /** Holds back the answer to a request of this kind, already taken from the server. */
-  hold: { session: null as Promise<void> | null, answers: null as Promise<void> | null },
+  hold: { session: null as Promise<void> | null, answers: null as Promise<void> | null, insert: null as Promise<void> | null },
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -58,6 +58,7 @@ vi.mock("@/lib/supabase", () => ({
       },
       insert: async (rows: Row[]) => {
         server.inserts.push(rows);
+        await server.hold.insert;
         return { error: server.insertError };
       },
       update: (row: Row) => ({
@@ -167,7 +168,7 @@ beforeEach(() => {
   Object.assign(server, {
     session: makeSession(), reads: 0, answerReads: 0, writes: [], failRead: false,
     inserts: [], insertError: null,
-    hold: { session: null, answers: null },
+    hold: { session: null, answers: null, insert: null },
   });
 });
 afterEach(() => {
@@ -432,7 +433,7 @@ describe("the questionnaires the evaluator wrote", () => {
   });
 
   it.each([
-    ["changed", { code: "P0001", message: "questionnaire changed" }, "Not saved. This questionnaire was changed while you had it open. Reload the page to see its new wording."],
+    ["changed", { code: "P0001", message: "questionnaire changed" }, "Not saved. This questionnaire was changed while you had it open. Enter the answers again."],
     ["removed", { code: "P0001", message: "questionnaire removed" }, "Not saved. This questionnaire was removed from the template, so it takes no more answers."],
     ["answered meanwhile", { code: "23505", message: "duplicate key" }, "Not saved. Reload the page: the participant may have answered meanwhile."],
     ["not reached", { message: "Failed to fetch" }, "Not saved. Reload the page: the participant may have answered meanwhile."],
@@ -482,6 +483,125 @@ describe("the questionnaires the evaluator wrote", () => {
     );
     rate([5]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the new wording by itself when the database refuses the old one", async () => {
+    give(rows(confidence));
+    await show();
+    rate([5, 1, 4, 2]);
+    server.insertError = { code: "P0001", message: "questionnaire changed" };
+    server.session.templates = { name: "Ticket app", instruments: [], custom_instruments: [reworded] };
+    await submit();
+    expect(screen.getByText("I found my ticket at once.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("asks NASA-TLX before UEQ-S whatever the template's order, and own ones after them in theirs", async () => {
+    give(rows({ ...confidence, id: "c9", name: "Second", sort_order: 1 }, { ...confidence, name: "First" }));
+    server.session.templates = { ...(server.session.templates as Row), instruments: ["ueq_s", "nasa_tlx"] };
+    await show();
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "NASA-TLX (Raw)", "UEQ-S", "First", "Second",
+    ]);
+  });
+
+  const REMOVED = "This questionnaire was removed from the template. The answers you chose were not saved.";
+  const ANSWERED = "The participant has answered this questionnaire. The answers you chose here were not saved.";
+  const now = (custom_instruments: Row[], instrument_answers: unknown[] = [], instruments: string[] = []) => {
+    server.session.templates = { name: "Ticket app", instruments, custom_instruments };
+    server.session.instrument_answers = instrument_answers;
+  };
+  const ueqRows = (score: number) =>
+    Array.from({ length: 8 }, (_, i) => ({ id: `u${i}`, instrument: "ueq_s", item_number: i + 1, score }));
+
+  it.each([
+    ["a deleted draft", () => now([]), REMOVED],
+    ["archived, with no successor", () => now(rows({ ...confidence, archived_at: "2026-02-01T00:00:00Z" })), REMOVED],
+    ["answered meanwhile", () => now(rows(confidence), answersTo(confidence, [3, 3, 3, 3])), ANSWERED],
+    ["replaced, and the new version answered", () => now(rows(...replaced), answersTo({ id: "c3", revision: 5 }, [3, 3, 3, 3])), ANSWERED],
+    ["answered, then archived", () => now(rows({ ...confidence, archived_at: "2026-02-01T00:00:00Z" }), answersTo(confidence, [3, 3, 3, 3])), ANSWERED],
+  ])("says that chosen answers were lost: %s", async (_name, change, line) => {
+    give(rows(confidence));
+    await show();
+    rate([5, 1]);
+    change();
+    await reread();
+    expect(screen.queryByRole("button", { name: "Submit" })).toBeNull();
+    expect(within(screen.getByRole("alert")).getByText(line)).toBeTruthy();
+    expect(within(screen.getByRole("alert")).getByText(confidence.name)).toBeTruthy();
+  });
+
+  it("says so for UEQ-S when the participant answered it, in its place", async () => {
+    give(rows(confidence));
+    now(rows(confidence), [], ["nasa_tlx", "ueq_s"]);
+    await show();
+    fireEvent.click(screen.getAllByRole("button", { name: "Rating 4 of 7" })[0]);
+    now(rows(confidence), ueqRows(6), ["nasa_tlx", "ueq_s"]);
+    await reread();
+    const alert = screen.getByRole("alert");
+    expect(within(alert).getByText(ANSWERED)).toBeTruthy();
+    const after = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(screen.getByRole("heading", { name: "NASA-TLX (Raw)" }), alert)).toBe(true);
+    expect(after(alert, name()!)).toBe(true);
+  });
+
+  it("says nothing when UEQ-S is only taken out of the template", async () => {
+    give([]);
+    now([], [], ["ueq_s"]);
+    await show();
+    fireEvent.click(screen.getAllByRole("button", { name: "Rating 4 of 7" })[0]);
+    now([]);
+    await reread();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says nothing of a form nobody had answered anything in", async () => {
+    give(rows(confidence));
+    await show();
+    now([]);
+    await reread();
+    expect(name()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says nothing after a submit made here, also while its reply is on the way", async () => {
+    give(rows(confidence));
+    await show();
+    rate([5, 1, 4, 2]);
+    const slow = held();
+    server.hold.insert = slow.promise;
+    now(rows(confidence), answersTo(confidence, [5, 1, 4, 2]));
+    await submit();
+    rate([4]); // changed after it was sent
+    await reread();
+    expect(name()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    slow.release();
+    await pass(50);
+    expect(toast.success).toHaveBeenCalledWith("Answers saved");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says nothing when the answers were stored and only the reply was lost", async () => {
+    give(rows(confidence));
+    await show();
+    rate([5, 1, 4, 2]);
+    server.insertError = { message: "Failed to fetch" };
+    await submit();
+    now(rows(confidence), answersTo(confidence, [5, 1, 4, 2]));
+    await reread();
+    expect(name()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("ends in that line when the database says the questionnaire was removed", async () => {
+    give(rows(confidence));
+    await show();
+    rate([5, 1, 4, 2]);
+    server.insertError = { code: "P0001", message: "questionnaire removed" };
+    now([]);
+    await submit();
+    expect(within(screen.getByRole("alert")).getByText(REMOVED)).toBeTruthy();
   });
 
   it("keeps the answers when the session is read again and nothing changed", async () => {

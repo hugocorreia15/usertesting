@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,12 +32,12 @@ import { NumberAnswerEditor } from "@/components/sessions/number-answer-editor";
 import { toast } from "sonner";
 import { ChevronDown, ChevronRight, Save } from "lucide-react";
 import { MediaCapture } from "@/components/live/media-capture";
-import type { TaskQuestion, TaskQuestionAnswer } from "@/types";
+import type { InstrumentAnswer, TaskQuestion, TaskQuestionAnswer } from "@/types";
 import { participantName } from "@/lib/participant-name";
 import { useSubmitInstrumentAnswers } from "@/hooks/use-participant-sessions";
 import { InstrumentForm } from "@/components/live/instrument-form";
 import { customIdOf } from "@/lib/custom-instruments";
-import type { InstrumentDef } from "@/lib/instruments";
+import { INSTRUMENT_KEYS, type InstrumentDef } from "@/lib/instruments";
 import { administeredDefs, defAnswered, submitFailure, type SubmitFailure } from "@/lib/questionnaires";
 
 export const Route = createFileRoute("/sessions/$sessionId/edit")({
@@ -56,6 +57,12 @@ function SessionEditPage() {
   // Questionnaires the evaluator chose to fill in for the participant, by the
   // key of their first version.
   const [byHand, setByHand] = useState<string[]>([]);
+  // What was chosen in each form, by the same key. Kept here and not in the
+  // form, which is gone once the session read again no longer asks for it.
+  const [chosen, setChosen] = useState<Record<string, Chosen>>({});
+  // Sent from this page, or on the way: nothing chosen in them is lost.
+  const [sent, setSent] = useState<string[]>([]);
+  const qc = useQueryClient();
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
@@ -69,14 +76,27 @@ function SessionEditPage() {
 
   // From every version of the own ones: a session that answered an earlier
   // version is not asked the new one.
-  const missingDefs = administeredDefs(
-    session.templates.instruments,
-    session.templates.custom_instruments,
-  )
-    .filter((def) => !defAnswered(def, session.instrument_answers ?? []))
-    .map((def) => ({ def, key: firstKey(def) }));
+  const answerRows = session.instrument_answers ?? [];
+  const asked = administeredDefs(session.templates.instruments, session.templates.custom_instruments)
+    // NASA-TLX, then UEQ-S, whatever the template's order; then the own ones in theirs.
+    .sort((a, b) => standardRank(a) - standardRank(b))
+    .map((def) => ({ def, key: firstKey(def), lost: null as string | null }));
+  const questionnaires = asked.filter(({ def }) => !defAnswered(def, answerRows));
+  const askedKeys = questionnaires.map((q) => q.key);
+  for (const [key, { def, values, before }] of Object.entries(chosen)) {
+    if (askedKeys.includes(key) || sent.includes(key)) continue;
+    const lost = whyLost(def, values, answerRows, asked.some((q) => q.key === key));
+    if (!lost) continue;
+    const place = Math.max(-1, ...questionnaires.map((q, i) => (before.includes(q.key) ? i : -1))) + 1;
+    questionnaires.splice(place, 0, { def, key, lost });
+  }
 
-  const submitAnswers = async (def: InstrumentDef, answers: { item_number: number; score: number }[]) => {
+  const submitAnswers = async (
+    def: InstrumentDef,
+    key: string,
+    answers: { item_number: number; score: number }[],
+  ) => {
+    setSent((keys) => [...keys, key]);
     try {
       await submitInstrument.mutateAsync({
         session_id: sessionId,
@@ -86,8 +106,13 @@ function SessionEditPage() {
       });
       toast.success("Answers saved");
     } catch (e) {
+      setSent((keys) => keys.filter((k) => k !== key));
       // Only an own questionnaire can be changed or removed.
-      toast.error(NOT_SAVED[customIdOf(def.key) ? submitFailure(e) : "failed"]);
+      const failure = customIdOf(def.key) ? submitFailure(e) : "failed";
+      toast.error(NOT_SAVED[failure]);
+      if (failure === "changed" || failure === "gone") {
+        void qc.invalidateQueries({ queryKey: ["sessions", sessionId] });
+      }
     }
   };
 
@@ -216,12 +241,19 @@ function SessionEditPage() {
         </CardContent>
       </Card>
 
-      {missingDefs.map(({ def, key }) => (
+      {questionnaires.map(({ def, key, lost }) => (
         <section key={key} className="rounded-xl border bg-card p-4 md:p-6">
           {/* With a join code the participant answers on their own screen, also
               after the last task has closed the session, and only the first
               answers are kept. So filling it in here is a choice, not an offer. */}
-          {session.join_code && !byHand.includes(key) ? (
+          {lost ? (
+            <div role="alert" className="space-y-1 break-words text-sm">
+              <p lang={def.textLang} className="font-medium">
+                {def.name}
+              </p>
+              <p>{lost}</p>
+            </div>
+          ) : session.join_code && !byHand.includes(key) ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="min-w-0 break-words text-sm">
                 <b lang={def.textLang}>{def.name}</b> has no answers yet. The participant can still give them on
@@ -235,7 +267,13 @@ function SessionEditPage() {
             <EnterAnswers
               def={def}
               submitting={submitInstrument.isPending}
-              onSubmit={(answers) => submitAnswers(def, answers)}
+              onSubmit={(answers) => submitAnswers(def, key, answers)}
+              onValuesChange={(values) =>
+                setChosen((all) => ({
+                  ...all,
+                  [key]: { def, values, before: askedKeys.slice(0, askedKeys.indexOf(key)) },
+                }))
+              }
             />
           )}
         </section>
@@ -249,12 +287,49 @@ const NOT_SAVED: Record<SubmitFailure, string> = {
   "already-answered": ANSWERED_MEANWHILE,
   failed: ANSWERED_MEANWHILE,
   changed:
-    "Not saved. This questionnaire was changed while you had it open. Reload the page to see its new wording.",
+    "Not saved. This questionnaire was changed while you had it open. Enter the answers again.",
   gone: "Not saved. This questionnaire was removed from the template, so it takes no more answers.",
 };
 
 /** The same for every version of a questionnaire, so that a new one takes the old one's place. */
 const firstKey = (def: InstrumentDef): string => def.earlierKeys?.slice(-1)[0] ?? def.key;
+
+/** Where a questionnaire stands among the standard ones; an own one after them all. */
+const standardRank = (def: InstrumentDef): number => {
+  const at = INSTRUMENT_KEYS.findIndex((key) => key === def.key);
+  return at < 0 ? INSTRUMENT_KEYS.length : at;
+};
+
+/** What the evaluator chose in a form and has not sent. */
+interface Chosen {
+  /** The questionnaire as it was when they chose. */
+  def: InstrumentDef;
+  values: Record<number, number>;
+  /** The keys of the questionnaires above it, to put a line in its place. */
+  before: string[];
+}
+
+/**
+ * What to say of answers chosen in a form that is no longer there, or null when
+ * there is nothing to say. `stillAsked`: the template has the questionnaire, so
+ * the form went because the session has answers, to this version or a later one.
+ */
+function whyLost(
+  def: InstrumentDef,
+  values: Record<number, number>,
+  rows: readonly InstrumentAnswer[],
+  stillAsked: boolean,
+): string | null {
+  const stored = new Map(rows.filter((r) => r.instrument === def.key).map((r) => [r.item_number, r.score]));
+  // They were saved, and only the reply to it was lost.
+  if (Object.entries(values).every(([item, score]) => stored.get(Number(item)) === score)) return null;
+  if (stillAsked || defAnswered(def, rows)) {
+    return "The participant has answered this questionnaire. The answers you chose here were not saved.";
+  }
+  return customIdOf(def.key)
+    ? "This questionnaire was removed from the template. The answers you chose were not saved."
+    : null;
+}
 
 /**
  * A questionnaire's form. Saving anything on the page reads the session again,
@@ -265,10 +340,12 @@ function EnterAnswers({
   def,
   submitting,
   onSubmit,
+  onValuesChange,
 }: {
   def: InstrumentDef;
   submitting: boolean;
   onSubmit: (answers: { item_number: number; score: number }[]) => void;
+  onValuesChange: (values: Record<number, number>) => void;
 }) {
   const wording = `${def.key}:${def.revision ?? 0}`;
   /** The wording the last answer was chosen under. */
@@ -286,7 +363,10 @@ function EnterAnswers({
         def={def}
         submitting={submitting}
         onSubmit={onSubmit}
-        onValuesChange={() => setAnsweredUnder(wording)}
+        onValuesChange={(values) => {
+          setAnsweredUnder(wording);
+          onValuesChange(values);
+        }}
       />
     </>
   );

@@ -27,13 +27,7 @@ export function CustomInstrumentResult({
             This questionnaire's wording could not be read. Its answers are listed by item number.
           </p>
           <ul className="space-y-2">
-            {[...rows]
-              .sort((a, b) => a.item_number - b.item_number)
-              .map((r) => (
-                <ItemLine key={r.id} label={<span className="font-medium">Item {r.item_number}</span>}>
-                  <Badge variant="outline">{r.score}</Badge>
-                </ItemLine>
-              ))}
+            <NumberedAnswers rows={rows} />
           </ul>
         </CardContent>
       </Card>
@@ -42,6 +36,7 @@ export function CustomInstrumentResult({
 
   const score = scoreCustom(d, rows);
   const answers = new Map(rows.map((r) => [r.item_number, r.score]));
+  const unknown = rows.filter((r) => !d.items.some((i) => i.number === r.item_number));
 
   return (
     <Card>
@@ -50,8 +45,10 @@ export function CustomInstrumentResult({
           <CardTitle lang={d.language} className="min-w-0 break-words text-base">
             {d.name}
           </CardTitle>
-          <Badge variant="secondary">Your own questionnaire</Badge>
-          {d.archived_at && <Badge variant="outline">Earlier version</Badge>}
+          <Badge variant="secondary">Written for this study</Badge>
+          {d.archived_at && (
+            <Badge variant="outline">{d.superseded_by ? "Earlier version" : "No longer asked"}</Badge>
+          )}
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -85,7 +82,7 @@ export function CustomInstrumentResult({
             )}
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">No score: not every item has an answer.</p>
+          <p className="text-sm text-muted-foreground">No score: an answer is missing or off the scale.</p>
         )}
         {d.source && (
           <p className="break-words text-sm text-muted-foreground">
@@ -95,15 +92,19 @@ export function CustomInstrumentResult({
         <ul className="space-y-2">
           {d.items.map((item) => {
             const raw = answers.get(item.number);
+            const ends = item.low_anchor && item.high_anchor && `${item.low_anchor} / ${item.high_anchor}`;
             return (
               <ItemLine
                 key={item.number}
                 label={
                   <>
                     <span className="font-medium">{item.number}.</span>{" "}
-                    <span lang={d.language}>
-                      {item.text || `${item.low_anchor} / ${item.high_anchor}`}
-                    </span>
+                    <span lang={d.language}>{item.text || ends}</span>
+                    {item.text && ends && (
+                      <span lang={d.language} className="mt-1 block text-xs text-muted-foreground">
+                        {ends}
+                      </span>
+                    )}
                   </>
                 }
               >
@@ -120,10 +121,22 @@ export function CustomInstrumentResult({
               </ItemLine>
             );
           })}
+          <NumberedAnswers rows={unknown} />
         </ul>
       </CardContent>
     </Card>
   );
+}
+
+/** Answers without the words they were given to, by item number. */
+function NumberedAnswers({ rows }: { rows: InstrumentAnswer[] }) {
+  return [...rows]
+    .sort((a, b) => a.item_number - b.item_number)
+    .map((r) => (
+      <ItemLine key={r.id} label={<span className="font-medium">Item {r.item_number}</span>}>
+        <Badge variant="outline">{r.score}</Badge>
+      </ItemLine>
+    ));
 }
 
 /** One item and, at the end of its line, what was answered. */

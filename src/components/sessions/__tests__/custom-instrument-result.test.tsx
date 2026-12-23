@@ -15,12 +15,13 @@ describe("CustomInstrumentResult", () => {
   it("shows the score and subscales of fixture A", () => {
     show(confidence, answersTo(confidence, [5, 1, 4, 2]));
     expect(screen.getByText("Confidence with the ticket app")).toBeTruthy();
-    expect(screen.getByText("Your own questionnaire")).toBeTruthy();
+    expect(screen.getByText("Written for this study")).toBeTruthy();
     expect(screen.getByText("4.50")).toBeTruthy();
     expect(screen.getByText("average, scale 1 to 5")).toBeTruthy();
     expect(screen.getByText("Finding").parentElement!.textContent).toBe("Finding5.00");
     expect(screen.getByText("Trust").parentElement!.textContent).toBe("Trust4.00");
     expect(screen.queryByText("Earlier version")).toBeNull();
+    expect(screen.queryByText("No longer asked")).toBeNull();
     expect(screen.queryByText(/^Source/)).toBeNull();
   });
 
@@ -37,8 +38,40 @@ describe("CustomInstrumentResult", () => {
   it("marks an archived version", () => {
     show(earlierConfidence, answersTo(earlierConfidence, [4, 2, 4, 3]));
     expect(screen.getByText("Earlier version")).toBeTruthy();
+    expect(screen.queryByText("No longer asked")).toBeNull();
     expect(screen.getByText("Finding the ticket was slow.")).toBeTruthy();
     expect(screen.getByText("3.75")).toBeTruthy();
+  });
+
+  it("says that one nothing replaced is no longer asked", () => {
+    show({ ...earlierConfidence, superseded_by: null }, answersTo(earlierConfidence, [4, 2, 4, 3]));
+    expect(screen.getByText("No longer asked")).toBeTruthy();
+    expect(screen.queryByText("Earlier version")).toBeNull();
+  });
+
+  it("shows an answer that is off the scale, and no score", () => {
+    show(confidence, answersTo(confidence, [5, 1, 4, 9]));
+    expect(screen.getByText("No score: an answer is missing or off the scale.")).toBeTruthy();
+    expect(items()[3]).toContain("9/5");
+  });
+
+  it("lists answers to items the definition does not have below the others", () => {
+    const [extra] = answersTo(confidence, [3]);
+    show(confidence, [{ ...extra, id: "x9", item_number: 9 }, ...answersTo(confidence, [5, 1, 4, 2])]);
+    expect(items()).toHaveLength(5);
+    expect(items()[4]).toBe("Item 93");
+    expect(screen.getByText("4.50")).toBeTruthy();
+  });
+
+  it("shows an item's own end labels with its answer", () => {
+    const own = {
+      ...confidence,
+      items: confidence.items.map((i) => (i.number === 3 ? { ...i, low_anchor: "Not at all", high_anchor: "Exactly" } : i)),
+    };
+    show(own, answersTo(own, [5, 1, 4, 2]));
+    expect(items()[2]).toBe("3. I knew how much I would pay before paying.Not at all / Exactly4/5");
+    expect(screen.getByText("Not at all / Exactly").getAttribute("lang")).toBe("en");
+    expect(items()[0]).toBe("1. I could find the ticket I needed.5/5");
   });
 
   it("lists raw answers when the definition is missing", () => {
@@ -54,7 +87,7 @@ describe("CustomInstrumentResult", () => {
     show(confidence, answersTo(confidence, [5, 1]));
     expect(screen.queryByText("average, scale 1 to 5")).toBeNull();
     expect(screen.queryByText("Finding")).toBeNull();
-    expect(screen.getByText("No score: not every item has an answer.")).toBeTruthy();
+    expect(screen.getByText("No score: an answer is missing or off the scale.")).toBeTruthy();
     expect(items()).toEqual([
       "1. I could find the ticket I needed.5/5",
       "2. Getting to the right ticket took too many steps.1/5Counts as 5",
