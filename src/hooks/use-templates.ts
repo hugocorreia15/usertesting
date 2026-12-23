@@ -763,9 +763,14 @@ async function applyQuestionnairePlan(
         .select("superseded_by")
         .eq("id", id)
         .maybeSingle();
-      // Not knowing, the new one stays too. Two in force until the next save
-      // are better than none.
-      if (readErr) throw archErr ?? readErr;
+      // Not knowing, the new one stays too: two in force are better than none.
+      // Only another save of the same open form puts that right. A form opened
+      // later shows both and keeps both.
+      if (readErr) {
+        throw new Error(
+          `The connection was lost while "${fields.name}" was being saved. Save again, or it may be asked twice.`,
+        );
+      }
       if (original?.superseded_by !== successor) {
         await discard(successor);
         throw archErr ?? changedElsewhere(id);

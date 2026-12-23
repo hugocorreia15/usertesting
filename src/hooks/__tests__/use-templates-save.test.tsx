@@ -446,10 +446,26 @@ describe("saving questionnaires", () => {
     holder.fake.counts.set(uuid(1), 3);
     holder.fake.lost.add(`update ${TABLE}`);
     holder.fake.before.set(`update ${TABLE}`, () => holder.fake.failReads.add(TABLE));
-    await expect(save({ custom_instruments: [form(uuid(1), "Confidence, second")] })).rejects.toMatchObject({
-      message: "Failed to fetch",
-    });
+    await expect(save({ custom_instruments: [form(uuid(1), "Confidence, second")] })).rejects.toThrow(
+      'The connection was lost while "Confidence, second" was being saved. Save again, or it may be asked twice.',
+    );
     expect(active(TABLE)).toEqual([expect.objectContaining({ name: "Confidence, second" })]);
+  });
+
+  it("leaves one version in force when the same form is saved again after that", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.counts.set(uuid(1), 3);
+    // The archiving itself fails too, so both versions stay in force.
+    holder.fake.refuse.set(`update ${TABLE}`, { code: "", message: "Failed to fetch" });
+    holder.fake.before.set(`update ${TABLE}`, () => holder.fake.failReads.add(TABLE));
+    const same = { custom_instruments: [form(uuid(1), "Confidence, second")] };
+    await expect(save(same)).rejects.toThrow("Save again, or it may be asked twice.");
+    expect(active(TABLE)).toHaveLength(2);
+    holder.fake.refuse.clear();
+    holder.fake.failReads.clear();
+    await save(same);
+    expect(active(TABLE)).toEqual([expect.objectContaining({ name: "Confidence, second" })]);
+    expect(byId(uuid(1))?.superseded_by).toBe(active(TABLE)[0].id);
   });
 
   it.each([
