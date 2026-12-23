@@ -60,8 +60,8 @@ const statementTables = () => (tables as Table[]).filter((t) => t.head?.[0]?.[1]
 const texts = () => placed.map((p) => p.text);
 
 describe("own questionnaires on the printed sheet", () => {
-  it("prints SUS first, then the own one with five empty columns", () => {
-    sheet([questionnaire("q")]);
+  it("prints SUS first, then the own one with five empty columns", async () => {
+    await sheet([questionnaire("q")]);
     const [sus, own] = statementTables();
     expect(sus.body).toHaveLength(SUS_QUESTIONS.length);
     expect(own.head).toEqual([["#", "Statement", "1", "2", "3", "4", "5"]]);
@@ -75,8 +75,8 @@ describe("own questionnaires on the printed sheet", () => {
     expect(texts()).toContain("1 = Strongly disagree, 5 = Strongly agree.");
   });
 
-  it("gives 0 to 10 its 11 columns, narrower so that they fit the page", () => {
-    sheet([questionnaire("q", { scale_min: 0, scale_max: 10 }), questionnaire("r", { scale_max: 7, sort_order: 1 })]);
+  it("gives 0 to 10 its 11 columns, narrower so that they fit the page", async () => {
+    await sheet([questionnaire("q", { scale_min: 0, scale_max: 10 }), questionnaire("r", { scale_max: 7, sort_order: 1 })]);
     const [, eleven, seven] = statementTables();
     expect(eleven.head[0].slice(2)).toEqual(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
     expect(eleven.body[0]).toHaveLength(13);
@@ -89,17 +89,17 @@ describe("own questionnaires on the printed sheet", () => {
     expect(texts()).toContain("0 = Strongly disagree, 10 = Strongly agree.");
   });
 
-  it("puts an item's own end labels in its statement cell", () => {
+  it("puts an item's own end labels in its statement cell", async () => {
     const own = { low_anchor: "Never", high_anchor: "Always" };
-    sheet([questionnaire("q", { items: [item(1, "I had to start again.", own), item(2, "", own)] })]);
+    await sheet([questionnaire("q", { items: [item(1, "I had to start again.", own), item(2, "", own)] })]);
     expect(statementTables()[1].body.map((r) => r[1])).toEqual([
       "I had to start again.\n1 = Never, 5 = Always.",
       "1 = Never, 5 = Always.",
     ]);
   });
 
-  it("leaves an archived one out, and keeps the order of the editor", () => {
-    sheet([
+  it("leaves an archived one out, and keeps the order of the editor", async () => {
+    await sheet([
       questionnaire("second", { sort_order: 1 }),
       questionnaire("old", { archived_at: "2026-02-01T00:00:00Z", superseded_by: "first" }),
       questionnaire("first"),
@@ -108,18 +108,18 @@ describe("own questionnaires on the printed sheet", () => {
     expect(statementTables()).toHaveLength(3);
   });
 
-  it("an empty or unanswered list adds nothing", () => {
-    sheet();
+  it("an empty or unanswered list adds nothing", async () => {
+    await sheet();
     const without = { placed: [...placed], count: tables.length };
     expect(statementTables()).toHaveLength(1);
     resetPdf();
     tables.length = 0;
-    sheet([]);
+    await sheet([]);
     expect({ placed: [...placed], count: tables.length }).toEqual(without);
   });
 
-  it("writes the evaluator's words in characters the font has", () => {
-    sheet([
+  it("writes the evaluator's words in characters the font has", async () => {
+    await sheet([
       questionnaire("q", {
         name: "Wait \u2264 1 min",
         instructions: "Pay \u2192 check.",

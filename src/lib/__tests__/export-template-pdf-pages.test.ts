@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { exportTemplatePdf } from "../export-template-pdf";
 import { templateStub } from "./helpers/pdf-harness";
+import { serveFonts } from "./helpers/pdf-recorder";
 
 /**
  * On which pages the grids fall, with the real jsPDF and autotable: only they
@@ -50,7 +51,10 @@ beforeEach(() => {
   // autotable writes there that the SUS grid is narrower than the page.
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const questionnaire = (id: string, count: number, text = "I could find the ticket.") => ({
   id, template_id: "t", sort_order: 0, name: `Confidence ${id}`,
@@ -62,38 +66,44 @@ const questionnaire = (id: string, count: number, text = "I could find the ticke
   })),
 });
 /** The grids of the questionnaires given, without the tables before them. */
-const own = (...list: object[]) => {
+const own = async (...list: object[]) => {
   grids.length = 0;
-  exportTemplatePdf({
+  await exportTemplatePdf({
     ...(templateStub as object), task_groups: [], template_tasks: [], custom_instruments: list,
   } as never);
   return grids.slice(-list.length);
 };
 
+const LONG_ITEM = "I could find the ticket that I needed without asking anybody for help. ".repeat(6).trim();
+
 describe("where an own questionnaire falls on the printed sheet", () => {
+  // The fallback first: a font that was loaded is kept for the next export.
   it.each([
-    // The longest that fits on a page of its own: 35 rows of one line, 16 of four.
-    ["one line", 35, "I could find the ticket."],
-    ["several lines", 16, "I could find the ticket that I needed without asking anybody for help. ".repeat(6).trim()],
-  ])("is whole on one page whenever it fits on one, with items of %s", (_what, longest, text) => {
+    // The longest that fits on a page of its own, below the header.
+    ["Helvetica", "one line", 34, "I could find the ticket."],
+    ["Helvetica", "several lines", 15, LONG_ITEM],
+    ["the site's font", "one line", 34, "I could find the ticket."],
+    ["the site's font", "several lines", 12, LONG_ITEM],
+  ])("in %s, is whole on one page whenever it fits on one, with items of %s", async (font, _what, longest, text) => {
+    if (font !== "Helvetica") serveFonts();
     const splits: string[] = [];
     for (let first = 2; first <= longest; first++) {
-      for (const [at, grid] of own(questionnaire("a", first, text), questionnaire("b", 8, text)).entries()) {
+      for (const [at, grid] of (await own(questionnaire("a", first, text), questionnaire("b", 8, text))).entries()) {
         if (grid.from !== grid.to) splits.push(`${first}: ${"ab"[at]} ${grid.rowsPerPage}`);
       }
     }
     expect(splits).toEqual([]);
-    const [tooLong] = own(questionnaire("a", longest + 1, text));
+    const [tooLong] = await own(questionnaire("a", longest + 1, text));
     expect(tooLong.to).toBeGreaterThan(tooLong.from);
   });
 
-  it("stays on the page where there is room", () => {
-    const [a, b] = own(questionnaire("a", 3), questionnaire("b", 3));
+  it("stays on the page where there is room", async () => {
+    const [a, b] = await own(questionnaire("a", 3), questionnaire("b", 3));
     expect(b.from).toBe(a.from);
   });
 
-  it("goes on over the pages when it is taller than one, from where it stands", () => {
-    const [a, b] = own(questionnaire("a", 3), questionnaire("b", 50));
+  it("goes on over the pages when it is taller than one, from where it stands", async () => {
+    const [a, b] = await own(questionnaire("a", 3), questionnaire("b", 50));
     expect(b.from).toBe(a.from);
     expect(b.to).toBeGreaterThan(b.from);
     expect(b.rowsPerPage.reduce((x, y) => x + y)).toBe(50);

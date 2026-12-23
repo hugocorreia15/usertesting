@@ -178,7 +178,7 @@ function MyTemplatesPage() {
                       const full = activeProtocol(data as TemplateWithRelations);
                       full.template_tasks.sort((a, b) => a.sort_order - b.sort_order);
                       full.template_questions.sort((a, b) => a.sort_order - b.sort_order);
-                      exportTemplatePdf(full);
+                      await exportTemplatePdf(full);
                     } catch {
                       toast.error("Failed to export PDF");
                     } finally {
@@ -211,7 +211,7 @@ function MyTemplatesPage() {
                         toast.info("No sessions to export");
                         return;
                       }
-                      exportReportPdf(full, sessions);
+                      await exportReportPdf(full, sessions);
                     } catch {
                       toast.error("Failed to export report");
                     } finally {
