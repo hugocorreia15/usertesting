@@ -29,7 +29,7 @@ import type { TemplateWithRelations } from "@/types";
  */
 
 const TEMPLATE_RELATIONS =
-  "*, task_groups(*), template_tasks(*, task_questions(*)), template_error_types(*), template_questions(*), template_participant_fields(*), template_codes(*, answer_codes(*))";
+  "*, task_groups(*), template_tasks(*, task_questions(*)), template_error_types(*), template_questions(*), template_participant_fields(*), template_codes(*, answer_codes(*)), custom_instruments(*)";
 
 async function rows<T>(
   promise: PromiseLike<{ data: unknown; error: { message: string } | null }>,

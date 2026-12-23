@@ -17,6 +17,10 @@ export interface FakeTables {
   failReads: Set<string>;
   /** Tables whose inserts, upserts, updates and deletes fail and change nothing. */
   failWrites: Set<string>;
+  /** Calls the database refuses with a reason of its own, by their name in the log. */
+  refuse: Map<string, { code: string; message: string }>;
+  /** What each insert and update sent, under the same name as in the log. */
+  sent: { call: string; values: Row[] }[];
   /** Every call that reached a table, such as "insert task_questions". */
   log: string[];
   client: unknown;
@@ -28,6 +32,8 @@ export function fakeTables(): FakeTables {
     counts: new Map(),
     failReads: new Set(),
     failWrites: new Set(),
+    refuse: new Map(),
+    sent: [],
     log: [],
     client: null,
   };
@@ -57,9 +63,12 @@ export function fakeTables(): FakeTables {
     let one = false;
     const matching = () => rowsOf(table).filter((r) => filters.every((f) => f(r)));
     const act = (name: string, what: () => Reply) => {
-      state.log.push(`${name} ${table}`);
-      run =
-        name !== "select" && state.failWrites.has(table)
+      const call = `${name} ${table}`;
+      state.log.push(call);
+      const refusal = state.refuse.get(call);
+      run = refusal
+        ? () => ({ data: null, error: refusal })
+        : name !== "select" && state.failWrites.has(table)
           ? () => ({ data: null, error: { message: `could not write ${table}` } })
           : what;
       return chain;
@@ -80,6 +89,7 @@ export function fakeTables(): FakeTables {
       },
       insert: (rows: Row | Row[]) => {
         started = true;
+        state.sent.push({ call: `insert ${table}`, values: Array.isArray(rows) ? rows : [rows] });
         return act("insert", () => insertRows(table, rows));
       },
       upsert: (rows: Row[]) => {
@@ -95,6 +105,7 @@ export function fakeTables(): FakeTables {
       },
       update: (values: Row) => {
         started = true;
+        state.sent.push({ call: `update ${table}`, values: [values] });
         return act("update", () => {
           const hit = matching();
           for (const r of hit) Object.assign(r, values);

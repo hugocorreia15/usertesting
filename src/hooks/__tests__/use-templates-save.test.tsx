@@ -14,7 +14,9 @@ vi.mock("@/lib/supabase", () => ({
   supabase: new Proxy({}, { get: (_t, key: string) => (holder.fake.client as Record<string, unknown>)[key] }),
 }));
 
-import { useDuplicateTemplate, useUpdateTemplate } from "../use-templates";
+import { normalizeDefinition } from "@/lib/custom-instruments";
+import type { CustomInstrumentDefinition } from "@/types/database";
+import { useCreateTemplate, useDuplicateTemplate, useUpdateTemplate } from "../use-templates";
 
 const TEMPLATE = "10000000-0000-4000-8000-000000000001";
 const TASK = "20000000-0000-4000-8000-000000000001";
@@ -36,7 +38,31 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   </QueryClientProvider>
 );
 
-/** The three tables whose rows participants answer, each as the form sends them. */
+const item = (number: number, text: string, reversed: boolean, subscale: string) => ({
+  number, text, reversed, subscale, low_anchor: null, high_anchor: null,
+});
+
+/** A questionnaire as the database holds it, under this name. */
+const questionnaire = (name: string): CustomInstrumentDefinition =>
+  normalizeDefinition({
+    name,
+    instructions: "Choose the answer that best matches your experience for each statement.",
+    source: null,
+    language: "en",
+    scale_min: 1,
+    scale_max: 5,
+    low_anchor: "Strongly disagree",
+    high_anchor: "Strongly agree",
+    scoring: "mean",
+    items: [
+      item(1, "I could find the ticket I needed.", false, "Finding"),
+      item(2, "Getting to the right ticket took too many steps.", true, "Finding"),
+      item(3, "I knew how much I would pay before paying.", false, "Trust"),
+      item(4, "I was unsure whether my ticket was valid.", true, "Trust"),
+    ],
+  });
+
+/** The four tables whose rows participants answer, each as the form sends them. */
 const KINDS = [
   {
     table: "task_questions",
@@ -61,6 +87,13 @@ const KINDS = [
     stored: { template_id: TEMPLATE },
     text: "question_text",
     input: (rows: unknown[]) => ({ questions: rows }),
+  },
+  {
+    table: "custom_instruments",
+    row: (id: string | undefined, text: string, i = 0) => ({ id, sort_order: i, ...questionnaire(text) }),
+    stored: { template_id: TEMPLATE, ...questionnaire("Meter 1") },
+    text: "name",
+    input: (rows: unknown[]) => ({ custom_instruments: rows }),
   },
 ] as const;
 
@@ -135,7 +168,179 @@ describe.each(KINDS)("saving $table", ({ table, row, stored, text, input }) => {
   });
 });
 
+describe("saving questionnaires", () => {
+  const TABLE = "custom_instruments";
+  const OLD = "2026-01-01T00:00:00Z";
+  const stored = (id: string, name: string, more: Row = {}): Row => ({
+    id, template_id: TEMPLATE, sort_order: 0, revision: 1, ...questionnaire(name), ...more,
+  });
+  const form = (id: string | undefined, name: string, sort_order = 0) => ({ id, sort_order, ...questionnaire(name) });
+  const byId = (id: unknown) => rowsIn(TABLE).find((r) => r.id === id);
+  const sentTo = (call: string) => holder.fake.sent.filter((s) => s.call === `${call} ${TABLE}`).flatMap((s) => s.values);
+
+  it("a second change from the same open form keeps one line of versions", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.counts.set(uuid(1), 3);
+    await save({ custom_instruments: [form(uuid(1), "Confidence, second")] });
+    const v2 = byId(uuid(1))?.superseded_by;
+    expect(byId(v2)).toMatchObject({ name: "Confidence, second", archived_at: null });
+
+    await save({ custom_instruments: [form(uuid(1), "Confidence, third")] });
+    expect(rowsIn(TABLE)).toHaveLength(2);
+    expect(active(TABLE)).toHaveLength(1);
+    expect(active(TABLE)[0]).toMatchObject({ id: v2, name: "Confidence, third" });
+    expect(byId(uuid(1))).toMatchObject({ name: "Confidence", superseded_by: v2 });
+    expect(holder.fake.log).not.toContain(`delete ${TABLE}`);
+  });
+
+  it("adds a third version when the second was answered between two saves of one form", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.counts.set(uuid(1), 3);
+    await save({ custom_instruments: [form(uuid(1), "Confidence, second")] });
+    const v2 = byId(uuid(1))?.superseded_by as string;
+    holder.fake.counts.set(v2, 1);
+
+    await save({ custom_instruments: [form(uuid(1), "Confidence, third")] });
+    expect(rowsIn(TABLE)).toHaveLength(3);
+    expect(byId(uuid(1))).toMatchObject({ name: "Confidence", superseded_by: v2 });
+    const v3 = byId(v2)?.superseded_by;
+    expect(byId(v2)).toMatchObject({ name: "Confidence, second", archived_at: expect.any(String) });
+    expect(active(TABLE)).toEqual([expect.objectContaining({ id: v3, name: "Confidence, third" })]);
+    expect(holder.fake.log).not.toContain(`delete ${TABLE}`);
+  });
+
+  it("a save that does not mention questionnaires leaves them alone", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    await save({});
+    expect(rowsIn(TABLE)).toHaveLength(1);
+    expect(holder.fake.log.filter((l) => l.endsWith(TABLE))).toEqual([]);
+  });
+
+  it("an empty list removes them: answered ones are archived, the others deleted", async () => {
+    put(TABLE, stored(uuid(1), "Answered"), stored(uuid(2), "Draft"));
+    holder.fake.counts.set(uuid(1), 3);
+    await save({ custom_instruments: [] });
+    expect(rowsIn(TABLE)).toEqual([expect.objectContaining({ id: uuid(1), archived_at: expect.any(String) })]);
+  });
+
+  it("an answered questionnaire that only moved keeps its id", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.counts.set(uuid(1), 3);
+    await save({ custom_instruments: [form(uuid(1), "Confidence", 1)] });
+    expect(rowsIn(TABLE)).toEqual([
+      expect.objectContaining({ id: uuid(1), sort_order: 1, archived_at: null, name: "Confidence" }),
+    ]);
+  });
+
+  // The database refuses any change to the wording of an answered row, spaces
+  // included, so the trimmed form of the same wording must not be sent.
+  it("does not send the wording of an answered questionnaire that was stored untrimmed", async () => {
+    const untrimmed = { name: " Confidence ", low_anchor: "Strongly disagree " };
+    put(TABLE, stored(uuid(1), "Confidence", untrimmed));
+    holder.fake.counts.set(uuid(1), 3);
+    await save({ custom_instruments: [{ ...form(uuid(1), "Confidence", 1), ...untrimmed }] });
+    expect(sentTo("update")).toEqual([{ sort_order: 1, template_id: TEMPLATE }]);
+    expect(rowsIn(TABLE)).toEqual([expect.objectContaining({ id: uuid(1), sort_order: 1, archived_at: null, ...untrimmed })]);
+  });
+
+  it("saves changed wording trimmed", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    await save({ custom_instruments: [{ ...form(uuid(1), "  Trust "), source: "  " }] });
+    expect(byId(uuid(1))).toMatchObject({ name: "Trust", source: null });
+  });
+
+  it("saves a row left with an archived id as a new questionnaire", async () => {
+    const v1 = stored(uuid(1), "Confidence", { archived_at: OLD, superseded_by: uuid(2) });
+    const removed = stored(uuid(3), "Trust", { archived_at: OLD });
+    put(TABLE, v1, stored(uuid(2), "Confidence, second"), removed);
+    const before = structuredClone([byId(uuid(1)), byId(uuid(3))]);
+    await save({
+      custom_instruments: [
+        form(uuid(2), "Confidence, second"), form(uuid(1), "Confidence, again", 1), form(uuid(3), "Trust, again", 2),
+      ],
+    });
+    expect([byId(uuid(1)), byId(uuid(3))]).toEqual(before);
+    expect(active(TABLE).map((r) => r.name)).toEqual(["Confidence, second", "Confidence, again", "Trust, again"]);
+    const [kept, ...added] = active(TABLE).map((r) => r.id as string);
+    expect(kept).toBe(uuid(2));
+    for (const id of added) {
+      expect(id).toMatch(UUID);
+      expect([uuid(1), uuid(3)]).not.toContain(id);
+    }
+  });
+
+  it("removing one that has just been answered asks for a second save", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.refuse.set(`delete ${TABLE}`, { code: "23503", message: "violates foreign key constraint" });
+    await expect(save({ custom_instruments: [] })).rejects.toThrow(
+      "Somebody has just answered a questionnaire you removed. Save again to archive it.",
+    );
+    // The second save knows about the answer.
+    holder.fake.counts.set(uuid(1), 1);
+    await save({ custom_instruments: [] });
+    expect(byId(uuid(1))?.archived_at).toBeTruthy();
+  });
+
+  it("passes on any other reason a questionnaire was not removed", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.refuse.set(`delete ${TABLE}`, { code: "42501", message: "permission denied" });
+    await expect(save({ custom_instruments: [] })).rejects.toMatchObject({ message: "permission denied" });
+  });
+
+  it("never sends what only the database sets, even when the form holds the whole row", async () => {
+    put(TABLE, stored(uuid(1), "Answered"), stored(uuid(2), "Draft", { sort_order: 1 }));
+    holder.fake.counts.set(uuid(1), 3);
+    const whole = { revision: 7, archived_at: null, superseded_by: null, created_at: OLD };
+    await save({
+      custom_instruments: [
+        { ...form(uuid(1), "Answered, changed"), ...whole },
+        { ...form(uuid(2), "Draft, changed", 1), ...whole },
+        { ...form(uuid(3), "New", 2), ...whole },
+      ],
+    });
+    const content = ["template_id", "sort_order", ...Object.keys(questionnaire("x"))].sort();
+    const keys = (row: Row) => Object.keys(row).filter((k) => k !== "id").sort();
+    expect(sentTo("insert").map(keys)).toEqual([content, content]);
+    expect(sentTo("update").map(keys)).toEqual([content, ["archived_at", "superseded_by"]]);
+  });
+
+  it("creates a template with its questionnaires, under the ids of the form", async () => {
+    const { result } = renderHook(() => useCreateTemplate(), { wrapper });
+    const created = await result.current.mutateAsync({
+      name: "Tickets", groups: [], tasks: [], error_types: [], questions: [], participant_fields: [],
+      custom_instruments: [form(uuid(1), " Confidence "), form(undefined, "Trust", 1)],
+    });
+    expect(rowsIn(TABLE)).toMatchObject([
+      { id: uuid(1), template_id: created.id, sort_order: 0, ...questionnaire("Confidence") },
+      { id: expect.stringMatching(UUID), template_id: created.id, sort_order: 1, ...questionnaire("Trust") },
+    ]);
+    expect(sentTo("insert").some((r) => "revision" in r)).toBe(false);
+  });
+});
+
 describe("duplicating a template", () => {
+  it("copies the questionnaires still in the protocol", async () => {
+    const whole = { template_id: TEMPLATE, superseded_by: null, created_at: "2026-01-01T00:00:00Z" };
+    holder.fake.tables.templates = [
+      {
+        id: TEMPLATE, name: "Tickets", instruments: [], task_groups: [], template_tasks: [],
+        template_error_types: [], template_questions: [], template_participant_fields: [], template_codes: [],
+        custom_instruments: [
+          { id: uuid(1), ...whole, ...questionnaire("Old"), sort_order: 0, revision: 1, archived_at: "2026-01-02T00:00:00Z" },
+          { id: uuid(2), ...whole, ...questionnaire("Confidence"), sort_order: 1, revision: 4, archived_at: null },
+        ],
+      },
+    ];
+    const { result } = renderHook(() => useDuplicateTemplate(), { wrapper });
+    const copy = await result.current.mutateAsync(TEMPLATE);
+    expect(rowsIn("custom_instruments")).toHaveLength(1);
+    const [row] = rowsIn("custom_instruments");
+    expect(row).toMatchObject({ template_id: copy, sort_order: 1, ...questionnaire("Confidence") });
+    expect(row.id).not.toBe(uuid(2));
+    const [sent] = holder.fake.sent.filter((s) => s.call === "insert custom_instruments").flatMap((s) => s.values);
+    for (const key of ["revision", "archived_at", "superseded_by"]) expect(sent).not.toHaveProperty(key);
+  });
+
   it("copies only what is still in the protocol", async () => {
     const old = { archived_at: "2026-01-01T00:00:00Z" };
     const now = { archived_at: null };

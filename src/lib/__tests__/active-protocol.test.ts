@@ -53,4 +53,21 @@ describe("activeProtocol", () => {
     expect(template.template_questions).toHaveLength(2);
     expect(template.template_tasks[0].task_questions).toHaveLength(2);
   });
+
+  it("removes archived questionnaires and puts the rest in order", () => {
+    const given = {
+      ...template,
+      custom_instruments: [
+        { id: "c3", sort_order: 2, archived_at: null },
+        { id: "c1", sort_order: 0, archived_at: "2026-09-30T10:00:00Z" },
+        { id: "c2", sort_order: 1, archived_at: null },
+      ],
+    } as unknown as TemplateWithRelations;
+    expect(activeProtocol(given).custom_instruments?.map((c) => c.id)).toEqual(["c2", "c3"]);
+    expect(given.custom_instruments?.map((c) => c.id)).toEqual(["c3", "c1", "c2"]);
+  });
+
+  it("does not invent questionnaires for a template read without them", () => {
+    expect(activeProtocol(template).custom_instruments).toBeUndefined();
+  });
 });

@@ -1,9 +1,9 @@
 /**
  * Hide the parts of a protocol that have been archived.
  *
- * A question or error type that participants answered is archived rather than
+ * A question, error type or questionnaire that participants answered is archived rather than
  * deleted when it leaves the protocol, so the study keeps its record
- * (migration 063). Everything that runs or edits the protocol therefore has to
+ * (migrations 063 and 072). Everything that runs or edits the protocol therefore has to
  * ask for the current version: the editor, the live cockpit, the participant
  * client.
  *
@@ -29,5 +29,11 @@ export function activeProtocol<T extends TemplateWithRelations>(template: T): T 
     })),
     template_questions: activeOnly(template.template_questions),
     template_error_types: activeOnly(template.template_error_types),
+    // Absent when the template was read without them, and then left absent.
+    ...(template.custom_instruments && {
+      custom_instruments: activeOnly(template.custom_instruments).sort(
+        (a, b) => a.sort_order - b.sort_order,
+      ),
+    }),
   };
 }

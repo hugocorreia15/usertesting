@@ -2,8 +2,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { planSync } from "@/lib/sync-plan";
 import { planArchive, type ArchivePlan } from "@/lib/archive-plan";
 import { activeOnly, activeProtocol } from "@/lib/active-protocol";
+import { definitionChanged, followVersions, normalizeDefinition } from "@/lib/custom-instruments";
 import { supabase } from "@/lib/supabase";
 import type { ParticipantFieldType } from "@/lib/participant-fields";
+import type { CustomInstrument, CustomInstrumentDefinition } from "@/types/database";
 import type {
   Template,
   TemplateWithRelations,
@@ -84,7 +86,7 @@ export function useTemplate(id: string | undefined) {
       const { data, error } = await supabase
         .from("templates")
         .select(
-          "*, task_groups(*), template_tasks(*, task_questions(*)), template_error_types(*), template_questions(*), template_participant_fields(*), template_codes(*, answer_codes(*))",
+          "*, task_groups(*), template_tasks(*, task_questions(*)), template_error_types(*), template_questions(*), template_participant_fields(*), template_codes(*, answer_codes(*)), custom_instruments(*)",
         )
         .eq("id", id!)
         .single();
@@ -125,6 +127,9 @@ export type InterviewQuestionInput = Omit<
   "id" | "template_id" | "created_at"
 > & { id?: string };
 
+/** A questionnaire the evaluator wrote. The id is as in the other inputs. */
+export type CustomInstrumentInput = CustomInstrumentDefinition & { id?: string; sort_order: number };
+
 export interface TaskInput {
   id: string;
   group_id: string | null;
@@ -159,6 +164,8 @@ export interface CreateTemplateInput {
   questions: InterviewQuestionInput[];
   participant_fields: ParticipantFieldInput[];
   instruments?: string[];
+  /** Left out, the template's questionnaires stay as they are. An empty list removes them. */
+  custom_instruments?: CustomInstrumentInput[];
 }
 
 // ── Create ──────────────────────────────────────
@@ -255,6 +262,21 @@ export function useCreateTemplate() {
         if (error) throw error;
       }
 
+      // 8. Insert the evaluator's questionnaires
+      const questionnaires = input.custom_instruments ?? [];
+      if (questionnaires.length > 0) {
+        const ids = await idsForInsert("custom_instruments", questionnaires);
+        const { error } = await supabase.from("custom_instruments").insert(
+          questionnaires.map((q, i) => ({
+            ...normalizeDefinition(q),
+            id: ids[i],
+            sort_order: q.sort_order,
+            template_id: template.id,
+          })),
+        );
+        if (error) throw error;
+      }
+
       return template as Template;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["templates"] }),
@@ -303,7 +325,12 @@ export function useUpdateTemplate() {
       // 5. Interview questions: same rule
       await syncQuestions(input.id, input.questions, answerCounts);
 
-      // 6. Sync participant fields (upsert + delete removed, to
+      // 6. The evaluator's questionnaires: same rule
+      if (input.custom_instruments !== undefined) {
+        await syncCustomInstruments(input.id, input.custom_instruments, answerCounts);
+      }
+
+      // 7. Sync participant fields (upsert + delete removed, to
       //    preserve participant_field_values FK references)
       await syncParticipantFields(input.id, input.participant_fields);
     },
@@ -420,7 +447,11 @@ async function syncTasks(
 
 const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type AnsweredTable = "task_questions" | "template_questions" | "template_error_types";
+type AnsweredTable =
+  | "task_questions"
+  | "template_questions"
+  | "template_error_types"
+  | "custom_instruments";
 
 /**
  * The ids to insert new rows under, in the same order.
@@ -457,9 +488,9 @@ async function idsForInsert(
 /**
  * Apply an archive plan to one child table.
  *
- * Shared by the three tables whose rows participants answer, so the rule that
+ * Shared by the four tables whose rows participants answer, so the rule that
  * an answered row is never rewritten or deleted lives in one place rather than
- * three times over.
+ * four times over.
  */
 async function applyArchivePlan<T extends { id?: string | null }>(
   table: AnsweredTable,
@@ -511,6 +542,13 @@ async function applyArchivePlan<T extends { id?: string | null }>(
   // Only rows holding nothing are actually removed.
   if (plan.toDeleteIds.length > 0) {
     const { error } = await supabase.from(table).delete().in("id", plan.toDeleteIds);
+    // The other three tables cascade to their answers. This one refuses, when
+    // an answer arrived after the counts were read.
+    if (error && table === "custom_instruments" && error.code === "23503") {
+      throw new Error(
+        "Somebody has just answered a questionnaire you removed. Save again to archive it.",
+      );
+    }
     if (error) throw error;
   }
 }
@@ -621,6 +659,57 @@ async function syncQuestions(
   await applyArchivePlan("template_questions", plan, { template_id: templateId });
 }
 
+/**
+ * An answered questionnaire is replaced by a new version, never reworded.
+ *
+ * The form keeps the id a questionnaire had when it was opened, so a second
+ * save may still name a version that the first one archived. Archived rows are
+ * read as well, to find the version in force. Only active rows go into the
+ * plan: a row left with an archived id is saved as a new questionnaire.
+ */
+async function syncCustomInstruments(
+  templateId: string,
+  rows: CustomInstrumentInput[],
+  answerCounts: ReadonlyMap<string, number>,
+) {
+  const { data, error } = await supabase
+    .from("custom_instruments")
+    .select(
+      "id, archived_at, superseded_by, name, instructions, source, language, scale_min, scale_max, low_anchor, high_anchor, scoring, items",
+    )
+    .eq("template_id", templateId);
+  if (error) throw error;
+
+  const stored = (data ?? []) as Omit<
+    CustomInstrument,
+    "template_id" | "sort_order" | "revision" | "created_at"
+  >[];
+  const inForce = new Map(activeOnly(stored).map((q) => [q.id, q]));
+
+  // Unchanged wording is not sent at all. The database compares it letter by
+  // letter, so trimming what was stored with a stray space would count as a
+  // change, and be refused once the questionnaire is answered.
+  const unchanged = new Set<string>();
+  const incoming = followVersions(rows, stored).map((row) => {
+    const place = { id: row.id, sort_order: row.sort_order };
+    const before = row.id ? inForce.get(row.id) : undefined;
+    if (before && !definitionChanged(before, row)) {
+      unchanged.add(before.id);
+      return place;
+    }
+    return { ...place, ...normalizeDefinition(row) };
+  });
+
+  const plan = planArchive(
+    [...inForce.keys()],
+    incoming,
+    answerCounts,
+    (_row, id) => !unchanged.has(id),
+  );
+
+  await applyArchivePlan("custom_instruments", plan, { template_id: templateId });
+}
+
 async function syncParticipantFields(
   templateId: string,
   fields: ParticipantFieldInput[],
@@ -679,7 +768,7 @@ export function useDuplicateTemplate() {
       const { data, error } = await supabase
         .from("templates")
         .select(
-          "*, task_groups(*), template_tasks(*, task_questions(*)), template_error_types(*), template_questions(*), template_participant_fields(*), template_codes(*)",
+          "*, task_groups(*), template_tasks(*, task_questions(*)), template_error_types(*), template_questions(*), template_participant_fields(*), template_codes(*), custom_instruments(*)",
         )
         .eq("id", id)
         .single();
@@ -794,7 +883,21 @@ export function useDuplicateTemplate() {
         if (iErr) throw iErr;
       }
 
-      // 8. Insert participant fields
+      // 8. Insert the evaluator's questionnaires, also from someone else's
+      //    template: unlike the consent text, they name nobody's contacts
+      const questionnaires = activeOnly(source.custom_instruments);
+      if (questionnaires.length > 0) {
+        const { error: cqErr } = await supabase.from("custom_instruments").insert(
+          questionnaires.map((q) => ({
+            ...normalizeDefinition(q),
+            template_id: newTemplate.id,
+            sort_order: q.sort_order,
+          })),
+        );
+        if (cqErr) throw cqErr;
+      }
+
+      // 9. Insert participant fields
       if (source.template_participant_fields.length > 0) {
         const { error: fErr } = await supabase.from("template_participant_fields").insert(
           source.template_participant_fields.map((f) => ({
@@ -810,7 +913,7 @@ export function useDuplicateTemplate() {
         if (fErr) throw fErr;
       }
 
-      // 9. Insert code book (codes only — never answer_codes)
+      // 10. Insert code book (codes only — never answer_codes)
       if ((source.template_codes ?? []).length > 0) {
         const { error: cErr } = await supabase.from("template_codes").insert(
           source.template_codes.map((c) => ({
