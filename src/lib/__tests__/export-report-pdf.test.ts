@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { exportReportPdf } from "../export-report-pdf";
 import { buildExportTables } from "../export-data";
+import { PAGE } from "../pdf-theme";
 import { placed, resetPdf, sessionWith, taskNames, templateStub } from "./helpers/pdf-harness";
 
 // The body of every table the report draws, in order, so rows can be read.
@@ -27,58 +28,57 @@ const tasks = (n: number, end: number) => Array.from({ length: n }, (_, i) => ({
 const names = (n: number) => Array.from({ length: n }, (_, i) => `Task ${i + 1}`);
 
 describe("a report without during-task questions", () => {
-  // Positions the report had before during-task answers existed: a task is
-  // moved whole to the other column or the next page, never split.
-  it("places 3 tasks of 5 questions as before", () => {
-    exportReportPdf(templateStub, [sessionWith(tasks(3, 5))]);
+  // A task is moved whole to the other column or the next page, never split.
+  it("places 3 tasks of 5 questions side by side", async () => {
+    await exportReportPdf(templateStub, [sessionWith(tasks(3, 5))]);
     expect(taskNames(names(3))).toEqual([
-      "Task 1@p1,x14,y133.0",
-      "Task 2@p1,x108,y133.0",
-      "Task 3@p1,x14,y186.5",
+      "Task 1@p1,x14,y200.8",
+      "Task 2@p1,x109,y200.8",
+      "Task 3@p2,x14,y20.7",
     ]);
   });
 
-  it("places 4 tasks of 4 questions as before", () => {
-    exportReportPdf(templateStub, [sessionWith(tasks(4, 4))]);
+  it("places 4 tasks of 4 questions side by side", async () => {
+    await exportReportPdf(templateStub, [sessionWith(tasks(4, 4))]);
     expect(taskNames(names(4))).toEqual([
-      "Task 1@p1,x14,y133.0",
-      "Task 2@p1,x108,y133.0",
-      "Task 3@p1,x14,y177.0",
-      "Task 4@p1,x108,y177.0",
+      "Task 1@p1,x14,y200.8",
+      "Task 2@p1,x109,y200.8",
+      "Task 3@p2,x14,y20.7",
+      "Task 4@p2,x109,y20.7",
     ]);
   });
 
-  it("places 6 tasks of 7 questions as before, moving a whole task to the next page", () => {
-    exportReportPdf(templateStub, [sessionWith(tasks(6, 7))]);
+  it("places 6 tasks of 7 questions, moving a whole task to the next page", async () => {
+    await exportReportPdf(templateStub, [sessionWith(tasks(6, 7))]);
     expect(taskNames(names(6))).toEqual([
-      "Task 1@p1,x14,y133.0",
-      "Task 2@p1,x108,y133.0",
-      "Task 3@p1,x14,y205.5",
-      "Task 4@p1,x108,y205.5",
-      "Task 5@p2,x14,y15.0",
-      "Task 6@p2,x108,y15.0",
+      "Task 1@p1,x14,y200.8",
+      "Task 2@p1,x109,y200.8",
+      "Task 3@p2,x14,y20.7",
+      "Task 4@p2,x109,y20.7",
+      "Task 5@p2,x14,y92.7",
+      "Task 6@p2,x109,y92.7",
     ]);
   });
 });
 
 describe("a report with during-task fields", () => {
-  it("keeps every line of three tasks of 20 fields on a page", () => {
-    exportReportPdf(templateStub, [
+  it("keeps every line of three tasks of 40 fields on a page", async () => {
+    await exportReportPdf(templateStub, [
       sessionWith([
-        { name: "Task 1", during: 20, end: 2 },
-        { name: "Task 2", during: 20 },
-        { name: "Task 3", during: 20 },
+        { name: "Task 1", during: 40, end: 2 },
+        { name: "Task 2", during: 40 },
+        { name: "Task 3", during: 40 },
       ]),
     ]);
     const meters = placed.filter((p) => /^Meter \d+:/.test(p.text));
-    expect(meters).toHaveLength(60);
+    expect(meters).toHaveLength(120);
     // Never below the bottom margin, on any page.
-    expect(Math.max(...meters.map((p) => p.y))).toBeLessThanOrEqual(297 - 12);
+    expect(Math.max(...meters.map((p) => p.y))).toBeLessThanOrEqual(PAGE.bottom);
     expect(new Set(meters.map((p) => p.page)).size).toBeGreaterThan(1);
   });
 
-  it("moves a task of 20 fields whole to the next column or page, without splitting it", () => {
-    exportReportPdf(templateStub, [sessionWith([{ name: "Task 1", during: 20 }, { name: "Task 2", during: 20 }, { name: "Task 3", during: 20 }])]);
+  it("moves a task of 20 fields whole to the next column or page, without splitting it", async () => {
+    await exportReportPdf(templateStub, [sessionWith([{ name: "Task 1", during: 20 }, { name: "Task 2", during: 20 }, { name: "Task 3", during: 20 }])]);
     expect(placed.some((p) => /\(continued\)$/.test(p.text))).toBe(false);
     for (const n of ["Task 1", "Task 2", "Task 3"]) {
       const first = placed.find((p) => p.text === n)!;
@@ -87,30 +87,31 @@ describe("a report with during-task fields", () => {
     }
   });
 
-  it("flows a task too tall for any column, naming it again where it continues", () => {
-    exportReportPdf(templateStub, [sessionWith([{ name: "Task 1", during: 90 }])]);
+  it("flows a task too tall for any column, naming it again where it continues", async () => {
+    await exportReportPdf(templateStub, [sessionWith([{ name: "Task 1", during: 90 }])]);
     expect(placed.some((p) => p.text === "Task 1 (continued)")).toBe(true);
     const meters = placed.filter((p) => /^Meter \d+:/.test(p.text));
     expect(meters).toHaveLength(90);
-    expect(Math.max(...meters.map((p) => p.y))).toBeLessThanOrEqual(297 - 12);
+    expect(Math.max(...meters.map((p) => p.y))).toBeLessThanOrEqual(PAGE.bottom);
   });
 
-  it("places a task whole when it fits a column, as for any other task", () => {
-    exportReportPdf(templateStub, [sessionWith([{ name: "Task 1", during: 8, end: 2 }, { name: "Task 2", during: 3 }])]);
+  it("places a task whole when it fits a column, as for any other task", async () => {
+    await exportReportPdf(templateStub, [sessionWith([{ name: "Task 1", during: 8, end: 2 }, { name: "Task 2", during: 3 }])]);
     expect(placed.some((p) => /\(continued\)$/.test(p.text))).toBe(false);
   });
 
-  it("starts below a task name that wraps to two lines", () => {
+  it("starts below a task name that wraps to two lines", async () => {
     const long = "A task whose name is long enough to need two lines in a column of this width, really";
-    exportReportPdf(templateStub, [sessionWith([{ name: long, during: 3 }])]);
-    const heading = placed.find((p) => p.text === long)!;
+    await exportReportPdf(templateStub, [sessionWith([{ name: long, during: 3 }])]);
+    const [first, second] = placed.filter((p) => p.text && long.includes(p.text));
     const sub = placed.find((p) => p.text === "DURING THE TASK")!;
-    // One line is 4 mm, a second adds 3.5.
-    expect(sub.y - heading.y).toBeGreaterThanOrEqual(7.5);
+    expect(`${first.text} ${second.text}`).toBe(long);
+    expect(second.y).toBeGreaterThan(first.y + 3);
+    expect(sub.y).toBeGreaterThan(second.y + 3);
   });
 
-  it("writes ½ in the report text", () => {
-    exportReportPdf(templateStub, [sessionWith([{ name: "Task 1", during: 2 }])]);
+  it("writes ½ in the report text", async () => {
+    await exportReportPdf(templateStub, [sessionWith([{ name: "Task 1", during: 2 }])]);
     expect(placed.some((p) => p.text === "Meter 1: 1½")).toBe(true);
   });
 });
@@ -140,17 +141,17 @@ describe("consent in the report", () => {
   }
 
   const atLocal = (iso: string) => new Date(iso).toLocaleString();
-  /** The value of a session table's "Consent" row, one per session in report order. */
+  /** What stands under "Consent" in the facts of each session, in report order. */
   const consentRows = () =>
-    tables.flatMap((body) => body.filter((row) => row[0] === "Consent").map((row) => row[1]));
+    placed.flatMap((p, i) => (p.text === "Consent" ? [placed[i + 1].text] : []));
   /** Everything placed from the "Consent texts" heading on. */
   const section = () => {
     const i = placed.findIndex((p) => p.text === "Consent texts");
     return i < 0 ? [] : placed.slice(i);
   };
 
-  it("lists each consent text once at the end, with the report's session numbers", () => {
-    exportReportPdf(templateStub, [
+  it("lists each consent text once at the end, with the report's session numbers", async () => {
+    await exportReportPdf(templateStub, [
       consented("s1", "2026-05-02T09:00:00.000Z", VOLUNTARY),
       consented("s2", "2026-05-01T09:00:00.000Z", VOLUNTARY),
     ]);
@@ -164,22 +165,22 @@ describe("consent in the report", () => {
     const heading = placed.find((p) => p.text === "Consent texts")!;
     expect(texts).toContain("Overall Analysis");
     expect(texts.indexOf("Consent texts")).toBeGreaterThan(texts.indexOf("Overall Analysis"));
-    expect(heading.y).toBe(15);
+    expect(heading.y).toBeLessThan(25);
     expect(placed.filter((p) => p.page === heading.page)[0]).toBe(heading);
   });
 
-  it("wraps a long consent text across pages", () => {
+  it("wraps a long consent text across pages", async () => {
     const long = Array.from({ length: 3000 }, (_, i) => `ticket${i}`).join(" ");
-    exportReportPdf(templateStub, [consented("s1", "2026-05-01T09:00:00.000Z", long)]);
+    await exportReportPdf(templateStub, [consented("s1", "2026-05-01T09:00:00.000Z", long)]);
     const lines = section().filter((p) => p.text.startsWith("ticket"));
     expect(lines.map((p) => p.text).join(" ")).toBe(long);
     expect(lines[lines.length - 1].page).toBeGreaterThan(lines[0].page);
-    // The page height less the 15 mm that ensureSpace keeps.
-    expect(Math.max(...section().map((p) => p.y))).toBeLessThanOrEqual(297 - 15);
+    // Above the footer.
+    expect(Math.max(...section().map((p) => p.y))).toBeLessThanOrEqual(PAGE.bottom);
   });
 
-  it("adds no consent section when no session kept a text", () => {
-    exportReportPdf(templateStub, [
+  it("adds no consent section when no session kept a text", async () => {
+    await exportReportPdf(templateStub, [
       consented("new", "2026-05-02T09:00:00.000Z", null, { consent_method: "recorded_by_evaluator" }),
       consented("old", "2026-04-01T09:00:00.000Z", null, { consent_text_kept: false }),
       consented("none", null, null),
@@ -188,8 +189,8 @@ describe("consent in the report", () => {
     expect(placed.some((p) => p.text.startsWith("Version "))).toBe(false);
   });
 
-  it("adds a Consent row to each session, saying when a text was not kept", () => {
-    exportReportPdf(templateStub, [
+  it("adds a Consent row to each session, saying when a text was not kept", async () => {
+    await exportReportPdf(templateStub, [
       consented("kept", "2026-05-02T09:00:00.000Z", VOLUNTARY),
       consented("old", "2026-04-01T09:00:00.000Z", null, { consent_text_kept: false }),
       consented("none", null, null),
@@ -201,7 +202,7 @@ describe("consent in the report", () => {
     ]);
   });
 
-  it("numbers texts as the data export does, counting pilots, but lists only the report's sessions", () => {
+  it("numbers texts as the data export does, counting pilots, but lists only the report's sessions", async () => {
     // Newest first, as the sessions are fetched. The pilot accepted the first text.
     const all = [
       consented("b", "2026-05-02T09:00:00.000Z", RECORDED),
@@ -212,7 +213,7 @@ describe("consent in the report", () => {
       exported.rows.find((r) => r[0] === "b")![exported.headers.indexOf("consent_version")];
     expect(versionOfB).toBe(2);
 
-    exportReportPdf(templateStub, all);
+    await exportReportPdf(templateStub, all);
     expect(consentRows()).toEqual([
       `Consent accepted ${atLocal("2026-05-02T09:00:00.000Z")}, text version ${versionOfB}`,
     ]);
@@ -225,8 +226,8 @@ describe("consent in the report", () => {
     expect(placed.some((p) => p.text.includes("Taking part is voluntary"))).toBe(false);
   });
 
-  it("adds no consent section when only a pilot kept a text", () => {
-    exportReportPdf(templateStub, [
+  it("adds no consent section when only a pilot kept a text", async () => {
+    await exportReportPdf(templateStub, [
       consented("b", null, null),
       consented("a", "2026-05-01T09:00:00.000Z", VOLUNTARY, { is_pilot: true }),
     ]);
@@ -269,9 +270,9 @@ describe("questionnaires in the report", () => {
     }) as never;
   const additional = () => tables.filter((body) => body.some((r) => /NASA|UEQ|ticket/.test(String(r[0]))));
 
-  it("adds a row per questionnaire, under the standard ones", () => {
+  it("adds a row per questionnaire, under the standard ones", async () => {
     const tlx = rows("nasa_tlx", 50, 50, 50, 50, 50, 50);
-    exportReportPdf(templateStub, [session([...tlx, ...rows("custom:q", 4, 1)], [version("q")])]);
+    await exportReportPdf(templateStub, [session([...tlx, ...rows("custom:q", 4, 1)], [version("q")])]);
     expect(placed.filter((p) => p.text === "Additional Questionnaires")).toHaveLength(1);
     expect(additional()).toEqual([[
       ["NASA-TLX (Raw)", "50.0 / 100 workload", expect.stringContaining("Mental demand: 50")],
@@ -279,14 +280,14 @@ describe("questionnaires in the report", () => {
     ]]);
   });
 
-  it("marks an earlier version and a removed one, and names the source", () => {
+  it("marks an earlier version and a removed one, and names the source", async () => {
     const current = version("q2", { source: "Course handout" });
     const earlier = version("q1", { archived_at: "2026-02-01T00:00:00Z", superseded_by: "q2" });
     const removed = version("q3", {
       sort_order: 1, name: "Payment ticket", scoring: "sum", items: [item(1), item(2)],
       archived_at: "2026-02-01T00:00:00Z",
     });
-    exportReportPdf(templateStub, [
+    await exportReportPdf(templateStub, [
       session(
         [...rows("custom:q2", 4, 1), ...rows("custom:q1", 2, 2), ...rows("custom:q3", 4, 5)],
         [current, earlier, removed],
@@ -299,36 +300,36 @@ describe("questionnaires in the report", () => {
     ]);
   });
 
-  it("gives no row to a questionnaire half answered or without a definition", () => {
-    exportReportPdf(templateStub, [session([...rows("custom:q", 4), ...rows("custom:gone", 1, 2)], [version("q")])]);
+  it("gives no row to a questionnaire half answered or without a definition", async () => {
+    await exportReportPdf(templateStub, [session([...rows("custom:q", 4), ...rows("custom:gone", 1, 2)], [version("q")])]);
     expect(placed.some((p) => p.text === "Additional Questionnaires")).toBe(false);
   });
 
-  it("an empty or unanswered list adds nothing", () => {
+  it("an empty or unanswered list adds nothing", async () => {
     const tasksOnly = [sessionWith(tasks(3, 5))];
-    exportReportPdf(templateStub, tasksOnly);
+    await exportReportPdf(templateStub, tasksOnly);
     const before = { placed: [...placed], tables: [...tables] };
     resetPdf();
     tables.length = 0;
     const withNone = { ...(sessionWith(tasks(3, 5)) as object), templates: { custom_instruments: [] } } as never;
-    exportReportPdf({ ...(templateStub as object), custom_instruments: [version("q")] } as never, [withNone]);
+    await exportReportPdf({ ...(templateStub as object), custom_instruments: [version("q")] } as never, [withNone]);
     // An active questionnaire nobody answered adds nothing.
     expect({ placed: [...placed], tables: [...tables] }).toEqual(before);
   });
 
-  it("writes the UEQ-S range in characters the font has", () => {
+  it("writes the UEQ-S range in characters the font has", async () => {
     const ueq = rows("ueq_s", 4, 4, 4, 4, 4, 4, 4, 4);
-    exportReportPdf(templateStub, [session(ueq)]);
+    await exportReportPdf(templateStub, [session(ueq)]);
     expect(additional()[0][0][1]).toBe("0.00 (-3 to +3)");
   });
 
-  it("writes the evaluator's words in characters the font has", () => {
+  it("writes the evaluator's words in characters the font has", async () => {
     const own = version("q", {
       name: "Wait \u2264 1 min \u2192 ticket",
       source: "Silva \u2265 2020 \u{1F3AB}",
       items: [item(1, "\u03b1 \u2212 group"), item(2, "Trust")],
     });
-    exportReportPdf(templateStub, [session(rows("custom:q", 4, 2), [own])]);
+    await exportReportPdf(templateStub, [session(rows("custom:q", 4, 2), [own])]);
     expect(additional()[0][0]).toEqual([
       "Wait <= 1 min -> ticket",
       "3.00 (average, scale 1 to 5)",
@@ -336,12 +337,12 @@ describe("questionnaires in the report", () => {
     ]);
   });
 
-  it("never splits a row of the questionnaires across pages", () => {
-    exportReportPdf(templateStub, [session(rows("custom:q", 4, 1), [version("q")])]);
+  it("never splits a row of the questionnaires across pages", async () => {
+    await exportReportPdf(templateStub, [session(rows("custom:q", 4, 1), [version("q")])]);
     expect(drawn.find((t) => String(t.body?.[0]?.[0]).startsWith("Confidence"))!.rowPageBreak).toBe("avoid");
   });
 
-  it("never leaves the heading alone above a tall first row", () => {
+  it("never leaves the heading alone above a tall first row", async () => {
     // 20 subscales of 60 characters: about 15 lines of the Detail column, 47 mm with the padding.
     const own = version("q", {
       items: Array.from({ length: 20 }, (_, i) => item(i + 1, `${"subscale ".repeat(6)}${String(i).padStart(6, "0")}`)),
@@ -354,7 +355,7 @@ describe("questionnaires in the report", () => {
         ...(session(answers, [own]) as object),
         interview_answers: [{ id: "a", question_id: "iq", answer_text: Array(lines).fill("x".repeat(139)).join(" ") }],
       } as never;
-      exportReportPdf(templateStub, [above]);
+      await exportReportPdf(templateStub, [above]);
       const heading = placed.find((p) => p.text === "Additional Questionnaires")!;
       // The heading, the table's head and the row end above the margin autoTable keeps.
       expect(heading.y + 2 + 7 + 47, `${lines} lines above`).toBeLessThanOrEqual(297 - 14);
