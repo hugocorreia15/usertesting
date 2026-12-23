@@ -32,7 +32,7 @@ The study and the people in the pictures are invented.
 
 - System Usability Scale (SUS) with automatic scoring and 95% confidence intervals.
 - NASA-TLX and UEQ-S as selectable post-session instruments per template.
-- Questionnaires the evaluator writes (items, scale, reversed items, subscales, average or total), answered after the others and marked as not validated. An answered one is never reworded: a change makes a new version, and results keep the versions apart.
+- Questionnaires the evaluator writes (items, scale, reversed items, subscales, average or total), answered after the others. The editor and Analytics say that they are not validated. An answered one is never reworded: a change makes a new version, and results keep the versions apart.
 
 ### Analysis and reporting
 

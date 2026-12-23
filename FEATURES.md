@@ -754,13 +754,17 @@ Decisions:
   template do. The help says to change one at a time.
 - **Two versions can stay in force** if the connection drops in the middle of a
   save. Removing the older card repairs it; no answer is lost.
+- **Going back to an older version of the site** loses nothing. Questionnaires
+  written here are then not asked or shown, and the export lists only their raw
+  `custom:` rows.
 
 Before it is live:
 
 - On production, read (changing nothing) the default isolation level, which
   should be read committed, and `statement_timeout`.
-- Apply 072, then publish the client. Without 072 the new client cannot open a
-  template, start a session, show the cockpit or the class overview.
+- Apply 072, then publish the client. Without 072 the new client cannot read
+  templates, open a session, or show analytics or the class overview, and a
+  participant's screen does not open.
 - Load one template on the live site to confirm `custom_instruments` is embedded.
 - A participant or cockpit tab left open over the release does not know these
   questionnaires: it can be reloaded, or the answers typed in on Edit Data.

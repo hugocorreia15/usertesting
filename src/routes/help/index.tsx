@@ -1673,9 +1673,12 @@ function HelpPage() {
             <div>
               <p className="font-medium">Reading its score</p>
               <p>
-                Your questionnaires are marked <em>Written for this study</em>.{" "}
+                On the session’s page and in Analytics, your questionnaires are
+                marked <em>Written for this study</em>.{" "}
                 <em>Earlier version</em> means a later version replaced it.{" "}
-                <em>No longer asked</em> means it was removed.
+                <em>No longer asked</em> means it was removed. The report says
+                the last two beside the name, but not that you wrote the
+                questionnaire, so say that yourself when you share it.
               </p>
               <ul>
                 <li>
@@ -1685,8 +1688,10 @@ function HelpPage() {
                 </li>
                 <li>
                   <strong>Analytics</strong>: the <em>Questionnaires</em> table
-                  has a row for each version, with how many sessions it counts,
-                  the mean score, its 95% interval and the subscales.
+                  has a row for the current version and for each earlier one
+                  answered in a completed session that is not a pilot, with how
+                  many sessions it counts, the mean score, its 95% interval
+                  (from two sessions on) and the subscales.
                 </li>
                 <li>
                   <strong>The report</strong>: each session lists the score and
@@ -1710,6 +1715,22 @@ function HelpPage() {
               alt="A session's Questionnaires tab: the score of a questionnaire written for the study, its subscales and the answer to each item, above the SUS score"
               caption="A questionnaire you wrote, on the session's page."
             />
+            <div>
+              <p className="font-medium">Who sees it, and copies</p>
+              <p>
+                Whoever can edit the template can read and change its
+                questionnaires. If the template is public, anyone with an
+                account can read them and copy them. The answers are seen by
+                whoever ran the session and, when the study is shared with an
+                organization, by its owners, its members and the students who
+                have access to the study there.
+              </p>
+              <p>
+                <em>Duplicate</em> copies the questionnaires as they are now,
+                with their source, but no answers and no earlier versions.
+                Changing the copy does not change the original.
+              </p>
+            </div>
             <div>
               <p className="font-medium">What is kept</p>
               <p>
