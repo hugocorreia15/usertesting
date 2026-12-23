@@ -62,7 +62,7 @@ interface Answered {
   cards: Element[];
 }
 
-const NOTHING: Answered = { wording: "", values: {}, cards: [] };
+const NOTHING: Omit<Answered, "wording"> = { values: {}, cards: [] };
 
 function AnswerableForm({ definition }: { definition: CustomInstrumentDefinition }) {
   const formRef = useRef<HTMLDivElement>(null);
@@ -75,7 +75,9 @@ function AnswerableForm({ definition }: { definition: CustomInstrumentDefinition
     definition.high_anchor,
     definition.items,
   ]);
-  const [answered, setAnswered] = useState<Answered>(NOTHING);
+  const [answered, setAnswered] = useState<Answered>({ wording, ...NOTHING });
+  // Cleared, not only left out, so that undoing a change does not bring them back.
+  if (answered.wording !== wording) setAnswered({ wording, ...NOTHING });
   const { values, cards } = answered.wording === wording ? answered : NOTHING;
 
   const instrument: CustomInstrument = {

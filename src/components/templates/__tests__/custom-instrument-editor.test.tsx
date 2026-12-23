@@ -265,6 +265,16 @@ describe("CustomInstrumentPreview", () => {
     expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
   });
 
+  it("does not bring the answers back when a change is undone", () => {
+    const { rerender } = render(<CustomInstrumentPreview definition={scored} />);
+    rate(1, 5);
+    rate(2, 5);
+    rerender(<CustomInstrumentPreview definition={{ ...scored, scale_max: 7 }} />);
+    rerender(<CustomInstrumentPreview definition={scored} />);
+    expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+    expect(screen.queryByText(/^With these answers|^Counts as/)).toBeNull();
+  });
+
   it("starts again when the items or the scale change, and not for the name", () => {
     const { rerender } = render(<CustomInstrumentPreview definition={scored} />);
     const answer = () => {
