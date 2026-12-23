@@ -229,6 +229,15 @@ describe("TemplateForm questionnaires you write", () => {
     expect(headings).toEqual(["Validated questionnaires", "Questionnaires you write"]);
   });
 
+  // jsdom lays nothing out, so the class is what can be checked.
+  it("keeps the hidden inputs of the validated checkboxes inside their labels", () => {
+    open([]);
+    selectTab(/Questionnaires/);
+    for (const box of screen.getAllByRole("checkbox")) {
+      expect(box.closest("label")?.className.split(" ")).toContain("relative");
+    }
+  });
+
   it("refuses to save a questionnaire with one item, opens Questionnaires and names it", () => {
     const onSubmit = open([stored("c1", NAME, 0, { items: stored("x", "x", 0).items.slice(0, 1) })]);
     selectTab(/Questionnaires/);

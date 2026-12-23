@@ -488,11 +488,13 @@ export function TemplateForm({
             <CardContent className="space-y-8">
               <div className="space-y-3">
                 <h2 className="text-sm font-medium">Validated questionnaires</h2>
+                {/* The labels are relative: a checkbox in a form brings a hidden
+                    input, placed absolutely, that would otherwise lengthen the page. */}
                 <p className="text-sm text-muted-foreground">
                   Standardized instruments the participant answers at the end of a
                   session.
                 </p>
-                <label className="flex items-center gap-2 text-sm">
+                <label className="relative flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={instruments.includes(SUS_KEY)}
                     onCheckedChange={(checked) =>
@@ -509,7 +511,7 @@ export function TemplateForm({
                   </span>
                 </label>
                 {INSTRUMENT_KEYS.map((key) => (
-                  <label key={key} className="flex items-center gap-2 text-sm">
+                  <label key={key} className="relative flex items-center gap-2 text-sm">
                     <Checkbox
                       checked={instruments.includes(key)}
                       onCheckedChange={(checked) =>
