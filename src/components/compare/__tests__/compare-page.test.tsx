@@ -823,6 +823,7 @@ describe("the ways in", () => {
     timeEfficiency: [],
     errorsByType: [],
     errorsByTask: [],
+    questionnaires: [],
   });
 
   it("Analytics opens the comparison with its template as Before", () => {

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftRight } from "lucide-react";
 import { AnalyticsSummary } from "@/components/charts/analytics-summary";
+import { QuestionnaireSummaryTable } from "@/components/charts/questionnaire-summary";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -97,6 +98,7 @@ export function TemplateOverviewTab({
         </Button>
       </div>
       <AnalyticsSummary summary={analytics.summary} />
+      <QuestionnaireSummaryTable rows={analytics.questionnaires} />
 
       {/* Task Completion Chart */}
       <Card>

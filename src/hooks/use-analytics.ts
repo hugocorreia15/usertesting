@@ -6,6 +6,11 @@ import {
   susConfidenceInterval95,
   type ConfidenceInterval,
 } from "@/lib/stats";
+import {
+  scorersFor,
+  summarizeQuestionnaires,
+  type QuestionnaireSummary,
+} from "@/lib/questionnaires";
 import type {
   TemplateWithRelations,
   TestSessionWithRelations,
@@ -52,6 +57,7 @@ export interface AnalyticsData {
   timeEfficiency: TimeEfficiencyDatum[];
   errorsByType: ErrorByTypeDatum[];
   errorsByTask: ErrorByTaskDatum[];
+  questionnaires: QuestionnaireSummary[];
 }
 
 export function computeAnalytics(
@@ -170,6 +176,17 @@ export function computeAnalytics(
       : null;
   const susCi = susConfidenceInterval95(susScores);
 
+  // The other questionnaires. Every version, not the protocol in force: an
+  // archived one that was answered keeps its row.
+  const questionnaires = summarizeQuestionnaires(
+    scorersFor(
+      template.instruments,
+      template.custom_instruments ?? [],
+      sessions.flatMap((s) => s.instrument_answers ?? []),
+    ),
+    sessions,
+  );
+
   return {
     summary: {
       totalSessions: sessions.length,
@@ -183,6 +200,7 @@ export function computeAnalytics(
     timeEfficiency,
     errorsByType,
     errorsByTask,
+    questionnaires,
   };
 }
 
@@ -194,7 +212,7 @@ export function useTemplateAnalytics(templateId: string | undefined) {
       const { data: template, error: tErr } = await supabase
         .from("templates")
         .select(
-          "*, template_tasks(*), template_error_types(*), template_questions(*)",
+          "*, template_tasks(*), template_error_types(*), template_questions(*), custom_instruments(*)",
         )
         .eq("id", templateId!)
         .single();
@@ -203,7 +221,7 @@ export function useTemplateAnalytics(templateId: string | undefined) {
       const { data: sessions, error: sErr } = await supabase
         .from("test_sessions")
         .select(
-          "*, templates(*), participants(*), task_results(*, template_tasks(*), error_logs(*), hesitation_logs(*)), interview_answers(*), sus_answers(*)",
+          "*, templates(*), participants(*), task_results(*, template_tasks(*), error_logs(*), hesitation_logs(*)), interview_answers(*), sus_answers(*), instrument_answers(*)",
         )
         .eq("template_id", templateId!)
         .eq("status", "completed")

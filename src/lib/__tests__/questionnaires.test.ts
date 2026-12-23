@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { administeredDefs, defAnswered, nextDef, submitFailure } from "../questionnaires";
+import {
+  administeredDefs,
+  defAnswered,
+  nextDef,
+  scorersFor,
+  submitFailure,
+  summarizeQuestionnaires,
+} from "../questionnaires";
 import type { CustomInstrument } from "@/types/database";
 
 function custom(id: string, over: Partial<CustomInstrument> = {}): CustomInstrument {
@@ -122,5 +129,172 @@ describe("submitFailure", () => {
     ["questionnaire changed", "failed"],
   ])("%o is %s", (error, expected) => {
     expect(submitFailure(error)).toBe(expected);
+  });
+});
+
+/** Four statements on 1 to 5, the second and fourth worded the other way round. */
+const statements = [1, 2, 3, 4].map((number) => ({
+  number,
+  text: `Statement ${number}`,
+  reversed: number % 2 === 0,
+  subscale: number < 3 ? "Finding" : "Trust",
+  low_anchor: null,
+  high_anchor: null,
+}));
+const fixtureA = (id: string, over: Partial<CustomInstrument> = {}) =>
+  custom(id, { name: "Confidence with the ticket app", items: statements, ...over });
+
+const answers = (instrument: string, scores: number[]) =>
+  scores.map((score, i) => ({ instrument, item_number: i + 1, score }));
+const held = (...rows: ReturnType<typeof answers>[]) => ({ instrument_answers: rows.flat() });
+const summarize = (
+  instruments: string[],
+  own: CustomInstrument[],
+  sessions: ReturnType<typeof held>[],
+) =>
+  summarizeQuestionnaires(
+    scorersFor(instruments, own, sessions.flatMap((s) => s.instrument_answers)),
+    sessions,
+  );
+
+describe("scorersFor", () => {
+  it("lists a standard one that is selected, or that was answered", () => {
+    expect(keys(scorersFor(["sus", "ueq_s", "nasa_tlx"], [], []))).toEqual(["nasa_tlx", "ueq_s"]);
+    expect(keys(scorersFor(["sus"], [], answers("ueq_s", [4])))).toEqual(["ueq_s"]);
+    expect(scorersFor(null, [], [])).toEqual([]);
+    expect(scorersFor(undefined, [], [])).toEqual([]);
+  });
+
+  it("says how each standard one is scored", () => {
+    const [tlx, ueq] = scorersFor(["nasa_tlx", "ueq_s"], [], []);
+    expect(tlx).toMatchObject({
+      name: "NASA-TLX",
+      own: false,
+      scoring: "mean",
+      range: { low: 0, high: 100 },
+      scoreLabel: "Raw TLX, 0 to 100",
+    });
+    expect(ueq).toMatchObject({
+      name: "UEQ-S",
+      own: false,
+      scoring: "mean",
+      range: { low: -3, high: 3 },
+      scoreLabel: "average, -3 to +3",
+    });
+  });
+
+  it("lists the active own ones and the answered archived ones, each active one before its earlier versions", () => {
+    const own = [
+      fixtureA("old", { ...ARCHIVED, superseded_by: "mid" }),
+      fixtureA("mid", { ...ARCHIVED, superseded_by: "now" }),
+      fixtureA("unanswered", { ...ARCHIVED, superseded_by: "now" }),
+      fixtureA("removed", ARCHIVED),
+      fixtureA("dropped", ARCHIVED),
+      fixtureA("second", { sort_order: 1 }),
+      fixtureA("now"),
+    ];
+    const rows = ["old", "mid", "removed"].flatMap((id) => answers(`custom:${id}`, [1, 1, 1, 1]));
+    const scorers = scorersFor([], own, rows);
+
+    expect(keys(scorers)).toEqual([
+      "custom:now",
+      "custom:mid",
+      "custom:old",
+      "custom:second",
+      "custom:removed",
+    ]);
+    expect(scorers.map((s) => [s.earlierVersion, s.noLongerAsked])).toEqual([
+      [false, false],
+      [true, false],
+      [true, false],
+      [false, false],
+      [false, true],
+    ]);
+    expect(scorers[0]).toMatchObject({
+      own: true,
+      scoring: "mean",
+      range: { low: 1, high: 5 },
+      scoreLabel: "average, scale 1 to 5",
+    });
+  });
+});
+
+describe("summarizeQuestionnaires", () => {
+  it("averages the sessions that answered, reversed items turned first", () => {
+    const [row] = summarize(
+      [],
+      [fixtureA("a")],
+      [
+        held(answers("custom:a", [5, 1, 4, 2])),
+        held(answers("custom:a", [4, 2, 3, 3])),
+        held(answers("custom:a", [4, 2, 4, 2])),
+      ],
+    );
+    expect(row.n).toBe(3);
+    expect(row.mean).toBe(4);
+    expect(row.ci!.low).toBeGreaterThanOrEqual(1);
+    expect(row.ci!.high).toBeLessThanOrEqual(5);
+    expect(row.subscales.map((s) => s.name)).toEqual(["Finding", "Trust"]);
+    expect(row.subscales[0].mean).toBeCloseTo(13 / 3, 9);
+    expect(row.subscales[1].mean).toBeCloseTo(11 / 3, 9);
+  });
+
+  it("two versions of one questionnaire are two rows", () => {
+    const own = [fixtureA("v1", { ...ARCHIVED, superseded_by: "v2" }), fixtureA("v2")];
+    const rows = summarize(
+      [],
+      own,
+      [held(answers("custom:v1", [1, 5, 1, 5])), held(answers("custom:v2", [5, 1, 5, 1]))],
+    );
+    expect(rows.map((r) => [r.key, r.n, r.mean])).toEqual([
+      ["custom:v2", 1, 5],
+      ["custom:v1", 1, 1],
+    ]);
+  });
+
+  it("a session that answered two versions counts once in each row", () => {
+    const own = [fixtureA("v1", { ...ARCHIVED, superseded_by: "v2" }), fixtureA("v2")];
+    const rows = summarize(
+      [],
+      own,
+      [held(answers("custom:v1", [1, 5, 1, 5]), answers("custom:v2", [5, 1, 5, 1]))],
+    );
+    expect(rows.map((r) => [r.key, r.n, r.mean])).toEqual([
+      ["custom:v2", 1, 5],
+      ["custom:v1", 1, 1],
+    ]);
+  });
+
+  it("a session that answered nothing is not counted", () => {
+    const [row] = summarizeQuestionnaires(scorersFor([], [fixtureA("a")], []), [
+      held(answers("custom:a", [5, 1, 5, 1])),
+      held(),
+      { instrument_answers: null },
+      {},
+    ]);
+    expect(row.n).toBe(1);
+    expect(row.mean).toBe(5);
+    expect(row.ci).toBeNull();
+  });
+
+  it("one nobody answered says so", () => {
+    const [row] = summarize([], [fixtureA("a")], [held()]);
+    expect(row).toMatchObject({ n: 0, mean: null, ci: null, subscales: [] });
+  });
+
+  it("gives NASA-TLX its six scales and UEQ-S its two qualities", () => {
+    const [tlx, ueq] = summarize(
+      ["nasa_tlx", "ueq_s"],
+      [],
+      [held(answers("nasa_tlx", [60, 10, 20, 30, 40, 50]), answers("ueq_s", [7, 7, 7, 7, 1, 1, 1, 1]))],
+    );
+    expect(tlx.mean).toBe(35);
+    expect(tlx.subscales[0]).toEqual({ name: "Mental demand", mean: 60 });
+    expect(tlx.subscales).toHaveLength(6);
+    expect(ueq.mean).toBe(0);
+    expect(ueq.subscales).toEqual([
+      { name: "Pragmatic quality", mean: 3 },
+      { name: "Hedonic quality", mean: -3 },
+    ]);
   });
 });

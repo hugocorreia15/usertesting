@@ -2,6 +2,7 @@ import { AnalyticsSummary } from "@/components/charts/analytics-summary";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { ArrowLeftRight } from "lucide-react";
+import { QuestionnaireSummaryTable } from "@/components/charts/questionnaire-summary";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -117,6 +118,7 @@ function AnalyticsPage() {
       {analytics && analytics.summary.totalSessions > 0 && (
         <>
           <AnalyticsSummary summary={analytics.summary} />
+          <QuestionnaireSummaryTable rows={analytics.questionnaires} />
 
           {/* Task Completion Chart */}
           <Card>

@@ -63,17 +63,26 @@ export function confidenceInterval95(
   return { n, mean: m, sd, margin, low: m - margin, high: m + margin };
 }
 
+/** The same interval, clamped to the bounds of the scale the values are on. */
+export function boundedInterval95(
+  values: number[],
+  low: number,
+  high: number,
+): ConfidenceInterval | null {
+  const ci = confidenceInterval95(values);
+  if (!ci) return null;
+  return {
+    ...ci,
+    low: Math.max(low, ci.low),
+    high: Math.min(high, ci.high),
+  };
+}
+
 // SUS-specific: interval clamped to the instrument's 0–100 bounds.
 export function susConfidenceInterval95(
   scores: number[],
 ): ConfidenceInterval | null {
-  const ci = confidenceInterval95(scores);
-  if (!ci) return null;
-  return {
-    ...ci,
-    low: Math.max(0, ci.low),
-    high: Math.min(100, ci.high),
-  };
+  return boundedInterval95(scores, 0, 100);
 }
 
 // True when every value is the same: a side with no spread. A plain mean

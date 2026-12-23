@@ -60,3 +60,19 @@ describe("time in the analytics of a study", () => {
     expect(computeAnalytics(template, [session(result("find", null, "success"))]).timeEfficiency[0].avgActions).toBe(4);
   });
 });
+
+describe("questionnaires in the analytics of a study", () => {
+  it("has none for a template and sessions without the fields", () => {
+    expect(computeAnalytics(template, [session(result("find", 20, "success"))]).questionnaires).toEqual([]);
+  });
+
+  it("summarizes what the template asks over the sessions", () => {
+    const asking = { ...template, instruments: ["sus", "nasa_tlx"] } as TemplateWithRelations;
+    const answered = {
+      ...session(result("find", 20, "success")),
+      instrument_answers: [1, 2, 3, 4, 5, 6].map((n) => ({ instrument: "nasa_tlx", item_number: n, score: 40 })),
+    } as unknown as TestSessionWithRelations;
+    const [row] = computeAnalytics(asking, [answered]).questionnaires;
+    expect(row).toMatchObject({ key: "nasa_tlx", n: 1, mean: 40 });
+  });
+});

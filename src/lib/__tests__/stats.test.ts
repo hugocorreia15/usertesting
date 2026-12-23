@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  boundedInterval95,
   mean,
   sampleSd,
   tCritical95,
@@ -78,6 +79,19 @@ describe("susConfidenceInterval95", () => {
     const ci = susConfidenceInterval95([2.5, 30]);
     expect(ci!.low).toBe(0);
     expect(ci!.high).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("boundedInterval95", () => {
+  it("stays inside the bounds it is given", () => {
+    const ci = boundedInterval95([1, 5], 1, 5)!;
+    expect([ci.low, ci.high]).toEqual([1, 5]);
+    expect(ci.mean).toBe(3);
+    expect(ci.n).toBe(2);
+  });
+
+  it("has nothing to say about one value", () => {
+    expect(boundedInterval95([4], 1, 5)).toBeNull();
   });
 });
 

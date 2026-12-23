@@ -1,14 +1,26 @@
-// The closing questionnaires of a session, in the order they are asked. The
-// participant's link and the evaluator's cockpit read the same queue.
+// The closing questionnaires of a session, in the order they are asked (the
+// participant's link and the evaluator's cockpit read the same queue), and
+// their scores across the sessions of a study.
 
-import { customKey, earlierVersions, toInstrumentDef } from "@/lib/custom-instruments";
+import {
+  customKey,
+  describeScoring,
+  earlierVersions,
+  scoreCustom,
+  scoreRange,
+  toInstrumentDef,
+  type ScoreRange,
+} from "@/lib/custom-instruments";
 import {
   INSTRUMENTS,
+  scoreTlx,
+  scoreUeqS,
   type InstrumentAnswerRow,
   type InstrumentDef,
   type InstrumentKey,
 } from "@/lib/instruments";
-import type { CustomInstrument } from "@/types/database";
+import { boundedInterval95, mean, type ConfidenceInterval } from "@/lib/stats";
+import type { CustomInstrument, QuestionnaireScoring } from "@/types/database";
 
 /**
  * Takes every version, archived included. NASA-TLX and UEQ-S in the template's
@@ -68,4 +80,146 @@ export function submitFailure(error: unknown): SubmitFailure {
   if (message === "questionnaire changed") return "changed";
   if (message === "questionnaire removed" || code === "23503") return "gone";
   return "failed";
+}
+
+export interface QuestionnaireScorer {
+  key: string;
+  name: string;
+  own: boolean;
+  /** Archived, and a later version replaced it. */
+  earlierVersion: boolean;
+  /** Archived, and nothing replaced it. */
+  noLongerAsked: boolean;
+  scoring: QuestionnaireScoring;
+  range: ScoreRange;
+  scoreLabel: string;
+  /** Null unless the rows hold an answer to every item. */
+  score(
+    rows: readonly InstrumentAnswerRow[],
+  ): { overall: number; subscales: { name: string; score: number }[] } | null;
+}
+
+const STANDARD: Record<
+  InstrumentKey,
+  Pick<QuestionnaireScorer, "name" | "range" | "scoreLabel" | "score">
+> = {
+  nasa_tlx: {
+    name: "NASA-TLX",
+    range: { low: 0, high: 100 },
+    scoreLabel: "Raw TLX, 0 to 100",
+    score: (rows) => {
+      const tlx = scoreTlx([...rows]);
+      return (
+        tlx && {
+          overall: tlx.overall,
+          subscales: tlx.subscales.map((s) => ({ name: s.label, score: s.score })),
+        }
+      );
+    },
+  },
+  ueq_s: {
+    name: "UEQ-S",
+    range: { low: -3, high: 3 },
+    scoreLabel: "average, -3 to +3",
+    score: (rows) => {
+      const ueq = scoreUeqS([...rows]);
+      return (
+        ueq && {
+          overall: ueq.overall,
+          subscales: [
+            { name: "Pragmatic quality", score: ueq.pragmatic },
+            { name: "Hedonic quality", score: ueq.hedonic },
+          ],
+        }
+      );
+    },
+  },
+};
+
+function ownScorer(c: CustomInstrument): QuestionnaireScorer {
+  return {
+    key: customKey(c.id),
+    name: c.name,
+    own: true,
+    earlierVersion: !!c.archived_at && c.superseded_by != null,
+    noLongerAsked: !!c.archived_at && c.superseded_by == null,
+    scoring: c.scoring,
+    range: scoreRange(c, c.items.length),
+    scoreLabel: describeScoring(c, c.items.length),
+    score: (rows) => scoreCustom(c, rows),
+  };
+}
+
+/**
+ * The questionnaires a study's results list: NASA-TLX and UEQ-S when the
+ * template asks them or `rows`, the answers of all its sessions, hold them;
+ * then each own version that is active or answered. An active one is followed
+ * by its earlier versions, and the rest of the archived ones come last.
+ */
+export function scorersFor(
+  instruments: readonly string[] | null | undefined,
+  custom: readonly CustomInstrument[],
+  rows: readonly InstrumentAnswerRow[],
+): QuestionnaireScorer[] {
+  const answered = new Set(rows.map((r) => r.instrument));
+  const standard = (Object.keys(STANDARD) as InstrumentKey[])
+    .filter((key) => instruments?.includes(key) || answered.has(key))
+    .map((key) => ({
+      key,
+      own: false,
+      earlierVersion: false,
+      noLongerAsked: false,
+      scoring: "mean" as const,
+      ...STANDARD[key],
+    }));
+
+  const inOrder = [...custom].sort(
+    (a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at),
+  );
+  const chains = inOrder
+    .filter((c) => !c.archived_at)
+    .flatMap((c) => [c, ...earlierVersions(c.id, inOrder)]);
+  const own = [...new Set([...chains, ...inOrder])].filter(
+    (c) => !c.archived_at || answered.has(customKey(c.id)),
+  );
+
+  return [...standard, ...own.map(ownScorer)];
+}
+
+export interface QuestionnaireSummary {
+  key: string;
+  name: string;
+  own: boolean;
+  earlierVersion: boolean;
+  noLongerAsked: boolean;
+  scoring: QuestionnaireScoring;
+  /** The sessions that answered every item. */
+  n: number;
+  mean: number | null;
+  ci: ConfidenceInterval | null;
+  range: ScoreRange;
+  scoreLabel: string;
+  subscales: { name: string; mean: number }[];
+}
+
+/** One row per scorer. A session that answered two versions counts once in each. */
+export function summarizeQuestionnaires(
+  scorers: readonly QuestionnaireScorer[],
+  sessions: readonly { instrument_answers?: readonly InstrumentAnswerRow[] | null }[],
+): QuestionnaireSummary[] {
+  return scorers.map(({ score, ...questionnaire }) => {
+    const scores = sessions.flatMap((s) => score(s.instrument_answers ?? []) ?? []);
+    const overall = scores.map((s) => s.overall);
+    return {
+      ...questionnaire,
+      n: scores.length,
+      mean: overall.length > 0 ? mean(overall) : null,
+      ci: boundedInterval95(overall, questionnaire.range.low, questionnaire.range.high),
+      // Every score of one questionnaire has the same subscales, in the same order.
+      subscales: (scores[0]?.subscales ?? []).map(({ name }, i) => ({
+        name,
+        mean: mean(scores.map((s) => s.subscales[i].score)),
+      })),
+    };
+  });
 }
