@@ -226,13 +226,6 @@ CREATE OR REPLACE FUNCTION guard_custom_instrument() RETURNS trigger
   SET search_path = public AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    -- A statement that deletes an answered questionnaire and inserts another
-    -- under its id passes the foreign key, which looks when the statement ends.
-    -- RESTRICT would look at once, but it could also stop a deletion that
-    -- cascades through both tables.
-    IF EXISTS (SELECT 1 FROM instrument_answers WHERE custom_instrument_id = NEW.id) THEN
-      RAISE EXCEPTION 'this questionnaire id already has answers' USING ERRCODE = 'check_violation';
-    END IF;
     -- Random, so that an id used again does not come with a revision that was on
     -- somebody's screen before. The largest int is 147 million edits further.
     NEW.revision := 1 + floor(random() * 2000000000)::int;
@@ -270,9 +263,32 @@ CREATE TRIGGER trg_guard_custom_instrument
   BEFORE INSERT OR UPDATE ON custom_instruments
   FOR EACH ROW EXECUTE FUNCTION guard_custom_instrument();
 
+-- A statement that deletes an answered questionnaire and inserts another under
+-- its id passes the foreign key, which looks when the statement ends. RESTRICT
+-- would look at once, but it could also stop a deletion that cascades through
+-- both tables.
+--
+-- AFTER, and not in the guard above: a BEFORE trigger runs ahead of the row-level
+-- policies and the primary key, so its message would tell a stranger who knows an
+-- id that somebody has answered. Here both have already refused them.
+CREATE OR REPLACE FUNCTION refuse_answered_instrument_id() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = public AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM instrument_answers WHERE custom_instrument_id = NEW.id) THEN
+    RAISE EXCEPTION 'this questionnaire id already has answers' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END $$;
+
+CREATE TRIGGER trg_refuse_answered_instrument_id
+  AFTER INSERT ON custom_instruments
+  FOR EACH ROW EXECUTE FUNCTION refuse_answered_instrument_id();
+
 -- Triggers run them whoever writes. Nobody calls them.
 REVOKE ALL ON FUNCTION check_custom_instrument_answer() FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION guard_custom_instrument() FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION refuse_answered_instrument_id() FROM public, anon, authenticated;
 
 -- A questionnaire is part of the protocol an instructor approves (050).
 CREATE TRIGGER trg_invalidate_approval_custom_instruments

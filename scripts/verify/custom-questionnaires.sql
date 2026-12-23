@@ -419,7 +419,7 @@ BEGIN
            WHERE p.pronamespace = 'public'::regnamespace
              AND p.proname IN ('template_protocol_snapshot', 'template_answer_counts',
                                'custom_instrument_items_valid', 'guard_custom_instrument',
-                               'check_custom_instrument_answer')
+                               'refuse_answered_instrument_id', 'check_custom_instrument_answer')
              AND has_function_privilege(w.who, p.oid, 'EXECUTE')) f;
   PERFORM pg_temp.expect(31, 'nobody calls the snapshot, and without an account nobody calls the counts', got,
     ARRAY['custom_instrument_items_valid authenticated', 'template_answer_counts authenticated']);
@@ -506,6 +506,17 @@ BEGIN
   PERFORM pg_temp.expect(34, 'a stranger adds, changes and removes nothing in a private template', got,
     ARRAY['new row violates row-level security policy for table "custom_instruments"',
           'rows=0', 'rows=0']);
+
+  -- ── 35. nor learn whether one has answers ─────────────────
+  -- Under the id of an answered questionnaire, first into A's template and then
+  -- into one B may use. The policy refuses the first (42501) and the primary key
+  -- the second (23505), as they would for an id without answers.
+  got := ARRAY[
+    pg_temp.attempt(format('SELECT pg_temp.make(%L, %L, pg_temp.items(2))', pg_temp.fx('main'), pg_temp.fx('tpl'))),
+    pg_temp.attempt(format('SELECT pg_temp.make(%L, %L, pg_temp.items(2))', pg_temp.fx('main'), pg_temp.fx('class')))];
+  PERFORM pg_temp.expect(35, 'a stranger who knows an id does not learn that it has answers', got,
+    ARRAY['new row violates row-level security policy for table "custom_instruments"',
+          'custom_instruments_pkey']);
 END $private$;
 
 RESET ROLE;
@@ -528,9 +539,9 @@ BEGIN
           'rows=0', 'rows=0']);
 END $public$;
 
--- ── 9 once more, as A signed in ─────────────────────────────
+-- ── 9 and 29 once more, as A signed in ──────────────────────
 -- A may write the questionnaire but did not run these sessions, so A cannot see
--- a single answer. The trigger has to see them all the same.
+-- a single answer. The triggers have to see them all the same.
 DO $owner$
 DECLARE got text[];
 BEGIN
@@ -544,6 +555,13 @@ BEGIN
    WHERE seq = 9 AND outcome = 'PASS'
      AND got IS DISTINCT FROM ARRAY['0',
        'Somebody has just answered "ZZ paying for a ticket". Save again to keep your change as a new version.'];
+
+  got := ARRAY[pg_temp.attempt(format(
+    'WITH gone AS (DELETE FROM custom_instruments WHERE id = %L RETURNING id)
+     SELECT pg_temp.make(id, %L, pg_temp.items(4)) FROM gone', pg_temp.fx('main'), pg_temp.fx('tpl')))];
+  UPDATE _result SET outcome = 'FAIL', detail = 'as its owner, signed in, got ' || got::text
+   WHERE seq = 29 AND outcome = 'PASS'
+     AND got IS DISTINCT FROM ARRAY['this questionnaire id already has answers'];
 END $owner$;
 
 -- ── as the people who may use the template ──────────────────
