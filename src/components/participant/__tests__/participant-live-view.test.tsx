@@ -437,6 +437,7 @@ describe("the closing questionnaires", () => {
     await settle();
     expect(closing.toast.mock.calls.map(([text]) => text)).toEqual([NOT_SAVED]);
     expect(pressed()).toBe(items);
+    expect(screen.getAllByRole("button").some((b) => b.matches(":disabled"))).toBe(false);
 
     submit();
     await settle();
@@ -479,6 +480,10 @@ describe("the closing questionnaires", () => {
     expect(mock).toHaveBeenCalledTimes(1);
     expect(submitButton().textContent).toBe("Submitting...");
     expect(submitButton().disabled).toBe(true);
+    // What is on its way can't be changed: a new tap would show and not be saved.
+    const fields = () => screen.queryAllByRole(instruments[0] === "nasa_tlx" ? "slider" : "button", { name: /^(?!Submit)/ });
+    expect(fields().length).toBeGreaterThan(0);
+    expect(fields().every((f) => f.matches(":disabled"))).toBe(true);
     expect(thanked()).toBe(false);
     await reply.saved();
     expect(thanked()).toBe(true);

@@ -327,10 +327,9 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
 
     if (step === "sus") {
       return withNotice(
-        <SusQuestionnaire
-          onSubmit={handleSusSubmit}
-          submitting={susSending}
-        />
+        <LockedWhile sending={susSending}>
+          <SusQuestionnaire onSubmit={handleSusSubmit} submitting={susSending} />
+        </LockedWhile>
       );
     }
 
@@ -754,6 +753,15 @@ function QuestionField({
 
 // ── The questionnaires after SUS, one at a time ──
 
+/** An answer changed while they are being sent would show on the screen and not be saved. */
+function LockedWhile({ sending, children }: { sending: boolean; children: ReactNode }) {
+  return (
+    <fieldset disabled={sending} className="min-w-0">
+      {children}
+    </fieldset>
+  );
+}
+
 /** A form starts empty when this changes, so no tap is sent under other wording. */
 const formKey = (def: InstrumentDef) => `${def.key}:${def.revision ?? 0}`;
 
@@ -839,13 +847,15 @@ function ClosingQuestionnaires({
   };
 
   return (
-    <InstrumentForm
-      key={formKey(def)}
-      def={def}
-      submitting={!!sending}
-      onSubmit={submit}
-      onValuesChange={() => setTouched({ key: def.key, form: formKey(def) })}
-    />
+    <LockedWhile sending={!!sending}>
+      <InstrumentForm
+        key={formKey(def)}
+        def={def}
+        submitting={!!sending}
+        onSubmit={submit}
+        onValuesChange={() => setTouched({ key: def.key, form: formKey(def) })}
+      />
+    </LockedWhile>
   );
 }
 
