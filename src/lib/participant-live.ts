@@ -9,12 +9,13 @@
 // back into the shape the participant view has always consumed.
 
 import type { TaskQuestion } from "@/types";
+import type { CustomInstrument } from "@/types/database";
 
 import {
   administersSus,
-  instrumentsComplete,
   type InstrumentAnswerRow,
 } from "./instruments";
+import { administeredDefs, nextDef } from "./questionnaires";
 export interface ParticipantLiveTaskResult {
   id: string;
   sort_order: number;
@@ -52,6 +53,8 @@ export interface ParticipantLiveSession {
   }[];
   templates: {
     instruments: string[] | null;
+    /** Every version, archived included. Missing when read before migration 072. */
+    custom_instruments?: CustomInstrument[];
     template_questions: {
       id: string;
       question_text: string;
@@ -195,6 +198,8 @@ export function closingStepsComplete(s: {
    */
   hasPendingTask: boolean;
   instruments: readonly string[] | null | undefined;
+  /** Every version of the template's own questionnaires, archived included. */
+  customInstruments?: readonly CustomInstrument[] | null;
   interviewQuestions: readonly { id: string }[];
   interviewAnswers: readonly { question_id: string; answer_text: string | null }[];
   susAnswerCount: number;
@@ -218,11 +223,12 @@ export function closingStepsComplete(s: {
       // The participant treats SUS as done once any answer is stored, because
       // all ten are written together. Matching that is the point.
       susAnswered: s.susAnswerCount > 0,
-      // instrumentsComplete passes over keys it does not know, SUS included,
-      // so this asks only about the extra questionnaires.
-      hasNextInstrument: !instrumentsComplete(
-        [...(s.instruments ?? [])],
-        [...s.instrumentAnswers],
+      // The queue leaves out SUS and keys it does not know, so this asks only
+      // about the other questionnaires.
+      hasNextInstrument: !!nextDef(
+        administeredDefs(s.instruments, s.customInstruments),
+        s.instrumentAnswers,
+        new Set(),
       ),
     }) === "thank-you"
   );
