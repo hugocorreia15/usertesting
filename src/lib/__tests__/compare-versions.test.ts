@@ -1433,11 +1433,11 @@ describe("own questionnaires", () => {
     few: [],
   };
 
-  it("says both versions asked it, and where each score is", () => {
+  it("says both templates have it now, and that only SUS, NASA-TLX and UEQ-S are compared", () => {
     const result = compared([own("q1")], [own("q2")]);
     expect(result).toEqual([{ name: CONFIDENCE, asked: "same" }]);
     expect(noticeLines(quiet, [], result)).toEqual([
-      `"${CONFIDENCE}" was asked in both versions, but a questionnaire you wrote is not compared here. Analytics shows its score for each version.`,
+      `"${CONFIDENCE}" is in both templates as they are now, but only SUS, NASA-TLX and UEQ-S are compared here. Analytics shows its scores.`,
     ]);
   });
 
@@ -1445,7 +1445,20 @@ describe("own questionnaires", () => {
     const result = compared([own("q1")], [own("q2", { high_anchor: "Completely agree" })]);
     expect(result).toEqual([{ name: CONFIDENCE, asked: "different" }]);
     expect(noticeLines(quiet, [], result)).toEqual([
-      `"${CONFIDENCE}" is not the same in both versions, so its scores cannot be compared.`,
+      `"${CONFIDENCE}" is not the same in the two templates as they are now, so its scores cannot be compared.`,
+    ]);
+  });
+
+  const items = own("q").items;
+  it.each<[string, Partial<CustomInstrument>]>([
+    ["instructions", { instructions: "Think of the last ticket you bought." }],
+    ["language", { language: "pt" }],
+    ["item text", { items: [{ ...items[0], text: "Another statement" }, items[1]] }],
+    ["scoring", { scoring: "sum" }],
+    ["reversed item", { items: [{ ...items[0], reversed: true }, items[1]] }],
+  ])("says it is not the same when the %s changed", (_, fields) => {
+    expect(compared([own("q1")], [own("q2", fields)])).toEqual([
+      { name: CONFIDENCE, asked: "different" },
     ]);
   });
 
@@ -1455,14 +1468,14 @@ describe("own questionnaires", () => {
     ]);
   });
 
-  it("names the one version that asked it", () => {
+  it("names the one template that has it", () => {
     expect(compared([own("q1")], [])).toEqual([{ name: CONFIDENCE, asked: "before" }]);
     expect(compared(undefined, [own("q2")])).toEqual([{ name: CONFIDENCE, asked: "after" }]);
     expect(noticeLines(quiet, [], compared([own("q1")], undefined))).toEqual([
-      `"${CONFIDENCE}" was asked only in Before, so it is not compared.`,
+      `"${CONFIDENCE}" is only in the Before template as it is now, so it is not compared.`,
     ]);
     expect(noticeLines(quiet, [], compared([], [own("q2")]))).toEqual([
-      `"${CONFIDENCE}" was asked only in After, so it is not compared.`,
+      `"${CONFIDENCE}" is only in the After template as it is now, so it is not compared.`,
     ]);
   });
 
@@ -1488,6 +1501,54 @@ describe("own questionnaires", () => {
     ]);
   });
 
+  it("pairs an unchanged one first among several of the same name, whatever the order", () => {
+    const five = (id: string, sort_order: number) => own(id, { sort_order });
+    const seven = (id: string, sort_order: number) => own(id, { sort_order, scale_max: 7 });
+    expect(compared([five("a", 1), seven("b", 2)], [seven("c", 1), five("d", 2)])).toEqual([
+      { name: CONFIDENCE, asked: "same" },
+      { name: CONFIDENCE, asked: "same" },
+    ]);
+    // The first of Before must not take the only unchanged one of the second.
+    expect(compared([seven("a", 1), five("b", 2)], [five("c", 1)])).toEqual([
+      { name: CONFIDENCE, asked: "before" },
+      { name: CONFIDENCE, asked: "same" },
+    ]);
+  });
+
+  it("tells names made of symbols apart", () => {
+    expect(compared([own("q1", { name: "★" })], [own("q2", { name: "☆" })])).toEqual([
+      { name: "★", asked: "before" },
+      { name: "☆", asked: "after" },
+    ]);
+  });
+
+  it("pairs a name with an empty key only with the very same trimmed name", () => {
+    // Combining marks alone are all dropped by taskNameKey.
+    const acute = "\u0301";
+    const circle = "\u20dd";
+    expect(taskNameKey(acute)).toBe("");
+    expect(taskNameKey(circle)).toBe("");
+    expect(compared([own("q1", { name: acute })], [own("q2", { name: circle })])).toEqual([
+      { name: acute, asked: "before" },
+      { name: circle, asked: "after" },
+    ]);
+    expect(compared([own("q1", { name: acute })], [own("q2", { name: ` ${acute} ` })])).toEqual([
+      { name: acute, asked: "same" },
+    ]);
+    expect(compared([own("q1", { name: "  " })], [own("q2", { name: acute })])).toEqual([
+      { name: "  ", asked: "before" },
+      { name: acute, asked: "after" },
+    ]);
+  });
+
+  it("gives without the third argument the lines it gave before", () => {
+    const notes: ComparisonNotes = { ...quiet, pilots: { before: 1, after: 0 } };
+    expect(noticeLines(notes, [{ name: "SUS", side: "after" }])).toEqual([
+      "1 pilot session in Before is left out, as on the Analytics page.",
+      "SUS was asked only in After, so it is not compared.",
+    ]);
+  });
+
   it("has nothing to say for templates without their own", () => {
     expect(compared(undefined, undefined)).toEqual([]);
     expect(compared([], [])).toEqual([]);
@@ -1505,7 +1566,7 @@ describe("own questionnaires", () => {
     ).toEqual([
       "1 pilot session in Before is left out, as on the Analytics page.",
       "SUS was asked only in After, so it is not compared.",
-      `"${CONFIDENCE}" was asked only in Before, so it is not compared.`,
+      `"${CONFIDENCE}" is only in the Before template as it is now, so it is not compared.`,
       "No completed sessions in After yet.",
     ]);
   });

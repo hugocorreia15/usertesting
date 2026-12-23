@@ -41,10 +41,7 @@ interface SessionRow {
 }
 
 /** By sort_order, then by id: sort_order is not unique, and pairing must not depend on row order. */
-function byPosition(
-  a: { id: string; sort_order: number },
-  b: { id: string; sort_order: number },
-): number {
+function byPosition(a: ComparableTask, b: ComparableTask): number {
   if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
@@ -89,7 +86,7 @@ export async function fetchComparisonSide(templateId: string): Promise<LoadedSid
       instruments: row.instruments ?? [],
       template_tasks: [...(row.template_tasks ?? [])].sort(byPosition),
       ...(row.custom_instruments && {
-        custom_instruments: activeOnly(row.custom_instruments).sort(byPosition),
+        custom_instruments: activeOnly(row.custom_instruments),
       }),
     },
     sessions: ((completed.data ?? []) as SessionRow[]).map((s) => ({

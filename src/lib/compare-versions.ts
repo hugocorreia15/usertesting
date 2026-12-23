@@ -655,17 +655,19 @@ export function compareQuestionnaires(
   return { rows, onlyOneSide };
 }
 
-/** A questionnaire the evaluator wrote, and how the two versions asked it. Never compared. */
+/** A questionnaire the evaluator wrote, and how the two templates have it now. Never compared. */
 export interface OwnQuestionnaire {
   name: string;
   asked: "same" | "different" | Side;
 }
 
 /**
- * The questionnaires the two templates wrote, paired by `taskNameKey` as tasks
- * are: each template has its own rows, so only the name links them. A pair is
+ * The questionnaires the two templates have now, paired by `taskNameKey` as
+ * tasks are: each template has its own rows, so only the name links them. A
+ * name with an empty key pairs only with the very same trimmed name. A pair is
  * the same when its wording and scoring are; name and source change neither.
- * In Before's order, then those only After has.
+ * Among several of one name, unchanged ones pair first, then the others in
+ * order. In Before's order, then those only After has.
  */
 export function ownQuestionnaires(
   before: ComparisonSide,
@@ -675,25 +677,39 @@ export function ownQuestionnaires(
     [...(side.template.custom_instruments ?? [])].sort(
       (a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id),
     );
+  const key = (q: CustomInstrument) => taskNameKey(q.name) || q.name.trim();
+  const unchanged = (a: CustomInstrument, b: CustomInstrument) =>
+    !definitionChanged(a, { ...b, name: a.name, source: a.source });
+
+  const first = inOrder(before);
   const unpaired = inOrder(after);
-  const own: OwnQuestionnaire[] = inOrder(before).map((a) => {
-    const at = unpaired.findIndex((b) => taskNameKey(b.name) === taskNameKey(a.name));
-    if (at < 0) return { name: a.name, asked: "before" };
-    const [b] = unpaired.splice(at, 1);
-    const changed = definitionChanged(a, { ...b, name: a.name, source: a.source });
-    return { name: a.name, asked: changed ? "different" : "same" };
-  });
-  return [...own, ...unpaired.map((b): OwnQuestionnaire => ({ name: b.name, asked: "after" }))];
+  const asked = new Map<CustomInstrument, "same" | "different">();
+  const pair = (verdict: "same" | "different", fits: typeof unchanged) => {
+    for (const a of first) {
+      if (asked.has(a)) continue;
+      const at = unpaired.findIndex((b) => key(a) === key(b) && fits(a, b));
+      if (at < 0) continue;
+      unpaired.splice(at, 1);
+      asked.set(a, verdict);
+    }
+  };
+  pair("same", unchanged);
+  pair("different", () => true);
+
+  return [
+    ...first.map((a): OwnQuestionnaire => ({ name: a.name, asked: asked.get(a) ?? "before" })),
+    ...unpaired.map((b): OwnQuestionnaire => ({ name: b.name, asked: "after" })),
+  ];
 }
 
 function ownLine({ name, asked }: OwnQuestionnaire): string {
   if (asked === "same") {
-    return `"${name}" was asked in both versions, but a questionnaire you wrote is not compared here. Analytics shows its score for each version.`;
+    return `"${name}" is in both templates as they are now, but only SUS, NASA-TLX and UEQ-S are compared here. Analytics shows its scores.`;
   }
   if (asked === "different") {
-    return `"${name}" is not the same in both versions, so its scores cannot be compared.`;
+    return `"${name}" is not the same in the two templates as they are now, so its scores cannot be compared.`;
   }
-  return `"${name}" was asked only in ${SIDE_NAMES[asked]}, so it is not compared.`;
+  return `"${name}" is only in the ${SIDE_NAMES[asked]} template as it is now, so it is not compared.`;
 }
 
 export interface ComparisonNotes {

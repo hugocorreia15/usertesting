@@ -227,7 +227,7 @@ describe("fetchComparisonSide", () => {
     });
   });
 
-  it("keeps the template's own questionnaires in force, by sort_order and then by id", async () => {
+  it("keeps the template's own questionnaires in force, and no archived one", async () => {
     const own = (id: string, sort_order: number, archived_at: string | null = null) => ({
       id,
       name: "Confidence with the ticket app",
@@ -242,7 +242,7 @@ describe("fetchComparisonSide", () => {
       own("q-a", 0),
     ];
     const side = await fetchComparisonSide("tpl-v1");
-    expect(side.template!.custom_instruments!.map((q) => q.id)).toEqual(["q-a", "q-b", "q-c"]);
+    expect(side.template!.custom_instruments!.map((q) => q.id)).toEqual(["q-c", "q-b", "q-a"]);
   });
 
   it("reads a template that comes back without the questionnaires field", async () => {

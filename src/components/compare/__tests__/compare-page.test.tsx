@@ -337,7 +337,7 @@ describe("the compare page", () => {
     state.search = { before: BEFORE, after: AFTER };
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     render(<Page />);
-    expect(screen.getAllByText(`"${name}" was asked only in Before, so it is not compared.`)).toHaveLength(3);
+    expect(screen.getAllByText(`"${name}" is only in the Before template as it is now, so it is not compared.`)).toHaveLength(3);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
     expect(screen.getByText("SUS before")).toBeTruthy();
