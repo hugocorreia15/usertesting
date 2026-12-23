@@ -90,7 +90,7 @@ const errorTypes = [
 ].map(([code, label], i) => ({ id: `te${i}`, template_id: TPL, code, label, created_at: T0 }));
 
 const fields = [
-  { id: "tf1", label: "How often they take the bus", field_type: "select" as const, options: ["Every day", "Every week", "Hardly ever"] },
+  { id: "tf1", label: "How often do you take the bus?", field_type: "select" as const, options: ["Every day", "Every week", "Hardly ever"] },
   { id: "tf2", label: "Phone", field_type: "select" as const, options: ["Android", "iPhone"] },
   { id: "tf3", label: "Has a transit card", field_type: "text" as const, options: null },
 ].map((f, i) => ({ ...f, template_id: TPL, rating_min: null, rating_max: null, sort_order: i, created_at: T0 }));
@@ -365,7 +365,8 @@ export const transitInvitation: Invitation = {
   task_order_strategy: "fixed",
   is_active: true,
   max_responses: 20,
-  response_count: 5,
+  // The first two of the six sessions; the other four came through ti2.
+  response_count: 2,
   created_at: T0,
   expires_at: null,
   templates: transitTemplate,
@@ -376,25 +377,25 @@ export const transitInvitation: Invitation = {
 const transitAcceptedAnswers: InvitationAcceptedAnswer[] = [
   { id: "ta1", answer: "Every day", cap: null, full_count: 0 },
   { id: "ta2", answer: "Hardly ever", cap: 3, full_count: 2 },
-].map((a) => ({ ...a, invitation_id: "ti2", field_id: "tf1", created_at: at(200) }));
+].map((a) => ({ ...a, invitation_id: "ti2", field_id: "tf1", created_at: at(140) }));
 
-/** A shared link that asks a question before joining. */
+/** A shared link that asks a question before joining, made after the second session. */
 export const transitScreenedInvitation: Invitation = {
   ...transitInvitation,
   id: "ti2",
   code: "screen01",
   max_responses: 12,
-  response_count: 7,
-  created_at: at(200),
+  response_count: 4,
+  created_at: at(140),
   screening_field_ids: ["tf1"],
   screened_out_count: 5,
   invitation_accepted_answers: transitAcceptedAnswers,
 };
 
-/** What invitation_answer_counts() answers for each link: seven places taken. */
+/** What invitation_answer_counts() answers for each link: four places taken. */
 export const transitAnswerCounts: Record<string, InvitationAnswerCount[]> = {
   ti2: [
-    { answer_id: "ta1", joined: 4 },
+    { answer_id: "ta1", joined: 1 },
     { answer_id: "ta2", joined: 3 },
   ],
 };
