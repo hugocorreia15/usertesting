@@ -1,4 +1,5 @@
-"""Makes the font files of the PDF exports, in src/assets/fonts.
+"""Makes the font files of the PDF exports, in src/assets/fonts, and puts their
+licence in public/fonts.
 
 jsPDF embeds static TrueType files. The site has Atkinson Hyperlegible Next as
 variable web fonts, cut in two by alphabet, so this takes one weight out of
@@ -22,6 +23,8 @@ from fontTools.varLib import instancer
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "node_modules/@fontsource-variable/atkinson-hyperlegible-next"
 OUT = ROOT / "src/assets/fonts"
+# Copied into every build, so that the licence is published with the fonts.
+PUBLISHED = ROOT / "public/fonts/OFL.txt"
 
 STYLES = [
     ("Regular", "normal", 400),
@@ -40,6 +43,12 @@ WANTED = [
     *range(0x2190, 0x2200),  # arrows
     0x2212, 0x2248, 0x2260, 0x2264, 0x2265, 0x3BC, 0x3C3,
 ]
+
+
+LICENCE = (
+    "This Font Software is licensed under the SIL Open Font License, Version 1.1. "
+    "This license is available with a FAQ at: https://openfontlicense.org"
+)
 
 
 def tabular_digits(font):
@@ -99,6 +108,9 @@ def main():
             }.get(record.nameID)
             if text:
                 record.string = text
+        # The web fonts leave out what the licence says about itself.
+        for windows in [r for r in font["name"].names if r.nameID == 14]:
+            font["name"].setName(LICENCE, 13, windows.platformID, windows.platEncID, windows.langID)
         # The same bytes from the same source, whenever it runs.
         font.recalcTimestamp = False
         source = TTFont(PACKAGE / f"files/atkinson-hyperlegible-next-latin-wght-{style}.woff2")["head"]
@@ -106,7 +118,8 @@ def main():
         path = OUT / f"{full}.ttf"
         font.save(path)
         print(f"{path.relative_to(ROOT)}: {len(font.getBestCmap())} characters, {path.stat().st_size} bytes")
-    shutil.copyfile(PACKAGE / "LICENSE", OUT / "OFL.txt")
+    PUBLISHED.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(PACKAGE / "LICENSE", PUBLISHED)
 
 
 if __name__ == "__main__":
