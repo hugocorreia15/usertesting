@@ -1,4 +1,5 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { activeOnly } from "@/lib/active-protocol";
 import { supabase } from "@/lib/supabase";
 import type {
   ComparableResult,
@@ -6,10 +7,15 @@ import type {
   ComparableTask,
   ComparisonSide,
 } from "@/lib/compare-versions";
+import type { CustomInstrument } from "@/types/database";
 import type { InstrumentAnswerRow } from "@/lib/instruments";
 
-/** The template and only the columns comparing needs. Practice tasks come too; matching drops them. */
-const TEMPLATE_COLUMNS = "id, name, instruments, template_tasks(id, name, sort_order, is_practice)";
+/**
+ * The template and only what comparing needs. Practice tasks come too; matching drops them.
+ * Its own questionnaires come whole, so their wording and scoring can be told apart.
+ */
+const TEMPLATE_COLUMNS =
+  "id, name, instruments, template_tasks(id, name, sort_order, is_practice), custom_instruments(*)";
 
 /** What `SESSION_WITH_RELATIONS` in use-sessions.ts embeds, narrowed to the columns comparing reads. */
 const SESSION_COLUMNS =
@@ -23,6 +29,7 @@ interface TemplateRow {
   name: string;
   instruments: string[] | null;
   template_tasks: ComparableTask[] | null;
+  custom_instruments?: CustomInstrument[] | null;
 }
 
 interface SessionRow {
@@ -34,7 +41,10 @@ interface SessionRow {
 }
 
 /** By sort_order, then by id: sort_order is not unique, and pairing must not depend on row order. */
-function byPosition(a: ComparableTask, b: ComparableTask): number {
+function byPosition(
+  a: { id: string; sort_order: number },
+  b: { id: string; sort_order: number },
+): number {
   if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
@@ -78,6 +88,9 @@ export async function fetchComparisonSide(templateId: string): Promise<LoadedSid
       name: row.name,
       instruments: row.instruments ?? [],
       template_tasks: [...(row.template_tasks ?? [])].sort(byPosition),
+      ...(row.custom_instruments && {
+        custom_instruments: activeOnly(row.custom_instruments).sort(byPosition),
+      }),
     },
     sessions: ((completed.data ?? []) as SessionRow[]).map((s) => ({
       id: s.id,

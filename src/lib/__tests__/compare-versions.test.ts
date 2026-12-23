@@ -11,6 +11,7 @@ import {
   MEASURES,
   MIN_PER_SIDE,
   noticeLines,
+  ownQuestionnaires,
   readingText,
   readInterval,
   taskNameKey,
@@ -25,6 +26,7 @@ import {
   type TaskMatch,
   type TaskPair,
 } from "../compare-versions";
+import { customKey, emptyDefinition } from "../custom-instruments";
 import { toCsv, type ExportTable } from "../export-data";
 import type { InstrumentAnswerRow } from "../instruments";
 import {
@@ -35,6 +37,7 @@ import {
 import { calculateSusScore } from "../sus";
 import { computeAnalytics } from "@/hooks/use-analytics";
 import type { TemplateWithRelations, TestSessionWithRelations } from "@/types";
+import type { CustomInstrument } from "@/types/database";
 
 // Invented transit ticket app, v1 (Before) and v2 (After). The two sides use
 // different sort_order values on purpose, so a match by position would fail.
@@ -1393,6 +1396,138 @@ describe("noticeLines", () => {
       "NASA-TLX was asked only in After, so it is not compared.",
       "Fewer than 5 completed sessions in Before, so the intervals are wide.",
     ]);
+  });
+});
+
+describe("own questionnaires", () => {
+  const CONFIDENCE = "Confidence with the ticket app";
+
+  function own(id: string, fields: Partial<CustomInstrument> = {}): CustomInstrument {
+    const base = emptyDefinition("en");
+    return {
+      ...base,
+      name: CONFIDENCE,
+      items: base.items.map((item) => ({ ...item, text: `Statement ${item.number}` })),
+      id,
+      template_id: "v1",
+      sort_order: 0,
+      revision: 1,
+      archived_at: null,
+      superseded_by: null,
+      created_at: "2026-01-01T00:00:00Z",
+      ...fields,
+    };
+  }
+
+  function asking(id: string, list?: CustomInstrument[], sessions: ComparableSession[] = []) {
+    return side({ ...template(id, ["sus"]), custom_instruments: list }, sessions);
+  }
+
+  const compared = (before?: CustomInstrument[], after?: CustomInstrument[]) =>
+    ownQuestionnaires(asking("v1", before), asking("v2", after));
+
+  const quiet: ComparisonNotes = {
+    sessions: { before: 8, after: 8 },
+    pilots: { before: 0, after: 0 },
+    sharedParticipants: 0,
+    few: [],
+  };
+
+  it("says both versions asked it, and where each score is", () => {
+    const result = compared([own("q1")], [own("q2")]);
+    expect(result).toEqual([{ name: CONFIDENCE, asked: "same" }]);
+    expect(noticeLines(quiet, [], result)).toEqual([
+      `"${CONFIDENCE}" was asked in both versions, but a questionnaire you wrote is not compared here. Analytics shows its score for each version.`,
+    ]);
+  });
+
+  it("says it is not the same when an end label changed", () => {
+    const result = compared([own("q1")], [own("q2", { high_anchor: "Completely agree" })]);
+    expect(result).toEqual([{ name: CONFIDENCE, asked: "different" }]);
+    expect(noticeLines(quiet, [], result)).toEqual([
+      `"${CONFIDENCE}" is not the same in both versions, so its scores cannot be compared.`,
+    ]);
+  });
+
+  it("reads a changed source as the same questionnaire", () => {
+    expect(compared([own("q1")], [own("q2", { source: "Adapted by the team" })])).toEqual([
+      { name: CONFIDENCE, asked: "same" },
+    ]);
+  });
+
+  it("names the one version that asked it", () => {
+    expect(compared([own("q1")], [])).toEqual([{ name: CONFIDENCE, asked: "before" }]);
+    expect(compared(undefined, [own("q2")])).toEqual([{ name: CONFIDENCE, asked: "after" }]);
+    expect(noticeLines(quiet, [], compared([own("q1")], undefined))).toEqual([
+      `"${CONFIDENCE}" was asked only in Before, so it is not compared.`,
+    ]);
+    expect(noticeLines(quiet, [], compared([], [own("q2")]))).toEqual([
+      `"${CONFIDENCE}" was asked only in After, so it is not compared.`,
+    ]);
+  });
+
+  it("pairs names that differ only in case, accents or spaces, under Before's name", () => {
+    expect(
+      compared(
+        [own("q1", { name: "Confiança no bilhete" })],
+        [own("q2", { name: "  confianca  NO Bilhete " })],
+      ),
+    ).toEqual([{ name: "Confiança no bilhete", asked: "same" }]);
+  });
+
+  it("pairs one of two with the same name, by sort_order, and leaves the other one-sided", () => {
+    const second = own("q-second", { sort_order: 2, scale_max: 7 });
+    const first = own("q-first", { sort_order: 1 });
+    expect(compared([second, first], [own("q2")])).toEqual([
+      { name: CONFIDENCE, asked: "same" },
+      { name: CONFIDENCE, asked: "before" },
+    ]);
+    expect(compared([own("q1")], [second, first])).toEqual([
+      { name: CONFIDENCE, asked: "same" },
+      { name: CONFIDENCE, asked: "after" },
+    ]);
+  });
+
+  it("has nothing to say for templates without their own", () => {
+    expect(compared(undefined, undefined)).toEqual([]);
+    expect(compared([], [])).toEqual([]);
+  });
+
+  it("puts its lines right after the one-sided SUS, NASA-TLX and UEQ-S ones", () => {
+    const notes: ComparisonNotes = {
+      ...quiet,
+      pilots: { before: 1, after: 0 },
+      sessions: { before: 8, after: 0 },
+      few: ["after"],
+    };
+    expect(
+      noticeLines(notes, [{ name: "SUS", side: "after" }], [{ name: CONFIDENCE, asked: "before" }]),
+    ).toEqual([
+      "1 pilot session in Before is left out, as on the Analytics page.",
+      "SUS was asked only in After, so it is not compared.",
+      `"${CONFIDENCE}" was asked only in Before, so it is not compared.`,
+      "No completed sessions in After yet.",
+    ]);
+  });
+
+  it("adds no row to the questionnaires compared, and nothing to the CSV", () => {
+    const answered = (prefix: string, id: string, scores: number[]) =>
+      susSessions(prefix, scores).map((s) => ({
+        ...s,
+        instrument_answers: [1, 2].map((n) => ({ instrument: customKey(id), item_number: n, score: 4 })),
+      }));
+    const before = asking("v1", [own("q1")], answered("b", "q1", SUS_BEFORE));
+    const after = asking("v2", [own("q2")], answered("a", "q2", SUS_AFTER));
+    const plainBefore = asking("v1", undefined, susSessions("b", SUS_BEFORE));
+    const plainAfter = asking("v2", undefined, susSessions("a", SUS_AFTER));
+
+    expect(compareQuestionnaires(before, after)).toEqual(
+      compareQuestionnaires(plainBefore, plainAfter),
+    );
+    const match = matchTasks([], []);
+    expect(toCsv(comparisonTable(before, after, match))).toBe(
+      toCsv(comparisonTable(plainBefore, plainAfter, match)),
+    );
   });
 });
 

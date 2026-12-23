@@ -1,6 +1,7 @@
 // Comparing two versions of a design, each tested as its own template.
 // Everything here is pure: the page only renders what these functions return.
 
+import { definitionChanged } from "@/lib/custom-instruments";
 import type { Cell, ExportTable } from "@/lib/export-data";
 import {
   administersSus,
@@ -22,6 +23,7 @@ import {
   type ConfidenceInterval,
 } from "@/lib/stats";
 import { calculateSusScore } from "@/lib/sus";
+import type { CustomInstrument } from "@/types/database";
 
 export type Side = "before" | "after";
 
@@ -523,6 +525,8 @@ export interface ComparableTemplate {
   name: string;
   instruments: string[];
   template_tasks: ComparableTask[];
+  /** The questionnaires the evaluator wrote that are in force. */
+  custom_instruments?: CustomInstrument[];
 }
 
 /** One version: its template, completed sessions that are not pilots, and how many pilots were left out. */
@@ -651,6 +655,47 @@ export function compareQuestionnaires(
   return { rows, onlyOneSide };
 }
 
+/** A questionnaire the evaluator wrote, and how the two versions asked it. Never compared. */
+export interface OwnQuestionnaire {
+  name: string;
+  asked: "same" | "different" | Side;
+}
+
+/**
+ * The questionnaires the two templates wrote, paired by `taskNameKey` as tasks
+ * are: each template has its own rows, so only the name links them. A pair is
+ * the same when its wording and scoring are; name and source change neither.
+ * In Before's order, then those only After has.
+ */
+export function ownQuestionnaires(
+  before: ComparisonSide,
+  after: ComparisonSide,
+): OwnQuestionnaire[] {
+  const inOrder = (side: ComparisonSide) =>
+    [...(side.template.custom_instruments ?? [])].sort(
+      (a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id),
+    );
+  const unpaired = inOrder(after);
+  const own: OwnQuestionnaire[] = inOrder(before).map((a) => {
+    const at = unpaired.findIndex((b) => taskNameKey(b.name) === taskNameKey(a.name));
+    if (at < 0) return { name: a.name, asked: "before" };
+    const [b] = unpaired.splice(at, 1);
+    const changed = definitionChanged(a, { ...b, name: a.name, source: a.source });
+    return { name: a.name, asked: changed ? "different" : "same" };
+  });
+  return [...own, ...unpaired.map((b): OwnQuestionnaire => ({ name: b.name, asked: "after" }))];
+}
+
+function ownLine({ name, asked }: OwnQuestionnaire): string {
+  if (asked === "same") {
+    return `"${name}" was asked in both versions, but a questionnaire you wrote is not compared here. Analytics shows its score for each version.`;
+  }
+  if (asked === "different") {
+    return `"${name}" is not the same in both versions, so its scores cannot be compared.`;
+  }
+  return `"${name}" was asked only in ${SIDE_NAMES[asked]}, so it is not compared.`;
+}
+
 export interface ComparisonNotes {
   /** Completed sessions that are not pilots. */
   sessions: Record<Side, number>;
@@ -681,12 +726,13 @@ export function comparisonNotes(
 /**
  * One line per thing worth knowing, in this order: pilot sessions left out,
  * participants recorded in both versions, questionnaires asked in one
- * version, then sides with no or few sessions. A side with no sessions says
+ * version, the evaluator's own questionnaires, then sides with no or few sessions. A side with no sessions says
  * so in place of the few line.
  */
 export function noticeLines(
   notes: ComparisonNotes,
   onlyOneSide: OneSided[],
+  own: OwnQuestionnaire[] = [],
 ): string[] {
   const lines: string[] = [];
   for (const side of SIDES) {
@@ -710,6 +756,7 @@ export function noticeLines(
       `${q.name} was asked only in ${SIDE_NAMES[q.side]}, so it is not compared.`,
     );
   }
+  lines.push(...own.map(ownLine));
   for (const side of SIDES) {
     if (notes.sessions[side] === 0) {
       lines.push(`No completed sessions in ${SIDE_NAMES[side]} yet.`);

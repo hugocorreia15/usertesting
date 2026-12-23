@@ -110,6 +110,7 @@ vi.mock("@/components/ui/select", async () => {
 });
 
 import { useComparisonSide } from "@/hooks/use-version-comparison";
+import { emptyDefinition } from "@/lib/custom-instruments";
 import { downloadBlob } from "@/lib/export-data";
 import { parseCompareSearch, Route } from "@/routes/analytics/compare";
 import { Route as AnalyticsRoute } from "@/routes/analytics/index";
@@ -317,6 +318,29 @@ describe("the compare page", () => {
     expect(screen.getByText("SUS was asked only in Before, so it is not compared.")).toBeTruthy();
     expect(screen.queryByText("SUS before")).toBeNull();
     expect(screen.queryByText("SUS after")).toBeNull();
+  });
+
+  it("names the questionnaires written by the team that it leaves out, one line each", () => {
+    const own = (id: string, name: string) => ({
+      ...emptyDefinition("en"),
+      id,
+      name,
+      template_id: BEFORE,
+      sort_order: 0,
+      revision: 1,
+      archived_at: null,
+      superseded_by: null,
+      created_at: "2026-01-01T00:00:00Z",
+    });
+    const name = "Confidence with the ticket app";
+    state.sides[BEFORE].template!.custom_instruments = [own("q1", name), own("q2", name), own("q3", name)];
+    state.search = { before: BEFORE, after: AFTER };
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<Page />);
+    expect(screen.getAllByText(`"${name}" was asked only in Before, so it is not compared.`)).toHaveLength(3);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+    expect(screen.getByText("SUS before")).toBeTruthy();
   });
 
   it("picking After keeps Before and drops the pairs", () => {

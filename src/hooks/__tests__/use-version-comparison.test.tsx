@@ -61,7 +61,8 @@ vi.mock("@/lib/supabase", () => ({
 
 import { fetchComparisonSide, useComparisonSide } from "../use-version-comparison";
 
-const TEMPLATE_SELECT = "id, name, instruments, template_tasks(id, name, sort_order, is_practice)";
+const TEMPLATE_SELECT =
+  "id, name, instruments, template_tasks(id, name, sort_order, is_practice), custom_instruments(*)";
 const SESSION_SELECT =
   "id, participant_id, task_results(task_id, completion_status, time_seconds, action_count, error_count, seq_rating), sus_answers(question_number, score), instrument_answers(instrument, item_number, score)";
 
@@ -224,6 +225,30 @@ describe("fetchComparisonSide", () => {
       sessions: [],
       pilotCount: 0,
     });
+  });
+
+  it("keeps the template's own questionnaires in force, by sort_order and then by id", async () => {
+    const own = (id: string, sort_order: number, archived_at: string | null = null) => ({
+      id,
+      name: "Confidence with the ticket app",
+      sort_order,
+      archived_at,
+    });
+    const reply = db.template.data as Record<string, unknown>;
+    reply.custom_instruments = [
+      own("q-c", 1),
+      own("q-old", 0, "2026-02-01T00:00:00Z"),
+      own("q-b", 1),
+      own("q-a", 0),
+    ];
+    const side = await fetchComparisonSide("tpl-v1");
+    expect(side.template!.custom_instruments!.map((q) => q.id)).toEqual(["q-a", "q-b", "q-c"]);
+  });
+
+  it("reads a template that comes back without the questionnaires field", async () => {
+    const side = await fetchComparisonSide("tpl-v1");
+    expect(side.template!.name).toBe("Transit ticket app v1");
+    expect(side.template!.custom_instruments).toBeUndefined();
   });
 
   it("reads nothing else when the template does not come back", async () => {

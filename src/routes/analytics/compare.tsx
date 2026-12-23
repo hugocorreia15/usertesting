@@ -24,6 +24,7 @@ import {
   comparisonTable,
   matchTasks,
   noticeLines,
+  ownQuestionnaires,
   type ComparisonSide,
   type TaskMatch,
 } from "@/lib/compare-versions";
@@ -312,7 +313,11 @@ function Results({
   const { lines, rows } = useMemo(() => {
     const questionnaires = compareQuestionnaires(before, after);
     return {
-      lines: noticeLines(comparisonNotes(before, after), questionnaires.onlyOneSide),
+      lines: noticeLines(
+        comparisonNotes(before, after),
+        questionnaires.onlyOneSide,
+        ownQuestionnaires(before, after),
+      ),
       rows: questionnaires.rows,
     };
   }, [before, after]);
@@ -322,8 +327,9 @@ function Results({
       {lines.length > 0 && (
         <Card>
           <CardContent className="space-y-1.5">
-            {lines.map((line) => (
-              <p key={line} className="text-sm text-muted-foreground">
+            {/* Two questionnaires can share a name, and so a line: the place is the key. */}
+            {lines.map((line, i) => (
+              <p key={i} className="text-sm text-muted-foreground">
                 {line}
               </p>
             ))}
