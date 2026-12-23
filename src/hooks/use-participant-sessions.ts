@@ -243,14 +243,15 @@ export function useParticipantLiveSession(sessionId: string | null) {
     return mergeParticipantSession(staticQuery.data, liveQuery.data);
   }, [staticQuery.data, liveQuery.data, outdated]);
 
-  const reloadDefinitions = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: ["participant-static", sessionId] });
-  }, [qc, sessionId]);
+  const reloadDefinitions = useCallback(
+    () => qc.invalidateQueries({ queryKey: ["participant-static", sessionId] }),
+    [qc, sessionId],
+  );
 
   // A null merge means a task result had no static definition (the
   // session was rebuilt), so the static half is out of date as well.
   useEffect(() => {
-    if (merged === null || outdated) reloadDefinitions();
+    if (merged === null || outdated) void reloadDefinitions();
   }, [merged, outdated, reloadDefinitions]);
 
   // Keep the last session that merged cleanly. Returning undefined while the
@@ -273,7 +274,10 @@ export function useParticipantLiveSession(sessionId: string | null) {
     data: merged ?? lastGood.current,
     isLoading: staticQuery.isLoading || liveQuery.isLoading,
     refresh,
-    /** Reads the fields and questions again, keeping the session on screen. */
+    /**
+     * Reads the fields and questions again, keeping the session on screen.
+     * Resolves when that read has ended, also when it failed.
+     */
     reloadDefinitions,
   };
 }
@@ -363,12 +367,15 @@ export function useCreateParticipantSusAnswers() {
     ) => {
       const { error } = await supabase
         .from("sus_answers")
-        .insert(
+        // The evaluator can type an item by hand meanwhile. That one stays, and
+        // it does not keep the others from being stored.
+        .upsert(
           input.answers.map((a) => ({
             session_id: input.session_id,
             question_number: a.question_number,
             score: a.score,
           })),
+          { onConflict: "session_id,question_number", ignoreDuplicates: true },
         );
       if (error) throw error;
     },

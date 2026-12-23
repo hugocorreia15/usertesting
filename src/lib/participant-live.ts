@@ -16,6 +16,7 @@ import {
   type InstrumentAnswerRow,
 } from "./instruments";
 import { administeredDefs, nextDef } from "./questionnaires";
+import { susAnswered } from "./sus";
 export interface ParticipantLiveTaskResult {
   id: string;
   sort_order: number;
@@ -220,9 +221,7 @@ export function closingStepsComplete(s: {
       hasInterviewQuestions,
       interviewAnswered,
       susEnabled: administersSus(s.instruments as string[] | null | undefined),
-      // The participant treats SUS as done once any answer is stored, because
-      // all ten are written together. Matching that is the point.
-      susAnswered: s.susAnswerCount > 0,
+      susAnswered: susAnswered(s.susAnswerCount),
       // The queue leaves out SUS and keys it does not know, so this asks only
       // about the other questionnaires.
       hasNextInstrument: !!nextDef(

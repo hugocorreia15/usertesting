@@ -453,7 +453,7 @@ describe("the closing questionnaires", () => {
     expect(thanked()).toBe(true);
   });
 
-  it("SUS that could not be saved stays with its answers, and one already stored moves on", async () => {
+  it("SUS that could not be saved stays with its answers, and can be sent again", async () => {
     closing.sus.mockRejectedValueOnce(new Error("TypeError: Failed to fetch"));
     open(finished(["sus"], []));
     answerAll("3");
@@ -462,12 +462,9 @@ describe("the closing questionnaires", () => {
     expect(closing.toast.mock.calls.map(([text]) => text)).toEqual([NOT_SAVED]);
     expect(pressed()).toBe(10);
 
-    // The first request got through after all, and only its reply was lost.
-    closing.sus.mockRejectedValueOnce({ code: "23505", message: "duplicate key" });
     submit();
     await settle();
     expect(thanked()).toBe(true);
-    expect(closing.refresh).toHaveBeenCalledTimes(1);
     expect(closing.toast).toHaveBeenCalledTimes(1);
   });
 

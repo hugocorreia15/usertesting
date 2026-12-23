@@ -20,6 +20,15 @@ export const SUS_SCALE_LABELS = [
 ] as const;
 
 /**
+ * Whether SUS is answered, from how many of its items are stored (the database
+ * keeps one answer per item). Part of them does not count: the evaluator can
+ * type some by hand, and a score needs all ten.
+ */
+export function susAnswered(storedItems: number): boolean {
+  return storedItems >= SUS_QUESTIONS.length;
+}
+
+/**
  * Calculate the SUS score (0–100) from 10 answers.
  * Odd questions (1,3,5,7,9): contribution = score - 1
  * Even questions (2,4,6,8,10): contribution = 5 - score

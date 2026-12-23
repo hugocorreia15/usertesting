@@ -10,8 +10,9 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { MediaCapture } from "@/components/live/media-capture";
 import { SusQuestionnaire } from "@/components/live/sus-questionnaire";
 import { participantStep } from "@/lib/participant-live";
-import { administersSus } from "@/lib/instruments";
-import { administeredDefs, nextDef, submitFailure } from "@/lib/questionnaires";
+import { administersSus, type InstrumentDef } from "@/lib/instruments";
+import { susAnswered } from "@/lib/sus";
+import { administeredDefs, nextDef } from "@/lib/questionnaires";
 import { CheckCircle2, Clock, Loader2 } from "lucide-react";
 import {
   useParticipantLiveSession,
@@ -27,7 +28,7 @@ import { toast } from "sonner";
 
 import { afterQuestions, duringQuestions } from "@/lib/answer-timing";
 import { useDuringAnswers } from "@/hooks/use-during-answers";
-import { ClosingQuestionnaires, ClosingStep, LockedWhile } from "./closing-questionnaires";
+import { ClosingQuestionnaires, ClosingStep, LockedWhile, formKey } from "./closing-questionnaires";
 import { DuringTaskFields, NumberAnswerField } from "./during-task-fields";
 import { hasUnansweredQuestions } from "@/lib/session-gating";
 interface ParticipantLiveViewProps {
@@ -35,6 +36,9 @@ interface ParticipantLiveViewProps {
   /** The join page makes room while the during-task fields are on screen. */
   onDuringFieldsShown?: (shown: boolean) => void;
 }
+
+/** How long a questionnaire may be on its way before the page says so. */
+const SLOW_SAVE_MS = 8000;
 
 // Stable, so the hook does not see a new list on every render while loading.
 const NO_TASKS: ParticipantLiveTaskResult[] = [];
@@ -63,11 +67,26 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
     new Map(),
   );
   const [susSubmitted, setSusSubmitted] = useState(false);
-  const [susSending, setSusSending] = useState(false);
   const [submittedInstruments, setSubmittedInstruments] = useState<Set<string>>(
     new Set(),
   );
   const submitInstrument = useSubmitInstrumentAnswers();
+  /** By formKey, so one that is put back, with another revision, is asked. */
+  const [removedForms, setRemovedForms] = useState<Set<string>>(new Set());
+  /** The closing questionnaire whose answers are on their way. */
+  const [sending, setSending] = useState<
+    { step: "sus" } | { step: "instrument"; def: InstrumentDef } | null
+  >(null);
+  const isSending = sending !== null;
+  const [slowSave, setSlowSave] = useState(false);
+  useEffect(() => {
+    if (!isSending) return;
+    const timer = setTimeout(() => setSlowSave(true), SLOW_SAVE_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlowSave(false);
+    };
+  }, [isSending]);
   const [interviewDone, setInterviewDone] = useState(false);
 
   const sessionTaskResults = session?.task_results;
@@ -138,8 +157,9 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fieldsShown]);
 
-  // A closing questionnaire held back by the connection says so by its button.
-  const saveWaiting = createSusAnswers.isPaused || submitInstrument.isPaused;
+  // A closing questionnaire held back by the connection, or that takes long on
+  // it, says so by its button.
+  const saveWaiting = createSusAnswers.isPaused || submitInstrument.isPaused || slowSave;
 
   // Answers still on the way after the fields are gone are told on every
   // screen. Always a fragment, so a form does not remount when this appears.
@@ -255,7 +275,7 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
 
   // Only show interview/SUS after observer has marked the session as completed
   const sessionCompleted = session.status === "completed";
-  const hasSusAnswers = (session.sus_answers?.length ?? 0) > 0 || susSubmitted;
+  const hasSusAnswers = susAnswered(session.sus_answers?.length ?? 0) || susSubmitted;
   // SUS is opt-in per template since migration 049. A template that does not
   // administer it skips straight from the interview to the remaining
   // instruments, so "satisfied" is what the flow below branches on.
@@ -281,19 +301,14 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
   const handleSusSubmit = async (
     answers: { question_number: number; score: number }[],
   ) => {
-    setSusSending(true);
+    setSending({ step: "sus" });
     try {
       await createSusAnswers.mutateAsync({ session_id: sessionId, answers });
       setSusSubmitted(true);
-    } catch (e) {
-      if (submitFailure(e) === "already-answered") {
-        setSusSubmitted(true);
-        refresh().catch(() => {});
-      } else {
-        toast.error(dict.live.answersFailed);
-      }
+    } catch {
+      toast.error(dict.live.answersFailed);
     } finally {
-      setSusSending(false);
+      setSending(null);
     }
   };
 
@@ -302,14 +317,15 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
   const closingDefs = administeredDefs(
     session.templates?.instruments,
     session.templates?.custom_instruments,
-  );
+  ).filter((def) => !removedForms.has(formKey(def)));
   const instrumentRows = session.instrument_answers ?? [];
 
-  if (!pendingTask) {
+  if (!pendingTask || sending) {
     // participantStep owns the ordering: nothing that closes a session may be
     // shown while it is still running, and the closing steps run interview,
-    // then SUS, then the remaining instruments, then thanks.
-    const step = participantStep({
+    // then SUS, then the remaining instruments, then thanks. A step whose
+    // answers are on their way stays, whatever is read meanwhile.
+    const step = sending?.step ?? participantStep({
       hasPendingTask: false,
       sessionCompleted,
       hasInterviewQuestions,
@@ -336,8 +352,8 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
     if (step === "sus") {
       return withNotice(
         <ClosingStep id="sus" lastScreen={lastScreen}>
-          <LockedWhile sending={susSending} waiting={createSusAnswers.isPaused}>
-            <SusQuestionnaire onSubmit={handleSusSubmit} submitting={susSending} />
+          <LockedWhile sending={isSending} waiting={saveWaiting}>
+            <SusQuestionnaire onSubmit={handleSusSubmit} submitting={isSending} />
           </LockedWhile>
         </ClosingStep>
       );
@@ -350,9 +366,13 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
           defs={closingDefs}
           rows={instrumentRows}
           submitted={submittedInstruments}
-          save={submitInstrument}
+          save={submitInstrument.mutateAsync}
+          waiting={saveWaiting}
+          sending={sending?.step === "instrument" ? sending.def : null}
+          onSending={(def) => setSending(def && { step: "instrument", def })}
           lastScreen={lastScreen}
-          onDone={(key) => setSubmittedInstruments((prev) => new Set(prev).add(key))}
+          onDone={(def) => setSubmittedInstruments((prev) => new Set(prev).add(def.key))}
+          onRemoved={(def) => setRemovedForms((prev) => new Set(prev).add(formKey(def)))}
           refresh={refresh}
           reloadDefinitions={reloadDefinitions}
         />

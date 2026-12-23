@@ -8,7 +8,11 @@ const insert = vi.fn();
 
 vi.mock("@/lib/supabase", () => ({
   supabase: {
-    from: (table: string) => ({ upsert, insert: (rows: unknown) => insert(table, rows) }),
+    from: (table: string) => ({
+      upsert: (rows: unknown, options: unknown) =>
+        table === "sus_answers" ? insert(table, rows, options) : upsert(rows, options),
+      insert: (rows: unknown) => insert(table, rows),
+    }),
     channel: () => ({ on: () => ({ on: () => ({ subscribe: () => ({}) }) }) }),
     removeChannel: () => {},
   },
@@ -228,5 +232,20 @@ describe("saving a closing questionnaire on a poor connection", () => {
     onlineManager.setOnline(true);
     await sent;
     await waitFor(() => expect(result.current.isPaused).toBe(false));
+  });
+});
+
+describe("useCreateParticipantSusAnswers", () => {
+  it("adds the items that are missing and leaves those already stored", async () => {
+    insert.mockResolvedValue({ error: null });
+    const { result } = renderHook(() => useCreateParticipantSusAnswers(), { wrapper });
+    await result.current.mutateAsync({ session_id: "s", answers: [{ question_number: 1, score: 4 }] });
+    expect(insert.mock.calls).toEqual([
+      [
+        "sus_answers",
+        [{ session_id: "s", question_number: 1, score: 4 }],
+        { onConflict: "session_id,question_number", ignoreDuplicates: true },
+      ],
+    ]);
   });
 });

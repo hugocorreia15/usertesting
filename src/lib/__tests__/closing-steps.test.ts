@@ -35,6 +35,11 @@ describe("closingStepsComplete", () => {
     expect(closingStepsComplete({ ...base, instruments: ["sus"], susAnswerCount: 10 })).toBe(true);
   });
 
+  it("waits for all ten SUS answers, as the evaluator can type some of them", () => {
+    for (const susAnswerCount of [1, 9])
+      expect(closingStepsComplete({ ...base, instruments: ["sus"], susAnswerCount })).toBe(false);
+  });
+
   it("waits for the interview, which the evaluator used to ignore", () => {
     const withInterview = {
       ...base,

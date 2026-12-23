@@ -9,6 +9,9 @@ import { nextDef, submitFailure } from "@/lib/questionnaires";
 import { useLang } from "@/lib/i18n";
 import { toast } from "sonner";
 
+/** The longest a removed questionnaire waits for the definitions to be read. */
+const RELOAD_LIMIT_MS = 8000;
+
 /**
  * A screen after the tasks. When it replaces another, the page goes to its title
  * and a screen reader starts there. The first one the page shows is left alone.
@@ -54,19 +57,30 @@ export function LockedWhile({
   children,
 }: {
   sending: boolean;
-  /** Held back until the connection returns. */
+  /** Held back by the connection, or on its way for long. */
   waiting: boolean;
   children: ReactNode;
 }) {
   const { dict } = useLang();
+  const form = useRef<HTMLFieldSetElement>(null);
   const notice = useRef<HTMLParagraphElement>(null);
   // It comes in under the button that was just pressed, often below the screen.
   useEffect(() => {
     if (waiting) notice.current?.scrollIntoView({ block: "nearest" });
   }, [waiting]);
+  // The browser takes the focus from Submit when the form is locked. If the same
+  // form is open again after that, Submit, its last button, gets it back.
+  const wasSending = useRef(false);
+  useEffect(() => {
+    if (wasSending.current && !sending && document.activeElement === document.body) {
+      const buttons = form.current?.querySelectorAll("button");
+      buttons?.[buttons.length - 1]?.focus({ preventScroll: true });
+    }
+    wasSending.current = sending;
+  }, [sending]);
 
   return (
-    <fieldset disabled={sending} className="min-w-0">
+    <fieldset ref={form} disabled={sending} className="min-w-0">
       {children}
       <div role="status">
         {waiting && (
@@ -83,7 +97,7 @@ export function LockedWhile({
 }
 
 /** A form starts empty when this changes, so no tap is sent under other wording. */
-const formKey = (def: InstrumentDef) => `${def.key}:${def.revision ?? 0}`;
+export const formKey = (def: InstrumentDef) => `${def.key}:${def.revision ?? 0}`;
 
 export function ClosingQuestionnaires({
   sessionId,
@@ -91,8 +105,12 @@ export function ClosingQuestionnaires({
   rows,
   submitted,
   save,
+  waiting,
+  sending,
+  onSending,
   lastScreen,
   onDone,
+  onRemoved,
   refresh,
   reloadDefinitions,
 }: {
@@ -100,16 +118,20 @@ export function ClosingQuestionnaires({
   defs: InstrumentDef[];
   rows: InstrumentAnswerRow[];
   submitted: ReadonlySet<string>;
-  save: ReturnType<typeof useSubmitInstrumentAnswers>;
+  save: ReturnType<typeof useSubmitInstrumentAnswers>["mutateAsync"];
+  waiting: boolean;
+  /** The questionnaire whose answers are on their way. It stays on the screen. */
+  sending: InstrumentDef | null;
+  onSending: (def: InstrumentDef | null) => void;
   lastScreen: RefObject<string | null>;
-  /** The server has the answers, or no longer has the questionnaire. */
-  onDone: (key: string) => void;
+  /** The server has the answers. */
+  onDone: (def: InstrumentDef) => void;
+  /** The server no longer has the questionnaire. */
+  onRemoved: (def: InstrumentDef) => void;
   refresh: () => Promise<void>;
-  reloadDefinitions: () => void;
+  reloadDefinitions: () => Promise<void>;
 }) {
   const { dict } = useLang();
-  /** The questionnaire whose answers are on their way. It stays on the screen. */
-  const [sending, setSending] = useState<InstrumentDef | null>(null);
   /** The last form somebody answered something in. */
   const [touched, setTouched] = useState<{ key: string; form: string } | null>(null);
 
@@ -136,42 +158,47 @@ export function ClosingQuestionnaires({
   if (!def) return null;
 
   const submit = async (answers: { item_number: number; score: number }[]) => {
-    setSending(def);
+    onSending(def);
     try {
-      await save.mutateAsync({
+      await save({
         session_id: sessionId,
         instrument: def.key,
         revision: def.revision,
         answers,
       });
-      onDone(def.key);
+      onDone(def);
     } catch (e) {
       switch (submitFailure(e)) {
         case "already-answered":
-          onDone(def.key);
+          onDone(def);
           // A completed session is no longer polled, so this tab would keep an
           // old picture of what is answered.
           refresh().catch(() => {});
           break;
         case "changed":
-          reloadDefinitions();
+          void reloadDefinitions();
           tellChanged();
           break;
         case "gone":
-          onDone(def.key);
-          reloadDefinitions();
+          // What comes next is only known after that read. It holds nobody if
+          // it fails or takes too long.
+          await Promise.race([
+            reloadDefinitions(),
+            new Promise((resolve) => setTimeout(resolve, RELOAD_LIMIT_MS)),
+          ]);
+          onRemoved(def);
           break;
         case "failed":
           toast.error(dict.live.answersFailed);
       }
     } finally {
-      setSending(null);
+      onSending(null);
     }
   };
 
   return (
     <ClosingStep id={formKey(def)} lastScreen={lastScreen}>
-      <LockedWhile sending={!!sending} waiting={save.isPaused}>
+      <LockedWhile sending={!!sending} waiting={waiting}>
         <InstrumentForm
           key={formKey(def)}
           def={def}
