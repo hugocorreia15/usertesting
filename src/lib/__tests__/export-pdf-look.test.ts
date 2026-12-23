@@ -338,6 +338,16 @@ describe("the consent texts", () => {
     expect(own.length).toBeLessThan(12);
   });
 
+  it.each([1, 3, 4, 6, 20])("never leave their note alone on a page (%i lines)", async (lines) => {
+    serveFonts();
+    for (let notes = 1; notes <= 45; notes++) {
+      resetRecorder();
+      await exportReportPdf(fullTemplate, study(notes, lines));
+      const note = written.find((w) => w.text.startsWith("Session numbers are those"))!;
+      expect(note.page, `${notes} notes`).toBe(found(`Clause ${lines}`).page);
+    }
+  });
+
   it("follow the last chart of a full study", async () => {
     serveFonts();
     await exportReportPdf(fullTemplate, fullSessions);

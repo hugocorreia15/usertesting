@@ -347,13 +347,19 @@ export class Pdf {
     this.y = this.lines(lines, x, this.y, { size, style: "bold" }) + 1;
   }
 
-  /** Text that goes on over as many pages as it needs. */
-  paragraph(text: string, type: Type = {}) {
+  /**
+   * Text that goes on over as many pages as it needs. With `tail`, the height
+   * of what closes it, its last lines go to the page where that fits; its
+   * first three are left where they are.
+   */
+  paragraph(text: string, type: Type = {}, tail = 0) {
     const step = lineHeight(type.size ?? 9);
-    for (const line of this.wrap(text, CONTENT_WIDTH, type)) {
-      this.room(step);
+    const lines = this.wrap(text, CONTENT_WIDTH, type);
+    const last = tail ? Math.max(3, lines.length - 3) : -1;
+    lines.forEach((line, i) => {
+      this.room(i === last ? (lines.length - i) * step + tail : step);
       this.y = this.lines([line], PAGE.margin, this.y, type);
-    }
+    });
   }
 
   textHeight(lines: number, size: number): number {

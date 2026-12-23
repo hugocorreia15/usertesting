@@ -448,11 +448,21 @@ function renderConsentTexts(pdf: Pdf, sessions: TestSessionWithRelations[], vers
   const type = { size: 10.5, style: "bold" } as const;
   const labelOf = (v: (typeof listed)[number]) =>
     `Version ${v.version}: ${v.numbers.length === 1 ? "session" : "sessions"} ${v.numbers.join(", ")}`;
+  const note = "Session numbers are those in this report. Version numbers match consent_texts.csv in the data export, which also counts pilot sessions.";
+  const noteType = { size: 8, style: "italic", colour: MUTED } as const;
+  /** The height of what closes the text of `v`: the note, under the last one. */
+  const closing = (v: (typeof listed)[number]) =>
+    v === listed[listed.length - 1] ? 4 + pdf.textHeight(pdf.wrap(note, CONTENT_WIDTH, noteType).length, noteType.size) : 0;
   /** A version's title and the first three lines of its text, which stay together. */
-  const opening = (v: (typeof listed)[number]) =>
-    pdf.textHeight(Math.min(pdf.wrap(labelOf(v), CONTENT_WIDTH, type).length, 10), type.size) +
-    0.5 +
-    pdf.textHeight(Math.min(pdf.wrap(v.text, CONTENT_WIDTH, {}).length, 3), 9);
+  const opening = (v: (typeof listed)[number]) => {
+    const lines = pdf.wrap(v.text, CONTENT_WIDTH, {}).length;
+    return (
+      pdf.textHeight(Math.min(pdf.wrap(labelOf(v), CONTENT_WIDTH, type).length, 10), type.size) +
+      0.5 +
+      pdf.textHeight(Math.min(lines, 3), 9) +
+      (lines <= 3 ? closing(v) : 0)
+    );
+  };
 
   pdf.heading("Consent texts", "participants", { level: 1, keep: 3 + opening(listed[0]) });
   for (const v of listed) {
@@ -461,13 +471,10 @@ function renderConsentTexts(pdf: Pdf, sessions: TestSessionWithRelations[], vers
     pdf.room(opening(v));
     pdf.paragraph(label, type);
     pdf.y += 0.5;
-    pdf.paragraph(v.text);
+    pdf.paragraph(v.text, {}, closing(v));
   }
   pdf.gap(4);
-  pdf.paragraph(
-    "Session numbers are those in this report. Version numbers match consent_texts.csv in the data export, which also counts pilot sessions.",
-    { size: 8, style: "italic", colour: MUTED },
-  );
+  pdf.paragraph(note, noteType);
 }
 
 // ── All sessions together ──────────────────────────────────────
