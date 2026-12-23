@@ -31,11 +31,18 @@ function renderQuestionnaire(doc: jsPDF, y: number, margin: number, q: CustomIns
   const instructions = q.instructions ? lines(pdfText(q.instructions), 8, "italic", width) : [];
   const anchors = lines(ends(q.low_anchor, q.high_anchor), 8, "normal", width);
 
-  // The heading stays with the table's head and first row.
-  const firstRow = q.items[0] ? lines(statement(q.items[0]), 7, "normal", statementWidth - 4).length : 1;
-  const needed =
-    name.length * 4.5 + (instructions.length + anchors.length) * 3.5 + 8 + Math.max(7, firstRow * 3 + 4);
-  if (y + needed > pageHeight - 15) {
+  // As autotable makes them: 7 pt type is 2.84 mm a line, and 2 mm of padding.
+  const heights = q.items.map((item) =>
+    Math.max(7, lines(statement(item), 7, "normal", statementWidth - 4).length * 2.85 + 4),
+  );
+  // The heading with the table's head.
+  const top = name.length * 4.5 + (instructions.length + anchors.length) * 3.5 + 8;
+  const whole = top + heights.reduce((sum, h) => sum + h, 0);
+  const bottom = pageHeight - 15;
+  // On one page if it fits on one. A longer one starts where it is, as long as
+  // its heading keeps the first row.
+  const needed = 15 + whole <= bottom ? whole : top + (heights[0] ?? 7);
+  if (y + needed > bottom) {
     doc.addPage();
     y = 15;
   }
