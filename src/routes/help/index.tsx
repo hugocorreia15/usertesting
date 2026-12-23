@@ -1391,9 +1391,11 @@ function HelpPage() {
                 it there: others in the team do not. For each link it
                 shows how many have joined and, while the link is open,{" "}
                 <em>Copy link</em> and <em>Close link</em>. Closing stops new people from joining and
-                leaves the sessions already created as they are. The card shows
-                the three newest links, with a button for the others when there
-                are more.
+                leaves the sessions already created as they are. Open links
+                come first, then closed ones, the newest first in each. The card
+                shows the first three, with a button for the others when there
+                are more. An open link that turns people away because the
+                template changed is always shown.
               </p>
               <HelpScreenshot
                 src="/help/36-shared-links.png"

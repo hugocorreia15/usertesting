@@ -158,6 +158,78 @@ describe("the shared links of a template", () => {
     expect(document.activeElement).toBe(button);
   });
 
+  const reread = (view: ReturnType<typeof show>, links: unknown[], fields = [field]) => {
+    hooks.links = loaded(links);
+    view.rerender(<SharedLinksCard templateId="t1" fields={fields} />);
+  };
+  const names = (...n: number[]) => n.map((i) => `${i} of 100 joined`);
+  const closed = (l: ReturnType<typeof link>) => ({ ...l, is_active: false });
+
+  it("puts open links before closed ones, each newest first", () => {
+    const [a, b, c, d, e] = many(5);
+    show([closed(a), closed(b), closed(c), d, { ...e, expires_at: "2020-01-01T00:00:00Z" }]);
+    expect(headings()).toEqual(names(4, 1, 2));
+    click(screen.getByRole("button", { name: "Show all 5 links" }));
+    expect(headings()).toEqual(names(4, 1, 2, 3, 5));
+  });
+
+  it.each([
+    ["a deleted question", { screening_field_ids: ["gone"] }],
+    ["no accepted answers", { invitation_accepted_answers: [] }],
+    [
+      "an answer no longer offered",
+      { invitation_accepted_answers: [accepted("a1", "Every day", null), accepted("a3", "Weekly", null)] },
+    ],
+  ])("always shows an open link with %s", (_, over) => {
+    const links = many(6);
+    links[4] = { ...links[4], ...over };
+    show(links);
+    expect(headings()).toEqual(names(1, 2, 3, 5));
+    expect(screen.getByRole("button", { name: "Show all 6 links" })).toBeTruthy();
+  });
+
+  it("has no button when the warned link is the only other one", () => {
+    const links = many(4);
+    links[3] = { ...links[3], invitation_accepted_answers: [] };
+    show(links);
+    expect(headings()).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
+  });
+
+  it("does not single out a closed link that would be warned about", () => {
+    const links = many(4);
+    links[3] = closed({ ...links[3], invitation_accepted_answers: [] });
+    show(links);
+    expect(headings()).toEqual(names(1, 2, 3));
+  });
+
+  it("leaves a link that is closed where it is until the list is opened or shut", () => {
+    const [a, b, c, d] = many(4);
+    const view = show([a, b, c, d]);
+    const title = screen.getByRole("heading", { name: "1 of 100 joined" });
+    title.focus();
+    reread(view, [closed(a), b, c, d]);
+    expect(headings()).toEqual(names(1, 2, 3));
+    expect(document.activeElement).toBe(title);
+    click(screen.getByRole("button", { name: "Show all 4 links" }));
+    expect(headings()).toEqual(names(2, 3, 4, 1));
+    reread(view, [closed(a), closed(b), c, d]);
+    expect(headings()).toEqual(names(2, 3, 4, 1));
+    click(screen.getByRole("button", { name: "Show fewer links" }));
+    expect(headings()).toEqual(names(3, 4, 1));
+  });
+
+  it("leaves a warned link in place too when it is closed", () => {
+    const links = many(5);
+    links[4] = { ...links[4], invitation_accepted_answers: [] };
+    const view = show(links);
+    const title = screen.getByRole("heading", { name: "5 of 100 joined" });
+    title.focus();
+    reread(view, [...links.slice(0, 4), closed(links[4])]);
+    expect(headings()).toEqual(names(1, 2, 3, 5));
+    expect(document.activeElement).toBe(title);
+  });
+
   it("counts only shared links among those to show", () => {
     show([...many(3), link({ id: "p", max_responses: 1, screening_field_ids: [] })]);
     expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();

@@ -24,12 +24,32 @@ import { answersOf, isSharedLink, joinedPerAnswer, limitError } from "@/lib/scre
 import type { InvitationAcceptedAnswer, TemplateParticipantField } from "@/types/database";
 
 /** A study can have dozens of links, and the sessions are below this card. */
-const NEWEST = 3;
+const FIRST = 3;
 
 type Link = NonNullable<ReturnType<typeof useTemplateInvitations>["data"]>[number];
 
 const FOCUS =
   "outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
+/** Past its date a link admits nobody either (screen_invitation). */
+const isOpen = (link: Link) =>
+  link.is_active && !(link.expires_at && new Date(link.expires_at) <= new Date());
+
+const offeredBy = (field: TemplateParticipantField) =>
+  field.field_type === "select" ? answersOf(field) : [];
+
+/** An open link with one of the warnings below: it turns away people it was made for. */
+const hasWarning = (link: Link, fields: TemplateParticipantField[]) =>
+  isOpen(link) &&
+  (link.screening_field_ids ?? []).some((fieldId) => {
+    const field = fields.find((f) => f.id === fieldId);
+    const accepted = link.invitation_accepted_answers.filter((a) => a.field_id === fieldId);
+    return (
+      !field ||
+      accepted.length === 0 ||
+      accepted.some((a) => !offeredBy(field).includes(a.answer))
+    );
+  });
 
 /** Columns narrow enough for a phone: long words wrap, the page never scrolls. */
 const HEAD = "h-auto px-1 sm:px-1.5 py-2 align-bottom whitespace-normal";
@@ -48,7 +68,31 @@ export function SharedLinksCard({
 }) {
   const { data, isError, refetch } = useTemplateInvitations(templateId);
   const [showAll, setShowAll] = useState(false);
-  const links = data?.filter(isSharedLink) ?? [];
+  // Links seen open, and seen with a warning, since the list was last opened or
+  // shut. They keep their place until then: one that is closed meanwhile must
+  // not move from under the pointer, or take the keyboard away with it.
+  const [seenOpen, setSeenOpen] = useState<string[]>([]);
+  const [seenWarned, setSeenWarned] = useState<string[]>([]);
+  const shared = data?.filter(isSharedLink) ?? [];
+  const idsOf = (links: Link[]) => links.map((l) => l.id);
+  const openNow = idsOf(shared.filter(isOpen));
+  const warnedNow = idsOf(shared.filter((l) => hasWarning(l, fields)));
+  const newlyOpen = openNow.filter((id) => !seenOpen.includes(id));
+  const newlyWarned = warnedNow.filter((id) => !seenWarned.includes(id));
+  if (newlyOpen.length > 0) setSeenOpen([...seenOpen, ...newlyOpen]);
+  if (newlyWarned.length > 0) setSeenWarned([...seenWarned, ...newlyWarned]);
+
+  // Read newest first, and each part stays so.
+  const links = [
+    ...shared.filter((l) => seenOpen.includes(l.id)),
+    ...shared.filter((l) => !seenOpen.includes(l.id)),
+  ];
+  const first = links.filter((l, i) => i < FIRST || seenWarned.includes(l.id));
+  const toggle = () => {
+    setShowAll(!showAll);
+    setSeenOpen(openNow);
+    setSeenWarned(warnedNow);
+  };
   const failed = !data && isError;
   if (!failed && links.length === 0) return null;
 
@@ -72,16 +116,16 @@ export function SharedLinksCard({
           </div>
         )}
         {/* The others are not rendered, so their counts are not asked for. */}
-        {(showAll ? links : links.slice(0, NEWEST)).map((link) => (
+        {(showAll ? links : first).map((link) => (
           <SharedLink key={link.id} link={link} fields={fields} />
         ))}
-        {links.length > NEWEST && (
+        {links.length > first.length && (
           <div className="pt-4">
             <Button
               variant="outline"
               size="sm"
               aria-expanded={showAll}
-              onClick={() => setShowAll(!showAll)}
+              onClick={toggle}
             >
               {showAll ? "Show fewer links" : `Show all ${links.length} links`}
             </Button>
@@ -115,8 +159,7 @@ function SharedLink({ link, fields }: { link: Link; fields: TemplateParticipantF
   const heading = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
 
-  // Past its date it admits nobody either (screen_invitation).
-  const open = link.is_active && !(link.expires_at && new Date(link.expires_at) <= new Date());
+  const open = isOpen(link);
   const questions = asked.map((fieldId) => fields.find((f) => f.id === fieldId));
   const deleted = open && questions.some((f) => !f);
 
@@ -249,7 +292,7 @@ function Question({
       </div>
     ) : null;
   }
-  const offered = field.field_type === "select" ? answersOf(field) : [];
+  const offered = offeredBy(field);
   // In the order of the options, the ones no longer offered last.
   const place = (answer: string) => {
     const i = offered.indexOf(answer);

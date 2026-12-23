@@ -679,7 +679,8 @@ each, and stop after a total. Whoever does not fit is told right after the
 questions, or at Join if the place went meanwhile, and only a count is kept. A "Shared links" card on the
 template's Sessions tab shows the person who made a link how many joined with
 each answer and how many attempts were refused, and changes the limit of an
-answer. It shows the three newest links and a button for the rest. Help section 18 explains it, with pictures 34 to 36.
+answer. It shows three links, open ones first and then the newest, and a button for
+the rest; an open link with a warning is always shown. Help section 18 explains it, with pictures 34 to 36.
 Migration 071 adds `invitation_accepted_answers`, `invitation_claims`, two
 columns on `session_invitations`, and `screen_invitation`, which answers
 admitted, not_eligible, group_full, link_full or closed.
