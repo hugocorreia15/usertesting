@@ -5,11 +5,14 @@ import { placed, resetPdf, sessionWith, taskNames, templateStub } from "./helper
 
 // The body of every table the report draws, in order, so rows can be read.
 const tables = vi.hoisted(() => [] as unknown[][][]);
+// And what else each was drawn with.
+const drawn = vi.hoisted(() => [] as { startY?: number; rowPageBreak?: string; body?: unknown[][] }[]);
 
 vi.mock("jspdf", async () => ({ jsPDF: (await import("./helpers/pdf-harness")).FakeDoc }));
 vi.mock("jspdf-autotable", () => ({
   default: (doc: { lastAutoTable: { finalY: number } }, opts: { startY?: number; body?: unknown[][] }) => {
     tables.push(opts.body ?? []);
+    drawn.push(opts);
     doc.lastAutoTable = { finalY: (opts.startY ?? 0) + 20 };
   },
 }));
@@ -17,6 +20,7 @@ vi.mock("jspdf-autotable", () => ({
 beforeEach(() => {
   resetPdf();
   tables.length = 0;
+  drawn.length = 0;
 });
 
 const tasks = (n: number, end: number) => Array.from({ length: n }, (_, i) => ({ name: `Task ${i + 1}`, end }));
@@ -310,5 +314,50 @@ describe("questionnaires in the report", () => {
     exportReportPdf({ ...(templateStub as object), custom_instruments: [version("q")] } as never, [withNone]);
     // An active questionnaire nobody answered adds nothing.
     expect({ placed: [...placed], tables: [...tables] }).toEqual(before);
+  });
+
+  it("writes the UEQ-S range in characters the font has", () => {
+    const ueq = rows("ueq_s", 4, 4, 4, 4, 4, 4, 4, 4);
+    exportReportPdf(templateStub, [session(ueq)]);
+    expect(additional()[0][0][1]).toBe("0.00 (-3 to +3)");
+  });
+
+  it("writes the evaluator's words in characters the font has", () => {
+    const own = version("q", {
+      name: "Wait \u2264 1 min \u2192 ticket",
+      source: "Silva \u2265 2020 \u{1F3AB}",
+      items: [item(1, "\u03b1 \u2212 group"), item(2, "Trust")],
+    });
+    exportReportPdf(templateStub, [session(rows("custom:q", 4, 2), [own])]);
+    expect(additional()[0][0]).toEqual([
+      "Wait <= 1 min -> ticket",
+      "3.00 (average, scale 1 to 5)",
+      "? - group: 4.00; Trust: 2.00\nSource: Silva >= 2020 ?",
+    ]);
+  });
+
+  it("never splits a row of the questionnaires across pages", () => {
+    exportReportPdf(templateStub, [session(rows("custom:q", 4, 1), [version("q")])]);
+    expect(drawn.find((t) => String(t.body?.[0]?.[0]).startsWith("Confidence"))!.rowPageBreak).toBe("avoid");
+  });
+
+  it("never leaves the heading alone above a tall first row", () => {
+    // 20 subscales of 60 characters: about 15 lines of the Detail column, 47 mm with the padding.
+    const own = version("q", {
+      items: Array.from({ length: 20 }, (_, i) => item(i + 1, `${"subscale ".repeat(6)}${String(i).padStart(6, "0")}`)),
+    });
+    const answers = rows("custom:q", ...Array(20).fill(3));
+    // Each pair of words is one more line above, so the heading is tried at every height.
+    for (let lines = 1; lines <= 80; lines++) {
+      resetPdf();
+      const above = {
+        ...(session(answers, [own]) as object),
+        interview_answers: [{ id: "a", question_id: "iq", answer_text: Array(lines).fill("x".repeat(139)).join(" ") }],
+      } as never;
+      exportReportPdf(templateStub, [above]);
+      const heading = placed.find((p) => p.text === "Additional Questionnaires")!;
+      // The heading, the table's head and the row end above the margin autoTable keeps.
+      expect(heading.y + 2 + 7 + 47, `${lines} lines above`).toBeLessThanOrEqual(297 - 14);
+    }
   });
 });

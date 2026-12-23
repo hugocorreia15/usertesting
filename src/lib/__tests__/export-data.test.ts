@@ -1039,7 +1039,7 @@ describe("questionnaires in the export", () => {
       "low_anchor", "high_anchor",
     ]);
     expect(tables.questionnaire_scores.headers).toEqual([
-      "session_id", "instrument", "name", "scale", "score", "scoring",
+      "session_id", "instrument", "name", "level", "scale", "score", "scoring",
     ]);
   });
 
@@ -1077,8 +1077,8 @@ describe("questionnaires in the export", () => {
     );
     const base = { session_id: "s1", instrument: "custom:q2", name: "Confidence with the ticket app", scoring: "mean" };
     expect(rows).toEqual([
-      { ...base, scale: "overall", score: 4.5 },
-      { ...base, scale: "Finding", score: 4 },
+      { ...base, level: "overall", scale: null, score: 4.5 },
+      { ...base, level: "subscale", scale: "Finding", score: 4 },
     ]);
   });
 
@@ -1088,9 +1088,23 @@ describe("questionnaires in the export", () => {
         answered([["custom:q1", 1, 1], ["custom:q1", 2, 5], ["custom:q2", 1, 4], ["custom:q2", 2, 1]]),
       ]).questionnaire_scores,
     );
-    expect(rows.filter((r) => r.scale === "overall").map((r) => [r.instrument, r.score])).toEqual([
+    expect(rows.filter((r) => r.level === "overall").map((r) => [r.instrument, r.score])).toEqual([
       ["custom:q2", 4.5],
       ["custom:q1", 1],
+    ]);
+  });
+
+  it("tells a subscale called overall from the total", () => {
+    const own = version("q2", {
+      items: [item(1, "I could find the ticket.", { subscale: "overall" }), item(2, "It was quick.")],
+    });
+    const rows = records(
+      buildExportTables(withOwn([own]), [answered([["custom:q2", 1, 4], ["custom:q2", 2, 2]])])
+        .questionnaire_scores,
+    );
+    expect(rows.map((r) => [r.level, r.scale, r.score])).toEqual([
+      ["overall", null, 3],
+      ["subscale", "overall", 4],
     ]);
   });
 
@@ -1103,7 +1117,7 @@ describe("questionnaires in the export", () => {
         ]),
       ]).questionnaire_scores,
     );
-    expect(rows.filter((r) => r.scale === "overall").map((r) => [r.instrument, r.name, r.score])).toEqual([
+    expect(rows.filter((r) => r.level === "overall").map((r) => [r.instrument, r.name, r.score])).toEqual([
       ["nasa_tlx", "NASA-TLX", 50],
       ["ueq_s", "UEQ-S", 1.5],
     ]);

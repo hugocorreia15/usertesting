@@ -3,6 +3,7 @@ import autoTable from "jspdf-autotable";
 import type { TemplateWithRelations } from "@/types";
 import { SUS_QUESTIONS } from "@/lib/sus";
 import { activeOnly } from "@/lib/active-protocol";
+import { pdfText } from "@/lib/pdf-text";
 import type { CustomInstrument, CustomItem } from "@/types/database";
 
 /** A blank grid to answer on paper. Returns where the next section starts. */
@@ -13,9 +14,10 @@ function renderQuestionnaire(doc: jsPDF, y: number, margin: number, q: CustomIns
   const pointWidth = points.length > 7 ? 7 : 10;
   const statementWidth = width - 8 - points.length * pointWidth;
 
-  const ends = (low: string, high: string) => `${q.scale_min} = ${low}, ${q.scale_max} = ${high}.`;
+  const ends = (low: string, high: string) =>
+    `${q.scale_min} = ${pdfText(low)}, ${q.scale_max} = ${pdfText(high)}.`;
   const statement = (item: CustomItem) =>
-    [item.text, item.low_anchor && item.high_anchor ? ends(item.low_anchor, item.high_anchor) : ""]
+    [pdfText(item.text), item.low_anchor && item.high_anchor ? ends(item.low_anchor, item.high_anchor) : ""]
       .filter(Boolean)
       .join("\n");
 
@@ -25,8 +27,8 @@ function renderQuestionnaire(doc: jsPDF, y: number, margin: number, q: CustomIns
     doc.setFont("helvetica", style);
     return doc.splitTextToSize(text, max);
   };
-  const name = lines(q.name, 11, "bold", width);
-  const instructions = q.instructions ? lines(q.instructions, 8, "italic", width) : [];
+  const name = lines(pdfText(q.name), 11, "bold", width);
+  const instructions = q.instructions ? lines(pdfText(q.instructions), 8, "italic", width) : [];
   const anchors = lines(ends(q.low_anchor, q.high_anchor), 8, "normal", width);
 
   // The heading stays with the table's head and first row.

@@ -11,8 +11,12 @@ const seen = vi.hoisted(() => ({
   requests: [] as { table: string; columns: string; order: unknown[] }[],
   report: vi.fn(),
   sheet: vi.fn(),
+  toastError: vi.fn(),
+  /** Set to make the read of one template fail. */
+  readFails: false,
 }));
 
+vi.mock("sonner", () => ({ toast: { error: seen.toastError, info: vi.fn(), success: vi.fn() } }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: object) => ({ options }),
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
@@ -46,6 +50,9 @@ vi.mock("@/lib/supabase", () => ({
         single: () => ((single = true), chain),
         then: (done: (r: unknown) => unknown) => {
           const rows = table === "templates" ? [template] : [{ id: "s" }];
+          if (single && seen.readFails) {
+            return Promise.resolve({ data: null, error: new Error("offline") }).then(done);
+          }
           return Promise.resolve({ data: single ? rows[0] : rows, error: null }).then(done);
         },
       };
@@ -63,6 +70,8 @@ afterEach(() => {
   seen.requests.length = 0;
   seen.report.mockReset();
   seen.sheet.mockReset();
+  seen.toastError.mockReset();
+  seen.readFails = false;
 });
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -107,5 +116,15 @@ describe.each([
 
     const read = seen.requests.filter((r) => r.table === "templates").slice(-1)[0];
     expect(read.columns).toContain("custom_instruments(*)");
+  });
+
+  it("says so when the read fails, and makes no sheet", async () => {
+    const Page = (route as unknown as { options: { component: ComponentType } }).options.component;
+    render(<Page />, { wrapper });
+    fireEvent.click(await screen.findByText("Meters example"));
+    seen.readFails = true;
+    fireEvent.click(await screen.findByRole("button", { name: /Export PDF/ }));
+    await waitFor(() => expect(seen.toastError).toHaveBeenCalledWith("Failed to export PDF"));
+    expect(seen.sheet).not.toHaveBeenCalled();
   });
 });

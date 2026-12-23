@@ -84,7 +84,8 @@ export function submitFailure(error: unknown): SubmitFailure {
 
 /**
  * The union by id, archived included. A template page's own copy has only the
- * active ones; each session carries all.
+ * active ones; each session carries all. Of two copies read at different times
+ * the later state is kept: the higher revision, then the archived one.
  */
 export function customDefinitionsOf(
   template: { custom_instruments?: CustomInstrument[] } | null | undefined,
@@ -93,7 +94,14 @@ export function customDefinitionsOf(
   const byId = new Map<string, CustomInstrument>();
   for (const carrier of [template, ...sessions.map((s) => s.templates)]) {
     for (const c of carrier?.custom_instruments ?? []) {
-      if (!byId.has(c.id)) byId.set(c.id, c);
+      const kept = byId.get(c.id);
+      if (
+        !kept ||
+        c.revision > kept.revision ||
+        (c.revision === kept.revision && c.archived_at && !kept.archived_at)
+      ) {
+        byId.set(c.id, c);
+      }
     }
   }
   return [...byId.values()];

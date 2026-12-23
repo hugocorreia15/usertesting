@@ -9,6 +9,7 @@ import { SUS_QUESTIONS, calculateSusScore, getSusLabel } from "@/lib/sus";
 import { scoreTlx, scoreUeqS } from "@/lib/instruments";
 import { customKey, formatScore } from "@/lib/custom-instruments";
 import { customDefinitionsOf, scorersFor } from "@/lib/questionnaires";
+import { pdfText } from "@/lib/pdf-text";
 import { hasMeasuredTime } from "@/lib/metrics";
 import { susConfidenceInterval95 } from "@/lib/stats";
 import { numberAnswerText, reportedQuestions } from "@/lib/answer-state";
@@ -38,6 +39,14 @@ function ensureSpace(doc: jsPDF, y: number, needed: number): number {
     return 15;
   }
   return y;
+}
+
+/** How tall autoTable makes a row of 7 pt cells with 2 mm of padding. */
+function rowHeight(doc: jsPDF, cells: string[], widths: number[]): number {
+  doc.setFontSize(7);
+  doc.setFont("helvetica", "normal");
+  const lines = cells.map((cell, i) => doc.splitTextToSize(cell, widths[i] - 4).length);
+  return Math.max(...lines) * 2.85 + 4;
 }
 
 function drawBarChart(
@@ -705,11 +714,6 @@ export function exportReportPdf(
         return result ? [{ q, result }] : [];
       });
       if (tlx || ueq || own.length > 0) {
-        y = ensureSpace(doc, y, 26);
-        doc.setFontSize(11);
-        doc.setFont("helvetica", "bold");
-        doc.text("Additional Questionnaires", margin, y);
-        y += 2;
         const body: string[][] = [];
         if (tlx) {
           body.push([
@@ -721,22 +725,29 @@ export function exportReportPdf(
         if (ueq) {
           body.push([
             "UEQ-S",
-            `${ueq.overall.toFixed(2)} (−3…+3)`,
+            `${ueq.overall.toFixed(2)} (-3 to +3)`,
             `Pragmatic: ${ueq.pragmatic.toFixed(2)}; Hedonic: ${ueq.hedonic.toFixed(2)}`,
           ]);
         }
         for (const { q, result } of own) {
           const version = q.earlierVersion ? ", earlier version" : q.noLongerAsked ? ", no longer asked" : "";
           const subscales = result.subscales
-            .map((sub) => `${sub.name}: ${formatScore(sub.score, q.scoring)}`)
+            .map((sub) => `${pdfText(sub.name)}: ${formatScore(sub.score, q.scoring)}`)
             .join("; ");
           const source = sources.get(q.key);
           body.push([
-            `${q.name}${version}`,
+            `${pdfText(q.name)}${version}`,
             `${formatScore(result.overall, q.scoring)} (${q.scoreLabel})`,
-            [subscales, source && `Source: ${source}`].filter(Boolean).join("\n"),
+            [subscales, source && `Source: ${pdfText(source)}`].filter(Boolean).join("\n"),
           ]);
         }
+        // The heading moves with the table's head and first row.
+        const widths = [30, 32, pageWidth - margin * 2 - 62];
+        y = ensureSpace(doc, y, Math.max(26, 9 + rowHeight(doc, body[0], widths)));
+        doc.setFontSize(11);
+        doc.setFont("helvetica", "bold");
+        doc.text("Additional Questionnaires", margin, y);
+        y += 2;
         autoTable(doc, {
           startY: y,
           head: [["Instrument", "Score", "Detail"]],
@@ -745,7 +756,8 @@ export function exportReportPdf(
           margin: { left: margin, right: margin },
           styles: { fontSize: 7, cellPadding: 2 },
           headStyles: { fillColor: [60, 60, 60] },
-          columnStyles: { 0: { cellWidth: 30 }, 1: { cellWidth: 32 } },
+          rowPageBreak: "avoid",
+          columnStyles: { 0: { cellWidth: widths[0] }, 1: { cellWidth: widths[1] } },
         });
         y = (doc as any).lastAutoTable.finalY + 6;
       }

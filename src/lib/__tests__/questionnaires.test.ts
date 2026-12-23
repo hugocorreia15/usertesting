@@ -354,6 +354,24 @@ describe("customDefinitionsOf", () => {
     expect(customDefinitionsOf({ custom_instruments: [now] }, sessions).map((c) => c.id)).toEqual(["new", "old"]);
   });
 
+  it("keeps the copy with the higher revision, whichever comes first", () => {
+    const read = custom("a", { revision: 1, name: "Before" });
+    const later = custom("a", { revision: 2, name: "After" });
+    const names = (first: CustomInstrument, second: CustomInstrument) =>
+      customDefinitionsOf({ custom_instruments: [first] }, [{ templates: { custom_instruments: [second] } }]).map((c) => c.name);
+    expect(names(read, later)).toEqual(["After"]);
+    expect(names(later, read)).toEqual(["After"]);
+  });
+
+  it("of equal revisions keeps the archived copy, which is the later state", () => {
+    const active = custom("a");
+    const archived = custom("a", { archived_at: "2026-02-01T00:00:00Z", superseded_by: "b" });
+    for (const [first, second] of [[active, archived], [archived, active]]) {
+      const [kept] = customDefinitionsOf({ custom_instruments: [first] }, [{ templates: { custom_instruments: [second] } }]);
+      expect(kept.superseded_by).toBe("b");
+    }
+  });
+
   it("takes a template and sessions read without the field", () => {
     expect(customDefinitionsOf({}, [{}, { templates: null }, { templates: {} }])).toEqual([]);
     expect(customDefinitionsOf(null, [])).toEqual([]);

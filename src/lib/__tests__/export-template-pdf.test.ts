@@ -117,4 +117,18 @@ describe("own questionnaires on the printed sheet", () => {
     sheet([]);
     expect({ placed: [...placed], count: tables.length }).toEqual(without);
   });
+
+  it("writes the evaluator's words in characters the font has", () => {
+    sheet([
+      questionnaire("q", {
+        name: "Wait \u2264 1 min",
+        instructions: "Pay \u2192 check.",
+        low_anchor: "\u2212 none",
+        high_anchor: "\u2265 ten",
+        items: [item(1, "Ticket \u{1F3AB} shown"), item(2, "", { low_anchor: "\u2264 1", high_anchor: "Curly \u2019 \u20ac" })],
+      }),
+    ]);
+    expect(texts()).toEqual(expect.arrayContaining(["Wait <= 1 min", "Pay -> check.", "1 = - none, 5 = >= ten."]));
+    expect(statementTables()[1].body.map((r) => r[1])).toEqual(["Ticket ? shown", "1 = <= 1, 5 = Curly \u2019 \u20ac."]);
+  });
 });

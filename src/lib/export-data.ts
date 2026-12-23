@@ -619,14 +619,16 @@ export function buildExportTables(
     sessions.flatMap((s) => s.instrument_answers ?? []),
   );
   const questionnaireScoresT: ExportTable = {
-    headers: ["session_id", "instrument", "name", "scale", "score", "scoring"],
+    // A subscale may be called "overall", so the level says which row is the total.
+    headers: ["session_id", "instrument", "name", "level", "scale", "score", "scoring"],
     rows: sessions.flatMap((s) =>
       scorers.flatMap((q) => {
         const result = q.score(s.instrument_answers ?? []);
         if (!result) return [];
-        return [{ name: "overall", score: result.overall }, ...result.subscales].map(
-          (scale) => [s.id, q.key, q.name, scale.name, scale.score, q.scoring],
-        );
+        return [
+          [s.id, q.key, q.name, "overall", null, result.overall, q.scoring],
+          ...result.subscales.map((sub) => [s.id, q.key, q.name, "subscale", sub.name, sub.score, q.scoring]),
+        ];
       }),
     ),
   };
