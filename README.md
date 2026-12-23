@@ -23,6 +23,7 @@ The study and the people in the pictures are invented.
 - Evaluator cockpit: per-task timer that survives reloads and tab crashes, action counter, one-tap logging of typed errors and hesitation events with undo, and a per-task Single Ease Question (SEQ) rating.
 - Keyboard shortcuts: `A` action, `1`-`9` typed errors, `H` hesitation, `Z` undo.
 - Participant client on the participant's own device via join links (personal invitations or shared links), synchronized with the evaluator over realtime channels, with two-way gating so the session cannot advance while the participant is still answering.
+- Screening questions and per-answer limits on shared links: people who are turned away are told before giving any personal details, and only a count of them is kept.
 - Numbers entered during a task: the participant gets all the fields beside a keypad, and the evaluator sees each value arrive. "I didn't catch it", a zero, and a field left blank are kept apart. Answers given without a connection stay on the device until it returns.
 - Participant screens in English and Portuguese.
 - Task order strategies per session: fixed, shuffled, or Latin square.
@@ -74,7 +75,7 @@ The study and the people in the pictures are invented.
 - Private media storage: participant recordings live in a private bucket and render through short-lived signed URLs.
 - Terms, privacy and cookie pages, with the terms accepted before the app opens. Error monitoring and the embedded video stay off until the visitor allows them.
 - Optional error monitoring with Sentry (errors only, no PII, no replays).
-- In-app documentation at `/help`: seventeen sections with screenshots, and a video walkthrough with chapter jump links.
+- In-app documentation at `/help`: eighteen sections with screenshots, and a video walkthrough with chapter jump links.
 
 ## Tech stack
 
@@ -165,7 +166,7 @@ src/
                 task ordering, session gating, CSV/JSON and PDF export
   types/        shared TypeScript types
 supabase/
-  migrations/   70 SQL migrations: schema, RLS policies, storage, RPCs
+  migrations/   71 SQL migrations: schema, RLS policies, storage, RPCs
   functions/    Edge Functions: the two model-assistance endpoints
 scripts/
   verify/       checks run by hand against a deployed instance: RLS probes,

@@ -315,3 +315,38 @@ if want 32; then
   settle
   shoot 32-open-issue.png
 fi
+
+if want 34; then
+  visit "/sessions/new?as=bruno&templateId=tpl-transit" "Shared Link"
+  open_tab "Shared Link"
+  # Scrolled first: a click on what is out of view lands on nothing.
+  scroll_to_text "Screening questions" 16
+  # The first question is the one about the bus. Two of its answers are
+  # accepted, and the limit and total are those of the link in 36.
+  $AB eval "[...document.querySelectorAll('fieldset label')].find(l => l.textContent.trim() === 'Ask before joining').querySelector('button').click()" >/dev/null
+  $AB click "[aria-label='Accept Every day']" >/dev/null
+  $AB click "[aria-label='Accept Hardly ever']" >/dev/null
+  $AB fill "[aria-label='Limit for Hardly ever']" 3 >/dev/null
+  $AB fill "#stop-after" 12 >/dev/null
+  # No box keeps the ring of the keyboard.
+  $AB eval "document.activeElement.blur()" >/dev/null
+  scroll_to_text "Screening questions" 16
+  shoot 34-screening-setup.png
+fi
+
+if want 35; then
+  phone
+  visit "/join/screen01?as=bruno&lang=en" "A few questions first"
+  shoot 35-screening-mobile.png
+  desktop
+fi
+
+if want 36; then
+  visit "/templates/tpl-transit?as=bruno&tab=sessions" "Shared links"
+  # The counts per answer are read after the links.
+  $AB wait --text "Hardly ever" >/dev/null
+  $AB wait --fn "!document.querySelector('main').innerText.includes('…')" >/dev/null
+  charts_grow
+  scroll_to_text "Shared links" 16
+  shoot 36-shared-links.png
+fi

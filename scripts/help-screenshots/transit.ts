@@ -17,6 +17,7 @@ import type {
   TemplateWithRelations,
   TestSessionWithRelations,
 } from "@/types";
+import type { InvitationAcceptedAnswer, InvitationAnswerCount } from "@/types/database";
 import { CONSENT_CLAUSES } from "@/lib/consent-clauses";
 import { at, T0, USERS } from "./base";
 
@@ -348,7 +349,12 @@ export const transitSessions: TestSessionWithRelations[] = [...complete, live];
 /** Reached only by their join code, so that no list counts them. */
 export const transitPhoneSessions: TestSessionWithRelations[] = [asking, closing];
 
-export const transitInvitation: SessionInvitation & { templates: TemplateWithRelations } = {
+type Invitation = SessionInvitation & {
+  templates: TemplateWithRelations;
+  invitation_accepted_answers: InvitationAcceptedAnswer[];
+};
+
+export const transitInvitation: Invitation = {
   id: "ti1",
   code: "demo0001",
   template_id: TPL,
@@ -363,4 +369,32 @@ export const transitInvitation: SessionInvitation & { templates: TemplateWithRel
   created_at: T0,
   expires_at: null,
   templates: transitTemplate,
+  invitation_accepted_answers: [],
+};
+
+/** Every day with no limit; Hardly ever full at three. Every week is not accepted. */
+const transitAcceptedAnswers: InvitationAcceptedAnswer[] = [
+  { id: "ta1", answer: "Every day", cap: null, full_count: 0 },
+  { id: "ta2", answer: "Hardly ever", cap: 3, full_count: 2 },
+].map((a) => ({ ...a, invitation_id: "ti2", field_id: "tf1", created_at: at(200) }));
+
+/** A shared link that asks a question before joining. */
+export const transitScreenedInvitation: Invitation = {
+  ...transitInvitation,
+  id: "ti2",
+  code: "screen01",
+  max_responses: 12,
+  response_count: 7,
+  created_at: at(200),
+  screening_field_ids: ["tf1"],
+  screened_out_count: 5,
+  invitation_accepted_answers: transitAcceptedAnswers,
+};
+
+/** What invitation_answer_counts() answers for each link: seven places taken. */
+export const transitAnswerCounts: Record<string, InvitationAnswerCount[]> = {
+  ti2: [
+    { answer_id: "ta1", joined: 4 },
+    { answer_id: "ta2", joined: 3 },
+  ],
 };

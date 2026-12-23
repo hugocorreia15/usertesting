@@ -24,6 +24,7 @@ import {
   ShieldOff,
   Smartphone,
   Sparkles,
+  UserCheck,
   Users,
 } from "lucide-react";
 import { HELP_SECTIONS, helpNumber, type HelpAnchor } from "@/lib/help-anchors";
@@ -230,7 +231,12 @@ function HelpPage() {
               <li>
                 <strong>Shared Link</strong> — one link many participants can
                 use; each person who joins gets their own session. Ideal for
-                distributing a study.
+                distributing a study. It can ask questions before anyone joins
+                and limit how many people it takes: see{" "}
+                <a href="#screening" className="text-primary hover:underline">
+                  section {helpNumber("screening")}
+                </a>
+                .
               </li>
             </ul>
             <p>
@@ -331,11 +337,26 @@ function HelpPage() {
               caption="Participant view on a phone: task questions after the evaluator completes a task."
             />
             <ol>
+              <li>
+                If a shared link has screening questions, they come first,
+                before the consent text and any personal details. See{" "}
+                <a href="#screening" className="text-primary hover:underline">
+                  section {helpNumber("screening")}
+                </a>
+                .
+              </li>
               <li>While a task is running, the participant sees its title and instructions — no need for the evaluator to read them aloud.</li>
               <li>When the evaluator marks the task complete, its questions appear (text, choices, ratings, or in-browser audio/video/photo capture).</li>
               <li>After the last task, the <strong>interview questions</strong> appear, then the 10-item <strong>SUS questionnaire</strong>.</li>
               <li>Everything submits directly to the study — the evaluator watches answers arrive live.</li>
             </ol>
+            <HelpScreenshot
+              src="/help/35-screening-mobile.png"
+              width={375}
+              height={812}
+              alt="A shared link on a phone: the study's name and tasks, then a card titled A few questions first"
+              caption="Screening questions on a phone, before any personal details."
+            />
           </HelpSection>
 
           {/* ── 6. Analytics ─────────────────────────────────────── */}
@@ -482,7 +503,7 @@ function HelpPage() {
             </ul>
             <HelpScreenshot
               src="/help/13-export.png"
-              alt="A template with its export buttons at the top, above the list of sessions"
+              alt="A template with its export buttons at the top, above its shared links and its sessions"
               caption="Export PDF, Export Report and Export Data, at the top of the template."
             />
           </HelpSection>
@@ -1250,6 +1271,180 @@ function HelpPage() {
               <ul>
                 <li>Use one browser tab per tablet.</li>
                 <li>Do not edit the template while a session is running.</li>
+              </ul>
+            </div>
+          </HelpSection>
+
+          {/* ── 18. Screening and limits on shared links ─────────── */}
+          <HelpSection
+            id="screening"
+            title={HELP_SECTIONS.screening}
+            icon={<UserCheck className="h-5 w-5 text-primary" />}
+          >
+            <p>
+              A shared link can ask a few questions before anyone joins, accept
+              only some of the answers, and limit how many people join with each.
+              For a ticket app, that could be twelve people, at most three of
+              whom hardly ever take the bus.
+            </p>
+            <p>
+              A shared link is for at least 2 people. For one person, use a
+              personal link, which has no screening questions.
+            </p>
+            <div>
+              <p className="font-medium">Setting it up</p>
+              <ol>
+                <li>
+                  In the template’s <em>Edit</em> tab, under{" "}
+                  <em>Participant Fields</em>, add each question as a{" "}
+                  <Badge variant="secondary">Single Choice</Badge> field with at
+                  least two answers.
+                </li>
+                <li>
+                  In{" "}
+                  <Link to="/sessions/new" className="text-primary hover:underline">
+                    New Session
+                  </Link>
+                  , pick the template and open the <em>Shared Link</em> tab.
+                  Under <em>Screening questions</em>, tick{" "}
+                  <em>Ask before joining</em> on each question you want to ask.
+                </li>
+                <li>
+                  Tick <em>Accept</em> beside each answer that can take part. To
+                  limit how many people join with that answer, write the number
+                  in the box beside it. An empty box means no limit.
+                </li>
+                <li>
+                  In <em>Stop after</em>, write how many people the link takes in
+                  all, or leave it empty for no total. This works without
+                  screening questions too.
+                </li>
+                <li>
+                  Press <em>Generate Shared Link</em>. Afterwards you can still
+                  change the limit of an accepted answer. The questions, the
+                  answers you accept and the total stay as they are, so to change
+                  those, close the link and make a new one.
+                </li>
+              </ol>
+              <HelpScreenshot
+                src="/help/34-screening-setup.png"
+                alt="The Shared Link tab: a question about how often people take the bus, with two of its three answers accepted and one of them limited to 3 people"
+                caption="Accepting two answers out of three, with a limit on one of them."
+              />
+            </div>
+            <div>
+              <p className="font-medium">What the participant sees</p>
+              <ol>
+                <li>
+                  The study’s name and tasks, then{" "}
+                  <em>A few questions first</em>. Every question needs an answer
+                  before <em>Continue</em>. If the link already has all its
+                  people, they see <em>This study is full</em> instead.
+                </li>
+                <li>
+                  If their answers fit and there is room, the consent text, when
+                  the study has one, and the details you chose to collect. The
+                  screening questions are not asked again.
+                </li>
+                <li>
+                  <em>Join</em> checks again and takes the place. Until then
+                  nothing is reserved, so somebody can pass the questions and
+                  still find at <em>Join</em> that the last place has gone.
+                </li>
+              </ol>
+              <p>
+                Somebody whose answers do not fit is thanked and told that the
+                study is looking for people with a different profile, or that it
+                already has enough people who answered as they did. If the last
+                place has gone, they are told that the study is full. The message
+                does not say which question or answer decided it. All of this is
+                in English or Portuguese, like the rest of the participant’s
+                screens.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">What is kept</p>
+              <p>
+                Of somebody turned away because of an answer or its limit, no
+                answer, name or time is kept. Only a count goes up. The screening answers
+                of somebody who joins are saved with their other participant
+                fields, on their page under <em>Extra Info</em>.
+              </p>
+              <p>
+                Anonymizing a participant removes those fields. Anonymizing does not change the numbers on the link, so an answer
+                to a screening question can sometimes still be worked out.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">Following a link</p>
+              <p>
+                The template’s <em>Sessions</em> tab has a{" "}
+                <em>Shared links</em> card. Only the person who made a link sees
+                it there: others in the team do not. For each link it
+                shows how many have joined and, while the link is open,{" "}
+                <em>Copy link</em> and <em>Close link</em>. Closing stops new people from joining and
+                leaves the sessions already created as they are.
+              </p>
+              <HelpScreenshot
+                src="/help/36-shared-links.png"
+                alt="The Shared links card: 7 of 12 joined, and a table with how many joined with each answer, its limit and how many were turned away"
+                caption="Seven of twelve have joined, and the group that hardly ever takes the bus is full."
+              />
+              <ul>
+                <li>
+                  <strong>Joined</strong>: the places taken with each accepted
+                  answer.
+                </li>
+                <li>
+                  <strong>Limit</strong>: change it here while the link is open. It is saved when you
+                  press Enter or leave the box.
+                </li>
+                <li>
+                  <strong>Turned away, group full</strong>: how many times
+                  somebody was refused because that answer had reached its limit.
+                </li>
+                <li>
+                  <strong>Not eligible</strong>: how many times somebody gave an
+                  answer you do not accept.
+                </li>
+              </ul>
+              <p>
+                The counts of refused people are attempts, not people: somebody
+                who tries twice counts twice. Finding the whole study full, or the
+                link closed, is not counted. A link that has reached its total
+                still says <em>Open</em>, but takes nobody else.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">When somebody does not show up</p>
+              <p>
+                On a link with screening questions or a total, a place taken by
+                somebody who then gives up, or who reloads the page after a{" "}
+                <em>Join</em> that failed, stays taken. To let another person in,
+                raise the limit of that answer by one. If the link has reached its
+                total, make another link for the people still missing.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">Good to know</p>
+              <ul>
+                <li>
+                  It is a filter, not a lock. A refused person can open the link
+                  again and give other answers, and somebody who has the link can
+                  join more than once and fill its places.
+                </li>
+                <li>
+                  Only <em>Single Choice</em> participant fields can screen, and
+                  the questions and limits belong to one link: a new link starts
+                  without them.
+                </li>
+                <li>
+                  While a link is open, do not delete a question it asks or change
+                  the wording of an answer it accepts. A deleted question makes
+                  the link turn everyone away, and nobody can be accepted with an
+                  answer the question no longer has. The card says so when it
+                  happens.
+                </li>
               </ul>
             </div>
           </HelpSection>

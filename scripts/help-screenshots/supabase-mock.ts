@@ -16,6 +16,7 @@
 
 import { FRESH } from "./base";
 import { DB, userFor } from "./fixtures";
+import { transitAnswerCounts } from "./transit";
 
 /**
  * The demo user has accepted the terms, so screenshots show the application
@@ -101,6 +102,11 @@ function answer(name: string, args?: Row): unknown {
     // issue can be opened.
     case "study_session_count":
       return ((DB.test_sessions ?? []) as Row[]).filter((r) => isSeen(r) && r.template_id === args?.tid).length;
+    // Anything but one of its five words reads as a check that failed.
+    case "screen_invitation":
+      return "admitted";
+    case "invitation_answer_counts":
+      return transitAnswerCounts[args?.p_invitation_id as string] ?? [];
     default:
       return null;
   }

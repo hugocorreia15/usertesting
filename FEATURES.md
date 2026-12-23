@@ -672,6 +672,45 @@ Not caught: something a participant said, a name joined to other letters, a name
 Migration 069 holds the two `issue_url` columns and `study_session_count`, which keeps the button off unless every session of the study and its participants are visible. A student who reaches the study only through its group usually cannot open issues; the instructor can.
 069 was applied to production 2026-12-22.
 
+### P3.26 Screening and limits on shared links (BUILT, not published)
+A shared link can ask some of the template's Single Choice participant fields
+before anyone joins, accept only some answers, limit how many people join with
+each, and stop after a total. Whoever does not fit is told right after the
+questions, or at Join if the place went meanwhile, and only a count is kept. A "Shared links" card on the
+template's Sessions tab shows the person who made a link how many joined with
+each answer and how many attempts were refused, and changes the limit of an
+answer. Help section 18 explains it, with pictures 34 to 36.
+Migration 071 adds `invitation_accepted_answers`, `invitation_claims`, two
+columns on `session_invitations`, and `screen_invitation`, which answers
+admitted, not_eligible, group_full, link_full or closed.
+**Migration 071 has not been applied to production.**
+
+Decisions:
+
+- **`consume_invitation` is untouched.** It closes the link with the last place,
+  and the inserts of joining need the link open, so it has to run last. A limit
+  has to be asked before anything about the person is written, so
+  `screen_invitation` takes the place first and never closes the link.
+- **Place first for links with a total too.** A shared link with questions or a
+  total takes its place before the first write. A personal link, and a shared
+  link with neither, join as before.
+- **A place taken stays taken.** One attempt id per try makes a retry safe, but
+  somebody who gives up or reloads after a failed Join keeps the place. The
+  evaluator raises the limit of the answer, or makes another link.
+- **The accepted answers are not on the invitation**, which the join page reads
+  whole: they would be an answer key.
+- **The claims are read by no client.** They name no participant and have no
+  time, and the link's owner gets only a number per answer. Anonymizing does not
+  change those numbers, so an answer can sometimes still be worked out. The help
+  says so.
+- **A filter, not a lock.** A refused person can try again with other answers.
+- **The join spike works again** (`loadtests/scenarios/join-spike.js`): it had
+  stopped joining, and now checks limits per answer under a burst too. It has
+  not been run against a server.
+
+To do before it is live: the owner's decision on the counts that stay after
+anonymizing, apply 071 to production, then publish the client.
+
 ## Backlog (candidate features, ranked 2026-07-15)
 
 1. **Inter-rater reliability mode — SHIPPED** — a co-rater scores a
@@ -688,8 +727,8 @@ Migration 069 holds the two `issue_url` columns and `study_session_count`, which
 3. **Cross-iteration comparison: SHIPPED**, see P3.21. Compare two
    templates (design v1 vs v2): SUS delta with CIs, per-task time/error
    deltas. Made for iterative coursework re-tests.
-4. **Screening & quotas on shared links** — screener questions with
-   accept/reject + per-demographic caps (from the deferred pile).
+4. **Screening & quotas on shared links: BUILT**, see P3.26. Screener
+   questions with accepted answers and a limit for each.
 5. **Custom instrument builder** — user-defined questionnaires beyond
    SUS/TLX/UEQ-S, generalizing the instruments machinery.
 6. **AI-assisted coding suggestions** — suggest code-book tags for open
@@ -699,7 +738,8 @@ Migration 069 holds the two `issue_url` columns and `study_session_count`, which
 ## Explicitly deferred
 
 - PWA/offline evaluator mode (large surface).
-- Screening/quota logic on shared links beyond `max_responses`.
+- Screening/quota logic on shared links beyond `max_responses`: no longer
+  deferred, built in P3.26.
 - Realtime evaluator-side subscriptions replacing the 3 s gate polling
   (works; only revisit if scale demands).
 - Sentry source-map upload (needs auth token in CI; do with P2.1's repo

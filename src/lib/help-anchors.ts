@@ -21,6 +21,7 @@ export const HELP_SECTIONS = {
   "class-overview": "15. Class Overview",
   "session-summary": "16. Summarising a Study",
   "during-task": "17. Numbers Entered During a Task",
+  screening: "18. Screening and Limits on Shared Links",
 } as const;
 
 export type HelpAnchor = keyof typeof HELP_SECTIONS;

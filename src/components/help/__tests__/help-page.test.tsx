@@ -68,6 +68,31 @@ describe("the section on numbers entered during a task", () => {
   });
 });
 
+describe("the section on screening", () => {
+  const section = () => {
+    render(<Page />);
+    return document.getElementById("screening")!.textContent!.replace(/’/g, "'").replace(/\s+/g, " ");
+  };
+
+  it("quotes what the participant's screens say", () => {
+    const text = section();
+    expect(text).toContain(DICTIONARIES.en.screening.title);
+    expect(text).toContain(DICTIONARIES.en.screening.studyFullTitle);
+  });
+
+  it("says what anonymizing leaves on the link", () => {
+    expect(section()).toContain(
+      "Anonymizing does not change the numbers on the link, so an answer to a screening question can sometimes still be worked out.",
+    );
+  });
+
+  it("says that it is no lock, and that the counts are of attempts", () => {
+    const text = section();
+    expect(text).toContain("It is a filter, not a lock.");
+    expect(text).toContain("attempts, not people");
+  });
+});
+
 describe("the section on instructor review and consent", () => {
   it("the consent paragraph says an edit applies to new sessions only", () => {
     render(<Page />);

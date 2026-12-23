@@ -10,7 +10,7 @@ bash scripts/help-screenshots/capture.sh 18 21    # only these
 ```
 
 Needs `agent-browser` on the PATH. Output is 1440x900, or 375x812 for the
-three pictures of a participant's phone (14 to 16). The script asks the pages
+four pictures of a participant's phone (14 to 16, and 35). The script asks the pages
 for reduced motion and answers the cookie notice, so that nothing is caught
 halfway or covered.
 

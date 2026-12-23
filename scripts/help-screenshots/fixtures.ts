@@ -47,6 +47,7 @@ import {
   transitInvitation,
   transitParticipants,
   transitPhoneSessions,
+  transitScreenedInvitation,
   transitSessions,
   transitTemplate,
 } from "./transit";
@@ -758,7 +759,7 @@ export const DB: Record<string, unknown[]> = {
   participants: [participant, ...transitParticipants].map((p) => seenBy(p, "bruno")),
   participant_field_values: transitFieldValues,
   template_participant_fields: transitTemplate.template_participant_fields,
-  session_invitations: [transitInvitation],
+  session_invitations: [transitInvitation, transitScreenedInvitation],
   task_question_answers: transitSessions.flatMap((x) => x.task_results.flatMap((r) => r.task_question_answers)),
   observer_notes: [
     ...observerNotes,
