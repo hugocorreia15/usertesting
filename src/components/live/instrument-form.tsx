@@ -6,14 +6,77 @@ import type { InstrumentDef } from "@/lib/instruments";
 import { useLang, format, localizeInstrument } from "@/lib/i18n";
 
 /**
- * Columns for 8 to 11 buttons on a narrow screen, by the room there is, so that
- * no button is under 44 px and none is left alone on the last row.
+ * How the buttons and end labels of an n-point scale fit the room there is for
+ * them, which is the form's container and not the window: a preview or a page
+ * beside a sidebar is narrow on a wide screen. Buttons stay 44 px (n of them in
+ * a row take 50n - 6 px). Narrower than that they sit in columns, with no
+ * button alone on the last row. Up to 7 points the two end labels go beside the
+ * row once it and two 96 px columns fit, and not on a phone (under 384 px).
+ * Whole class names, so that Tailwind finds them.
  */
-const WIDE_COLUMNS: Record<number, string> = {
-  8: "grid-cols-4",
-  9: "grid-cols-3 @min-[244px]:grid-cols-5",
-  10: "grid-cols-4 @min-[244px]:grid-cols-5",
-  11: "grid-cols-4 @min-[294px]:grid-cols-6",
+const SIDE_384 = {
+  box: "@min-[384px]:flex @min-[384px]:flex-wrap @min-[384px]:items-center @min-[384px]:gap-2",
+  low: "@min-[384px]:w-24 @min-[384px]:text-right",
+  high: "@min-[384px]:w-24 @min-[384px]:text-left",
+};
+
+const SCALE_LAYOUT: Record<
+  number,
+  { buttons: string; button?: string; side?: { box: string; low: string; high: string } }
+> = {
+  2: { buttons: "flex", side: SIDE_384 },
+  3: { buttons: "flex", side: SIDE_384 },
+  4: {
+    buttons: "flex",
+    side: {
+      box: "@min-[402px]:flex @min-[402px]:flex-wrap @min-[402px]:items-center @min-[402px]:gap-2",
+      low: "@min-[402px]:w-24 @min-[402px]:text-right",
+      high: "@min-[402px]:w-24 @min-[402px]:text-left",
+    },
+  },
+  5: {
+    buttons: "grid grid-cols-3 @min-[244px]:flex",
+    button: "w-full @min-[244px]:w-11",
+    side: {
+      box: "@min-[452px]:flex @min-[452px]:flex-wrap @min-[452px]:items-center @min-[452px]:gap-2",
+      low: "@min-[452px]:w-24 @min-[452px]:text-right",
+      high: "@min-[452px]:w-24 @min-[452px]:text-left",
+    },
+  },
+  6: {
+    buttons: "grid grid-cols-3 @min-[294px]:flex",
+    button: "w-full @min-[294px]:w-11",
+    side: {
+      box: "@min-[502px]:flex @min-[502px]:flex-wrap @min-[502px]:items-center @min-[502px]:gap-2",
+      low: "@min-[502px]:w-24 @min-[502px]:text-right",
+      high: "@min-[502px]:w-24 @min-[502px]:text-left",
+    },
+  },
+  7: {
+    buttons: "grid grid-cols-4 @min-[344px]:flex",
+    button: "w-full @min-[344px]:w-11",
+    side: {
+      box: "@min-[552px]:flex @min-[552px]:flex-wrap @min-[552px]:items-center @min-[552px]:gap-2",
+      low: "@min-[552px]:w-24 @min-[552px]:text-right",
+      high: "@min-[552px]:w-24 @min-[552px]:text-left",
+    },
+  },
+  8: {
+    buttons: "grid grid-cols-4 @min-[394px]:flex",
+    button: "w-full @min-[394px]:w-11",
+  },
+  9: {
+    buttons: "grid grid-cols-3 @min-[244px]:grid-cols-5 @min-[444px]:flex",
+    button: "w-full @min-[444px]:w-11",
+  },
+  10: {
+    buttons: "grid grid-cols-4 @min-[244px]:grid-cols-5 @min-[494px]:flex",
+    button: "w-full @min-[494px]:w-11",
+  },
+  11: {
+    buttons: "grid grid-cols-4 @min-[294px]:grid-cols-6 @min-[544px]:flex",
+    button: "w-full @min-[544px]:w-11",
+  },
 };
 
 // Generic renderer for a questionnaire: NASA-TLX, UEQ-S or the evaluator's own.
@@ -38,6 +101,8 @@ export function InstrumentForm({
   const allAnswered = def.items.every((i) => values[i.number] != null);
 
   const set = (item: number, score: number) => {
+    // releasing a slider repeats the value its last change reported
+    if (values[item] === score) return;
     const next = { ...values, [item]: score };
     setValues(next);
     onValuesChange?.(next);
@@ -45,57 +110,45 @@ export function InstrumentForm({
 
   const isButtonScale = def.step === 1 && def.max - def.min <= 10;
   const points = def.max - def.min + 1;
-  // Beyond 7 buttons the end labels do not fit beside them on every screen from
-  // `sm` up, so those scales keep the labels above at all widths.
-  const isWide = points > 7;
+  const layout = SCALE_LAYOUT[points];
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="text-center">
-        <h2 lang={def.textLang} className="text-xl font-semibold">
+        <h2 lang={def.textLang} className="break-words text-xl font-semibold">
           {def.name}
         </h2>
-        <p lang={def.textLang} className="mt-1 text-sm text-muted-foreground">
-          {def.description}
-        </p>
+        {def.description && (
+          <p lang={def.textLang} className="mt-1 break-words text-sm text-muted-foreground">
+            {def.description}
+          </p>
+        )}
       </div>
 
       {def.items.map((item) => (
         <Card key={item.number}>
           <CardContent className="space-y-3 pt-4 pb-3">
             {item.prompt && (
-              <CardTitle lang={def.textLang} className="text-sm font-medium">
+              <CardTitle lang={def.textLang} className="break-words text-sm font-medium">
                 {item.prompt}
               </CardTitle>
             )}
 
             {isButtonScale ? (
-              // On a narrow screen the two end labels share a line above the
-              // buttons; the order in the page stays low, buttons, high.
-              <div
-                className={cn(
-                  "grid grid-cols-2 gap-x-4 gap-y-2",
-                  !isWide && "sm:flex sm:flex-wrap sm:items-center sm:gap-2",
-                )}
-              >
-                <span
-                  lang={def.textLang}
-                  className={cn(
-                    "col-start-1 row-start-1 min-w-0 break-words text-xs text-muted-foreground",
-                    !isWide && "sm:w-24 sm:text-right",
-                  )}
-                >
-                  {item.lowAnchor}
-                </span>
-                <div className={cn("col-span-2", isWide && "@container")}>
-                  <div
+              // Where there is little room the two end labels share a line above
+              // the buttons; the order in the page stays low, buttons, high.
+              <div className="@container">
+                <div className={cn("grid grid-cols-2 gap-x-4 gap-y-2", layout.side?.box)}>
+                  <span
+                    lang={def.textLang}
                     className={cn(
-                      "gap-1.5",
-                      isWide
-                        ? cn("grid sm:flex sm:justify-center", WIDE_COLUMNS[points])
-                        : "flex flex-wrap justify-center sm:justify-start",
+                      "col-start-1 row-start-1 min-w-0 break-words text-xs text-muted-foreground",
+                      layout.side?.low,
                     )}
                   >
+                    {item.lowAnchor}
+                  </span>
+                  <div className={cn("col-span-2 justify-center gap-1.5", layout.buttons)}>
                     {Array.from({ length: points }, (_, i) => def.min + i).map((score) => (
                       <Button
                         key={score}
@@ -109,23 +162,23 @@ export function InstrumentForm({
                         variant={
                           values[item.number] === score ? "default" : "outline"
                         }
-                        className={cn("h-11 w-11", isWide && "w-full px-0 sm:max-w-11 sm:flex-1")}
+                        className={cn("h-11 w-11 px-0", layout.button)}
                         onClick={() => set(item.number, score)}
                       >
                         {score}
                       </Button>
                     ))}
                   </div>
+                  <span
+                    lang={def.textLang}
+                    className={cn(
+                      "col-start-2 row-start-1 min-w-0 break-words text-right text-xs text-muted-foreground",
+                      layout.side?.high,
+                    )}
+                  >
+                    {item.highAnchor}
+                  </span>
                 </div>
-                <span
-                  lang={def.textLang}
-                  className={cn(
-                    "col-start-2 row-start-1 min-w-0 break-words text-right text-xs text-muted-foreground",
-                    !isWide && "sm:w-24 sm:text-left",
-                  )}
-                >
-                  {item.highAnchor}
-                </span>
               </div>
             ) : (
               <div className="space-y-1.5">

@@ -96,4 +96,41 @@ describe("InstrumentForm", () => {
 
     expect(screen.queryByRole("button", { name: "Submit" })).toBeNull();
   });
+
+  it("takes 0 as an answer: pressed, enough to submit and sent as 0", () => {
+    const onSubmit = vi.fn();
+    form({ onSubmit });
+    const submit = screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement;
+
+    fireEvent.click(ratings("O bilhete foi pago.")[0]);
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(ratings("O bilhete é válido.")[0]);
+
+    expect(ratings("O bilhete foi pago.")[0].getAttribute("aria-pressed")).toBe("true");
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+    expect(onSubmit).toHaveBeenCalledWith([
+      { item_number: 1, score: 0 },
+      { item_number: 2, score: 0 },
+    ]);
+  });
+
+  it("reports a slider answer once when the thumb is released", () => {
+    const onValuesChange = vi.fn();
+    form({ def: NASA_TLX, onValuesChange });
+    const [first, second] = screen.getAllByRole("slider");
+
+    fireEvent.change(first, { target: { value: "70" } });
+    fireEvent.pointerUp(first);
+    // released without moving: the midpoint is the answer
+    fireEvent.pointerUp(second);
+
+    expect(onValuesChange.mock.calls).toEqual([[{ 1: 70 }], [{ 1: 70, 2: 50 }]]);
+  });
+
+  it("draws no paragraph for a questionnaire with no instructions", () => {
+    const { container } = form({ def: { ...ticketApp, description: "" } });
+
+    expect(container.querySelector("p")).toBeNull();
+  });
 });
