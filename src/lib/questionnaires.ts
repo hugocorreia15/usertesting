@@ -153,8 +153,8 @@ function ownScorer(c: CustomInstrument): QuestionnaireScorer {
 /**
  * The questionnaires a study's results list: NASA-TLX and UEQ-S when the
  * template asks them or `rows`, the answers of all its sessions, hold them;
- * then each own version that is active or answered. An active one is followed
- * by its earlier versions, and the rest of the archived ones come last.
+ * then each own version that is active or answered. The active ones come first
+ * and the removed ones after them, each followed by its earlier versions.
  */
 export function scorersFor(
   instruments: readonly string[] | null | undefined,
@@ -176,9 +176,12 @@ export function scorersFor(
   const inOrder = [...custom].sort(
     (a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at),
   );
-  const chains = inOrder
-    .filter((c) => !c.archived_at)
-    .flatMap((c) => [c, ...earlierVersions(c.id, inOrder)]);
+  // The last version of each: in force, or removed with nothing in its place.
+  const last = [
+    ...inOrder.filter((c) => !c.archived_at),
+    ...inOrder.filter((c) => c.archived_at && !c.superseded_by),
+  ];
+  const chains = last.flatMap((c) => [c, ...earlierVersions(c.id, inOrder)]);
   const own = [...new Set([...chains, ...inOrder])].filter(
     (c) => !c.archived_at || answered.has(customKey(c.id)),
   );

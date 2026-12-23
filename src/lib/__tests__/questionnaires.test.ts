@@ -183,6 +183,16 @@ describe("scorersFor", () => {
     });
   });
 
+  it("puts a removed one before its earlier versions, and keeps them together", () => {
+    const own = [
+      fixtureA("first", { ...ARCHIVED, superseded_by: "last" }),
+      fixtureA("other", ARCHIVED),
+      fixtureA("last", { ...ARCHIVED, created_at: "2026-12-03T00:00:00Z" }),
+    ];
+    const rows = ["first", "other", "last"].flatMap((id) => answers(`custom:${id}`, [1, 1, 1, 1]));
+    expect(keys(scorersFor([], own, rows))).toEqual(["custom:other", "custom:last", "custom:first"]);
+  });
+
   it("lists the active own ones and the answered archived ones, each active one before its earlier versions", () => {
     const own = [
       fixtureA("old", { ...ARCHIVED, superseded_by: "mid" }),
