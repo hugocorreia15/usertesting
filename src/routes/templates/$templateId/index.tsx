@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TemplateOverviewTab } from "@/components/templates/template-overview-tab";
 import type { OrgRole } from "@/lib/review-gate";
+import { exportFailure, loadExport } from "@/lib/load-export";
 import { TemplateSessionsTab } from "@/components/templates/template-sessions-tab";
 import { SharedLinksCard } from "@/components/templates/shared-links-card";
 import { SessionSummaryCard } from "@/components/sessions/session-summary-card";
@@ -91,10 +92,10 @@ function TemplateDetailPage() {
     if (!template) return;
     setExportingSheet(true);
     try {
-      const { exportTemplatePdf } = await import("@/lib/export-template-pdf");
+      const { exportTemplatePdf } = await loadExport(() => import("@/lib/export-template-pdf"));
       await exportTemplatePdf(template);
-    } catch {
-      toast.error("Failed to export PDF");
+    } catch (e) {
+      toast.error(exportFailure(e, "Failed to export PDF"));
     } finally {
       setExportingSheet(false);
     }
@@ -107,10 +108,10 @@ function TemplateDetailPage() {
     }
     setExportingReport(true);
     try {
-      const { exportReportPdf } = await import("@/lib/export-report-pdf");
+      const { exportReportPdf } = await loadExport(() => import("@/lib/export-report-pdf"));
       await exportReportPdf(template, sessions);
-    } catch {
-      toast.error("Failed to export report");
+    } catch (e) {
+      toast.error(exportFailure(e, "Failed to export report"));
     } finally {
       setExportingReport(false);
     }

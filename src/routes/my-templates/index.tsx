@@ -23,6 +23,7 @@ import { Separator } from "@/components/ui/separator";
 import { Plus, Trash2, Pencil, CalendarDays, FileText, Download, FileBarChart, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
+import { exportFailure, loadExport } from "@/lib/load-export";
 import type { TemplateWithRelations } from "@/types";
 
 export const Route = createFileRoute("/my-templates/")({
@@ -176,10 +177,10 @@ function MyTemplatesPage() {
                       const full = activeProtocol(data as TemplateWithRelations);
                       full.template_tasks.sort((a, b) => a.sort_order - b.sort_order);
                       full.template_questions.sort((a, b) => a.sort_order - b.sort_order);
-                      const { exportTemplatePdf } = await import("@/lib/export-template-pdf");
+                      const { exportTemplatePdf } = await loadExport(() => import("@/lib/export-template-pdf"));
                       await exportTemplatePdf(full);
-                    } catch {
-                      toast.error("Failed to export PDF");
+                    } catch (e) {
+                      toast.error(exportFailure(e, "Failed to export PDF"));
                     } finally {
                       setExporting(false);
                     }
@@ -210,10 +211,10 @@ function MyTemplatesPage() {
                         toast.info("No sessions to export");
                         return;
                       }
-                      const { exportReportPdf } = await import("@/lib/export-report-pdf");
+                      const { exportReportPdf } = await loadExport(() => import("@/lib/export-report-pdf"));
                       await exportReportPdf(full, sessions);
-                    } catch {
-                      toast.error("Failed to export report");
+                    } catch (e) {
+                      toast.error(exportFailure(e, "Failed to export report"));
                     } finally {
                       setExportingReport(false);
                     }

@@ -5,8 +5,7 @@ import type { ComponentType } from "react";
 
 /**
  * The exports are fetched on the click. After a new version is published a tab
- * left open asks for a file that is gone, and that must say so like any other
- * export that fails.
+ * left open asks for a file that is gone. Only a reload helps, so the message says it.
  */
 const seen = vi.hoisted(() => ({ toastError: vi.fn() }));
 
@@ -59,10 +58,7 @@ describe.each([
   ["All Templates", AllTemplates],
   ["My Templates", MyTemplates],
 ])("an export whose code cannot be fetched, in %s", (_name, route) => {
-  it.each([
-    [/Export PDF/, "Failed to export PDF"],
-    [/Export Report/, "Failed to export report"],
-  ])("%s says so", async (button, message) => {
+  it.each([[/Export PDF/], [/Export Report/]])("%s says to reload the page", async (button) => {
     const Page = (route as unknown as { options: { component: ComponentType } }).options.component;
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -71,6 +67,6 @@ describe.each([
     );
     fireEvent.click(await screen.findByText("Meters example"));
     fireEvent.click(await screen.findByRole("button", { name: button }));
-    await waitFor(() => expect(seen.toastError).toHaveBeenCalledWith(message));
+    await waitFor(() => expect(seen.toastError).toHaveBeenCalledWith(expect.stringMatching(/reload the page/i)));
   });
 });

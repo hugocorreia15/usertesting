@@ -34,6 +34,7 @@ import { Plus, Trash2, Pencil, Copy, FileText, Download, FileBarChart, ExternalL
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { questionnaireNames } from "@/lib/questionnaire-names";
+import { exportFailure, loadExport } from "@/lib/load-export";
 import type { TemplateWithRelations } from "@/types";
 
 export const Route = createFileRoute("/templates/")({
@@ -284,10 +285,10 @@ function TemplatesPage() {
                       const full = activeProtocol(data as TemplateWithRelations);
                       full.template_tasks.sort((a, b) => a.sort_order - b.sort_order);
                       full.template_questions.sort((a, b) => a.sort_order - b.sort_order);
-                      const { exportTemplatePdf } = await import("@/lib/export-template-pdf");
+                      const { exportTemplatePdf } = await loadExport(() => import("@/lib/export-template-pdf"));
                       await exportTemplatePdf(full);
-                    } catch {
-                      toast.error("Failed to export PDF");
+                    } catch (e) {
+                      toast.error(exportFailure(e, "Failed to export PDF"));
                     } finally {
                       setExporting(false);
                     }
@@ -320,10 +321,10 @@ function TemplatesPage() {
                         toast.info("No sessions to export");
                         return;
                       }
-                      const { exportReportPdf } = await import("@/lib/export-report-pdf");
+                      const { exportReportPdf } = await loadExport(() => import("@/lib/export-report-pdf"));
                       await exportReportPdf(full, sessions);
-                    } catch {
-                      toast.error("Failed to export report");
+                    } catch (e) {
+                      toast.error(exportFailure(e, "Failed to export report"));
                     } finally {
                       setExportingReport(false);
                     }
