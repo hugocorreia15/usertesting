@@ -716,7 +716,7 @@ Decisions:
 
 The owner decided on 2026-12-23 that the counts stay after anonymizing.
 
-### P3.27 Questionnaires an evaluator writes (BUILT, not published)
+### P3.27 Questionnaires an evaluator writes (SHIPPED 2026-12-23)
 A template can carry questionnaires of its own beside SUS, NASA-TLX and UEQ-S:
 a name, a language, 2 to 50 items, one scale with a label at each end, reversed
 items, subscales, an average or a total, and an optional source. The editor has
@@ -728,7 +728,7 @@ with pictures 37 and 38. Migration 072 adds `custom_instruments`, two columns on
 questionnaire from being reworded or losing its id, the protocol review's
 approval trigger on the new table, and replaces `template_protocol_snapshot`
 and `template_answer_counts`.
-**Migration 072 has not been applied to production.** It goes before the client.
+Migration 072 was applied to production on 2026-12-23, before the client.
 
 Decisions:
 
@@ -758,19 +758,10 @@ Decisions:
   written here are then not asked or shown, and the export lists only their raw
   `custom:` rows.
 
-Before it is live:
-
-- On production, read (changing nothing) the default isolation level, which
-  should be read committed, and `statement_timeout`. List the CHECK constraints
-  of `instrument_answers` too: `instrument_answers_instrument_check` is expected.
-- Apply 072 as one transaction, and not during a class. After it, the only CHECK
-  constraint left on `instrument_answers` is `instrument_answers_instrument_kind`.
-- Then publish the client. Without 072 the new client cannot read
-  templates, open a session, or show analytics or the class overview, and a
-  participant's screen does not open.
-- Load one template on the live site to confirm `custom_instruments` is embedded.
-- A participant or cockpit tab left open over the release does not know these
-  questionnaires: it can be reloaded, or the answers typed in on Edit Data.
+The client needs 072: without it, it cannot read templates, open a session, or
+show analytics or the class overview, and a participant's screen does not open.
+A participant or cockpit tab left open over the release does not know these
+questionnaires: it can be reloaded, or the answers typed in on Edit Data.
 
 ## Backlog (candidate features, ranked 2026-07-15)
 
@@ -790,7 +781,7 @@ Before it is live:
    deltas. Made for iterative coursework re-tests.
 4. **Screening & quotas on shared links: SHIPPED**, see P3.26. Screener
    questions with accepted answers and a limit for each.
-5. **Custom instrument builder: BUILT**, see P3.27.
+5. **Custom instrument builder: SHIPPED**, see P3.27.
 6. **AI-assisted coding suggestions** — suggest code-book tags for open
    answers; needs API key + cost/privacy decisions, so ranked last for
    an academic tool.
