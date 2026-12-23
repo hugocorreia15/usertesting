@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { DICTIONARIES, format, localizeInstrument } from "../i18n";
 import { NASA_TLX, UEQ_S } from "../instruments";
+import { emptyDefinition, toInstrumentDef } from "../custom-instruments";
 
 function keyPaths(obj: unknown, prefix = ""): string[] {
   if (Array.isArray(obj)) return [`${prefix}[${obj.length}]`];
@@ -90,5 +91,20 @@ describe("localizeInstrument", () => {
   it("returns the original definition for english", () => {
     const tlx = localizeInstrument(NASA_TLX, DICTIONARIES.en);
     expect(tlx.items[0].prompt).toBe(NASA_TLX.items[0].prompt);
+  });
+
+  it("leaves a questionnaire the evaluator wrote unchanged in both languages", () => {
+    const def = toInstrumentDef({
+      ...emptyDefinition("en"),
+      id: "c1",
+      template_id: "t1",
+      sort_order: 0,
+      revision: 1,
+      archived_at: null,
+      superseded_by: null,
+      created_at: "2026-01-01T00:00:00Z",
+    });
+    expect(localizeInstrument(def, DICTIONARIES.en)).toBe(def);
+    expect(localizeInstrument(def, DICTIONARIES.pt)).toBe(def);
   });
 });

@@ -320,6 +320,44 @@ export interface InstrumentAnswer {
   item_number: number;
   score: number;
   created_at: string;
+  /** Migration 072: set for an answer to a questionnaire the evaluator wrote. */
+  custom_instrument_id?: string | null;
+  custom_revision?: number | null;
+}
+
+export type QuestionnaireScoring = "mean" | "sum";
+
+export interface CustomItem {
+  number: number;
+  text: string;
+  reversed: boolean;
+  subscale: string | null;
+  low_anchor: string | null;
+  high_anchor: string | null;
+}
+
+/** The wording and scoring of a questionnaire an evaluator wrote (migration 072). */
+export interface CustomInstrumentDefinition {
+  name: string;
+  instructions: string | null;
+  source: string | null;
+  language: "en" | "pt";
+  scale_min: number;
+  scale_max: number;
+  low_anchor: string;
+  high_anchor: string;
+  scoring: QuestionnaireScoring;
+  items: CustomItem[];
+}
+
+export interface CustomInstrument extends CustomInstrumentDefinition {
+  id: string;
+  template_id: string;
+  sort_order: number;
+  revision: number;
+  archived_at: string | null;
+  superseded_by: string | null;
+  created_at: string;
 }
 
 export interface SusAnswer {
@@ -597,6 +635,7 @@ export interface TemplateWithRelations extends Template {
   template_questions: TemplateQuestion[];
   template_participant_fields: TemplateParticipantField[];
   template_codes?: TemplateCodeWithAnswers[];
+  custom_instruments?: CustomInstrument[];
 }
 
 export interface TemplateCodeWithAnswers extends TemplateCode {
@@ -604,7 +643,7 @@ export interface TemplateCodeWithAnswers extends TemplateCode {
 }
 
 export interface TestSessionWithRelations extends TestSession {
-  templates: Template;
+  templates: Template & { custom_instruments?: CustomInstrument[] };
   participants: Participant;
   task_results: TaskResultWithRelations[];
   interview_answers: InterviewAnswer[];

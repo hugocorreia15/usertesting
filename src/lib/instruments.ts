@@ -2,6 +2,8 @@
 // Item definitions and scoring live here; answers are stored as
 // (instrument, item_number, score) rows in instrument_answers.
 
+import type { CustomKey } from "@/lib/custom-instruments";
+
 export const INSTRUMENT_KEYS = ["nasa_tlx", "ueq_s"] as const;
 export type InstrumentKey = (typeof INSTRUMENT_KEYS)[number];
 
@@ -32,13 +34,18 @@ export interface InstrumentItem {
 }
 
 export interface InstrumentDef {
-  key: InstrumentKey;
+  key: InstrumentKey | CustomKey;
   name: string;
   description: string;
   min: number;
   max: number;
   step: number;
   items: InstrumentItem[];
+  /** Set when the text is the evaluator's own, to the language it is written in. */
+  textLang?: "en" | "pt";
+  revision?: number;
+  /** Keys of the versions this one superseded. */
+  earlierKeys?: string[];
 }
 
 // Raw TLX (RTLX): unweighted mean of the six subscales, the common
