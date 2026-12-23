@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   administeredDefs,
+  customDefinitionsOf,
   defAnswered,
   nextDef,
   scorersFor,
@@ -306,5 +307,20 @@ describe("summarizeQuestionnaires", () => {
       { name: "Pragmatic quality", mean: 3 },
       { name: "Hedonic quality", mean: -3 },
     ]);
+  });
+});
+
+describe("customDefinitionsOf", () => {
+  it("keeps an archived version that only a session carries, and each id once", () => {
+    // A template page's own copy has only the active ones; each session carries all.
+    const now = custom("new");
+    const old = custom("old", { archived_at: "2026-02-01T00:00:00Z", superseded_by: "new" });
+    const sessions = [{ templates: { custom_instruments: [now, old] } }, { templates: { custom_instruments: [now, old] } }];
+    expect(customDefinitionsOf({ custom_instruments: [now] }, sessions).map((c) => c.id)).toEqual(["new", "old"]);
+  });
+
+  it("takes a template and sessions read without the field", () => {
+    expect(customDefinitionsOf({}, [{}, { templates: null }, { templates: {} }])).toEqual([]);
+    expect(customDefinitionsOf(null, [])).toEqual([]);
   });
 });

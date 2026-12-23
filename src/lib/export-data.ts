@@ -5,6 +5,8 @@
 
 import { zipSync, strToU8 } from "fflate";
 import { calculateSusScore } from "@/lib/sus";
+import { customKey } from "@/lib/custom-instruments";
+import { customDefinitionsOf, scorersFor } from "@/lib/questionnaires";
 import { consentVersions } from "@/lib/consent-record";
 import { answerState, answersWithoutQuestion, reportedQuestions } from "@/lib/answer-state";
 import type { ModerationEvent } from "@/lib/moderation";
@@ -563,6 +565,72 @@ export function buildExportTables(
       .map((e) => [e.session_id, e.seq, e.kind, e.task_id, e.task_index, e.timer_seconds, e.occurred_at]),
   };
 
+  // The questionnaires the evaluator wrote: every version's items, so that the
+  // rows of instrument_answers can be read.
+  const definitions = customDefinitionsOf(template, sessions);
+  const questionnaireItemsT: ExportTable = {
+    headers: [
+      "instrument",
+      "questionnaire_id",
+      "name",
+      "version",
+      "superseded_by",
+      "language",
+      "source",
+      "scale_min",
+      "scale_max",
+      "scoring",
+      "item_number",
+      "item_text",
+      "reversed",
+      "subscale",
+      "low_anchor",
+      "high_anchor",
+    ],
+    rows: [...definitions]
+      .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at))
+      .flatMap((c) =>
+        c.items.map((item) => [
+          customKey(c.id),
+          c.id,
+          c.name,
+          !c.archived_at ? "current" : c.superseded_by ? "earlier" : "removed",
+          c.superseded_by,
+          c.language,
+          c.source,
+          c.scale_min,
+          c.scale_max,
+          c.scoring,
+          item.number,
+          item.text,
+          item.reversed ? "true" : "false",
+          item.subscale,
+          item.low_anchor || c.low_anchor,
+          item.high_anchor || c.high_anchor,
+        ]),
+      ),
+  };
+
+  // Scores of the closing questionnaires but SUS, which the sessions table has.
+  // Only a questionnaire answered in full, with a definition to read it by, has one.
+  const scorers = scorersFor(
+    template.instruments,
+    definitions,
+    sessions.flatMap((s) => s.instrument_answers ?? []),
+  );
+  const questionnaireScoresT: ExportTable = {
+    headers: ["session_id", "instrument", "name", "scale", "score", "scoring"],
+    rows: sessions.flatMap((s) =>
+      scorers.flatMap((q) => {
+        const result = q.score(s.instrument_answers ?? []);
+        if (!result) return [];
+        return [{ name: "overall", score: result.overall }, ...result.subscales].map(
+          (scale) => [s.id, q.key, q.name, scale.name, scale.score, q.scoring],
+        );
+      }),
+    ),
+  };
+
   return {
     sessions: sessionsT,
     consent_texts: consentTextsT,
@@ -587,6 +655,8 @@ export function buildExportTables(
     test_problems: testProblemsT,
     problem_evidence: problemEvidenceT,
     moderation_events: moderationEventsT,
+    custom_questionnaire_items: questionnaireItemsT,
+    questionnaire_scores: questionnaireScoresT,
   };
 }
 

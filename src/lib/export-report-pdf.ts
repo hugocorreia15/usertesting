@@ -7,6 +7,8 @@ import type {
 } from "@/types";
 import { SUS_QUESTIONS, calculateSusScore, getSusLabel } from "@/lib/sus";
 import { scoreTlx, scoreUeqS } from "@/lib/instruments";
+import { customKey, formatScore } from "@/lib/custom-instruments";
+import { customDefinitionsOf, scorersFor } from "@/lib/questionnaires";
 import { hasMeasuredTime } from "@/lib/metrics";
 import { susConfidenceInterval95 } from "@/lib/stats";
 import { numberAnswerText, reportedQuestions } from "@/lib/answer-state";
@@ -248,6 +250,15 @@ export function exportReportPdf(
   // the data export numbers them, so "text version 2" here is version 2 in
   // consent_texts.csv.
   const { versions: consentTexts, versionOf } = consentVersions(allSessions);
+  // The evaluator's own questionnaires, earlier versions that were answered
+  // included. NASA-TLX and UEQ-S have their own rows below.
+  const definitions = customDefinitionsOf(template, sessions);
+  const ownScorers = scorersFor(
+    [],
+    definitions,
+    sessions.flatMap((s) => s.instrument_answers ?? []),
+  ).filter((q) => q.own);
+  const sources = new Map<string, string | null>(definitions.map((c) => [customKey(c.id), c.source]));
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 14;
@@ -689,7 +700,11 @@ export function exportReportPdf(
       const iRows = session.instrument_answers ?? [];
       const tlx = scoreTlx(iRows);
       const ueq = scoreUeqS(iRows);
-      if (tlx || ueq) {
+      const own = ownScorers.flatMap((q) => {
+        const result = q.score(iRows);
+        return result ? [{ q, result }] : [];
+      });
+      if (tlx || ueq || own.length > 0) {
         y = ensureSpace(doc, y, 26);
         doc.setFontSize(11);
         doc.setFont("helvetica", "bold");
@@ -708,6 +723,18 @@ export function exportReportPdf(
             "UEQ-S",
             `${ueq.overall.toFixed(2)} (−3…+3)`,
             `Pragmatic: ${ueq.pragmatic.toFixed(2)}; Hedonic: ${ueq.hedonic.toFixed(2)}`,
+          ]);
+        }
+        for (const { q, result } of own) {
+          const version = q.earlierVersion ? ", earlier version" : q.noLongerAsked ? ", no longer asked" : "";
+          const subscales = result.subscales
+            .map((sub) => `${sub.name}: ${formatScore(sub.score, q.scoring)}`)
+            .join("; ");
+          const source = sources.get(q.key);
+          body.push([
+            `${q.name}${version}`,
+            `${formatScore(result.overall, q.scoring)} (${q.scoreLabel})`,
+            [subscales, source && `Source: ${source}`].filter(Boolean).join("\n"),
           ]);
         }
         autoTable(doc, {

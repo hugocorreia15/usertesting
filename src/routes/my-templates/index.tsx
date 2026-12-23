@@ -166,7 +166,7 @@ function MyTemplatesPage() {
                     try {
                       const { data, error } = await supabase
                         .from("templates")
-                        .select("*, template_tasks(*), template_error_types(*), template_questions(*)")
+                        .select("*, template_tasks(*), template_error_types(*), template_questions(*), custom_instruments(*)")
                         .eq("id", previewTemplate.id)
                         .single();
                       if (error) throw error;

@@ -82,6 +82,23 @@ export function submitFailure(error: unknown): SubmitFailure {
   return "failed";
 }
 
+/**
+ * The union by id, archived included. A template page's own copy has only the
+ * active ones; each session carries all.
+ */
+export function customDefinitionsOf(
+  template: { custom_instruments?: CustomInstrument[] } | null | undefined,
+  sessions: readonly { templates?: { custom_instruments?: CustomInstrument[] } | null }[],
+): CustomInstrument[] {
+  const byId = new Map<string, CustomInstrument>();
+  for (const carrier of [template, ...sessions.map((s) => s.templates)]) {
+    for (const c of carrier?.custom_instruments ?? []) {
+      if (!byId.has(c.id)) byId.set(c.id, c);
+    }
+  }
+  return [...byId.values()];
+}
+
 export interface QuestionnaireScorer {
   key: string;
   name: string;

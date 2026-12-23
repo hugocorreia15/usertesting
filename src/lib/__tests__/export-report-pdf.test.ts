@@ -230,3 +230,85 @@ describe("consent in the report", () => {
     expect(consentRows()).toEqual(["No consent on file"]);
   });
 });
+
+describe("questionnaires in the report", () => {
+  const item = (number: number, subscale: string | null = null, reversed = false) => ({
+    number, text: `Statement ${number}`, reversed, subscale, low_anchor: null, high_anchor: null,
+  });
+  const version = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    template_id: "t",
+    sort_order: 0,
+    name: "Confidence with the ticket app",
+    instructions: null,
+    source: null,
+    language: "en",
+    scale_min: 1,
+    scale_max: 5,
+    low_anchor: "Strongly disagree",
+    high_anchor: "Strongly agree",
+    scoring: "mean",
+    items: [item(1, "Finding"), item(2, "Trust", true)],
+    revision: 1,
+    archived_at: null,
+    superseded_by: null,
+    created_at: "2026-01-01T00:00:00Z",
+    ...over,
+  });
+  const rows = (instrument: string, ...scores: number[]) =>
+    scores.map((score, i) => ({ instrument, item_number: i + 1, score }));
+  const session = (instrument_answers: unknown[], custom_instruments?: unknown[]) =>
+    ({
+      ...(sessionWith([]) as object),
+      instrument_answers,
+      templates: { custom_instruments },
+    }) as never;
+  const additional = () => tables.filter((body) => body.some((r) => /NASA|UEQ|ticket/.test(String(r[0]))));
+
+  it("adds a row per questionnaire, under the standard ones", () => {
+    const tlx = rows("nasa_tlx", 50, 50, 50, 50, 50, 50);
+    exportReportPdf(templateStub, [session([...tlx, ...rows("custom:q", 4, 1)], [version("q")])]);
+    expect(placed.filter((p) => p.text === "Additional Questionnaires")).toHaveLength(1);
+    expect(additional()).toEqual([[
+      ["NASA-TLX (Raw)", "50.0 / 100 workload", expect.stringContaining("Mental demand: 50")],
+      ["Confidence with the ticket app", "4.50 (average, scale 1 to 5)", "Finding: 4.00; Trust: 5.00"],
+    ]]);
+  });
+
+  it("marks an earlier version and a removed one, and names the source", () => {
+    const current = version("q2", { source: "Course handout" });
+    const earlier = version("q1", { archived_at: "2026-02-01T00:00:00Z", superseded_by: "q2" });
+    const removed = version("q3", {
+      sort_order: 1, name: "Payment ticket", scoring: "sum", items: [item(1), item(2)],
+      archived_at: "2026-02-01T00:00:00Z",
+    });
+    exportReportPdf(templateStub, [
+      session(
+        [...rows("custom:q2", 4, 1), ...rows("custom:q1", 2, 2), ...rows("custom:q3", 4, 5)],
+        [current, earlier, removed],
+      ),
+    ]);
+    expect(additional()[0].map((r) => [r[0], r[1], r[2]])).toEqual([
+      ["Confidence with the ticket app", "4.50 (average, scale 1 to 5)", "Finding: 4.00; Trust: 5.00\nSource: Course handout"],
+      ["Confidence with the ticket app, earlier version", "3.00 (average, scale 1 to 5)", "Finding: 2.00; Trust: 4.00"],
+      ["Payment ticket, no longer asked", "9 (total, 2 to 10)", ""],
+    ]);
+  });
+
+  it("gives no row to a questionnaire half answered or without a definition", () => {
+    exportReportPdf(templateStub, [session([...rows("custom:q", 4), ...rows("custom:gone", 1, 2)], [version("q")])]);
+    expect(placed.some((p) => p.text === "Additional Questionnaires")).toBe(false);
+  });
+
+  it("places everything as before without own questionnaires", () => {
+    const tasksOnly = [sessionWith(tasks(3, 5))];
+    exportReportPdf(templateStub, tasksOnly);
+    const before = { placed: [...placed], tables: [...tables] };
+    resetPdf();
+    tables.length = 0;
+    const withNone = { ...(sessionWith(tasks(3, 5)) as object), templates: { custom_instruments: [] } } as never;
+    exportReportPdf({ ...(templateStub as object), custom_instruments: [version("q")] } as never, [withNone]);
+    // An active questionnaire nobody answered adds nothing.
+    expect({ placed: [...placed], tables: [...tables] }).toEqual(before);
+  });
+});

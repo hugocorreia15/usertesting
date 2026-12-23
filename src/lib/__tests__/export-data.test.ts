@@ -982,3 +982,150 @@ describe("session reviews in the export", () => {
     expect(toCsv(t)).toContain(',"Slow, but\n""fine""."\n');
   });
 });
+
+// ── questionnaires the evaluator wrote ──
+
+describe("questionnaires in the export", () => {
+  const item = (number: number, text: string, over: Record<string, unknown> = {}) => ({
+    number, text, reversed: false, subscale: null, low_anchor: null, high_anchor: null, ...over,
+  });
+  const version = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    template_id: "t1",
+    sort_order: 0,
+    name: "Confidence with the ticket app",
+    instructions: null,
+    source: "Course handout",
+    language: "en",
+    scale_min: 1,
+    scale_max: 5,
+    low_anchor: "Strongly disagree",
+    high_anchor: "Strongly agree",
+    scoring: "mean",
+    items: [
+      item(1, "I could find the ticket.", { subscale: "Finding" }),
+      item(2, "Finding it was slow.", { reversed: true, low_anchor: "Never", high_anchor: "Always" }),
+    ],
+    revision: 1,
+    archived_at: null,
+    superseded_by: null,
+    created_at: "2026-02-01T00:00:00Z",
+    ...over,
+  });
+  const current = version("q2");
+  const earlier = version("q1", {
+    created_at: "2026-01-01T00:00:00Z", archived_at: "2026-02-01T00:00:00Z", superseded_by: "q2",
+  });
+  const removed = version("q3", { sort_order: 1, name: "=Payment", archived_at: "2026-02-01T00:00:00Z" });
+  const withOwn = (custom_instruments: unknown[]) =>
+    ({ ...(fakeTemplate() as object), custom_instruments }) as unknown as TemplateWithRelations;
+  const answered = (rows: [string, number, number][]) => ({
+    ...(fakeSession() as object),
+    instrument_answers: rows.map(([instrument, item_number, score]) => ({ instrument, item_number, score })),
+  }) as unknown as TestSessionWithRelations;
+  const records = (t: { headers: string[]; rows: unknown[][] }) =>
+    t.rows.map((r) => Object.fromEntries(t.headers.map((h, i) => [h, r[i]])));
+
+  it("adds two tables after the earlier ones, which keep their headers and order", () => {
+    const tables = buildExportTables(fakeTemplate(), [fakeSession()]);
+    expect(Object.keys(tables).slice(-3)).toEqual([
+      "moderation_events", "custom_questionnaire_items", "questionnaire_scores",
+    ]);
+    expect(Object.keys(tables)).toHaveLength(25);
+    expect(tables.instrument_answers.headers).toEqual(["session_id", "instrument", "item_number", "score"]);
+    expect(tables.custom_questionnaire_items.headers).toEqual([
+      "instrument", "questionnaire_id", "name", "version", "superseded_by", "language", "source",
+      "scale_min", "scale_max", "scoring", "item_number", "item_text", "reversed", "subscale",
+      "low_anchor", "high_anchor",
+    ]);
+    expect(tables.questionnaire_scores.headers).toEqual([
+      "session_id", "instrument", "name", "scale", "score", "scoring",
+    ]);
+  });
+
+  it("lists the items of every version, archived ones included", () => {
+    // None of them answered, and one only the session still carries.
+    const session = {
+      ...(fakeSession() as object),
+      templates: { custom_instruments: [current, earlier] },
+    } as unknown as TestSessionWithRelations;
+    const rows = records(buildExportTables(withOwn([removed, current]), [session]).custom_questionnaire_items);
+    expect(rows.map((r) => [r.instrument, r.version, r.superseded_by, r.item_number])).toEqual([
+      ["custom:q1", "earlier", "q2", 1],
+      ["custom:q1", "earlier", "q2", 2],
+      ["custom:q2", "current", null, 1],
+      ["custom:q2", "current", null, 2],
+      ["custom:q3", "removed", null, 1],
+      ["custom:q3", "removed", null, 2],
+    ]);
+    expect(rows[2]).toEqual({
+      instrument: "custom:q2", questionnaire_id: "q2", name: "Confidence with the ticket app",
+      version: "current", superseded_by: null, language: "en", source: "Course handout",
+      scale_min: 1, scale_max: 5, scoring: "mean", item_number: 1, item_text: "I could find the ticket.",
+      reversed: "false", subscale: "Finding", low_anchor: "Strongly disagree", high_anchor: "Strongly agree",
+    });
+    // An item's own end labels stand in for the questionnaire's.
+    expect([rows[3].reversed, rows[3].low_anchor, rows[3].high_anchor]).toEqual(["true", "Never", "Always"]);
+    // Written as typed, as every other text of the comma file is.
+    expect(rows[4].name).toBe("=Payment");
+  });
+
+  it("scores a reversed item before averaging", () => {
+    const rows = records(
+      buildExportTables(withOwn([current]), [answered([["custom:q2", 1, 4], ["custom:q2", 2, 1]])])
+        .questionnaire_scores,
+    );
+    const base = { session_id: "s1", instrument: "custom:q2", name: "Confidence with the ticket app", scoring: "mean" };
+    expect(rows).toEqual([
+      { ...base, scale: "overall", score: 4.5 },
+      { ...base, scale: "Finding", score: 4 },
+    ]);
+  });
+
+  it("gives each version a session answered its own rows", () => {
+    const rows = records(
+      buildExportTables(withOwn([current, earlier]), [
+        answered([["custom:q1", 1, 1], ["custom:q1", 2, 5], ["custom:q2", 1, 4], ["custom:q2", 2, 1]]),
+      ]).questionnaire_scores,
+    );
+    expect(rows.filter((r) => r.scale === "overall").map((r) => [r.instrument, r.score])).toEqual([
+      ["custom:q2", 4.5],
+      ["custom:q1", 1],
+    ]);
+  });
+
+  it("scores NASA-TLX and UEQ-S, and leaves SUS in the sessions table", () => {
+    const rows = records(
+      buildExportTables(fakeTemplate(), [
+        answered([
+          ...[1, 2, 3, 4, 5, 6].map((n): [string, number, number] => ["nasa_tlx", n, 50]),
+          ...[1, 2, 3, 4, 5, 6, 7, 8].map((n): [string, number, number] => ["ueq_s", n, n <= 4 ? 7 : 4]),
+        ]),
+      ]).questionnaire_scores,
+    );
+    expect(rows.filter((r) => r.scale === "overall").map((r) => [r.instrument, r.name, r.score])).toEqual([
+      ["nasa_tlx", "NASA-TLX", 50],
+      ["ueq_s", "UEQ-S", 1.5],
+    ]);
+    expect(rows.map((r) => r.scale)).toContain("Pragmatic quality");
+    expect(rows.every((r) => r.scoring === "mean")).toBe(true);
+    expect(rows.some((r) => String(r.instrument) === "sus")).toBe(false);
+  });
+
+  it("invents no score for answers whose definition can't be read", () => {
+    const tables = buildExportTables(fakeTemplate(), [answered([["custom:gone", 1, 4], ["custom:gone", 2, 2]])]);
+    expect(tables.questionnaire_scores.rows).toEqual([]);
+    expect(tables.instrument_answers.rows).toHaveLength(2);
+  });
+
+  it("a session without answers gives no score rows", () => {
+    expect(buildExportTables(withOwn([current]), [answered([])]).questionnaire_scores.rows).toEqual([]);
+    expect(buildExportTables(withOwn([current]), [answered([["custom:q2", 1, 4]])]).questionnaire_scores.rows).toEqual([]);
+  });
+
+  it("a study without the field exports two empty tables", () => {
+    const tables = buildExportTables(fakeTemplate(), [fakeSession()]);
+    expect(tables.custom_questionnaire_items.rows).toEqual([]);
+    expect(tables.questionnaire_scores.rows).toEqual([]);
+  });
+});

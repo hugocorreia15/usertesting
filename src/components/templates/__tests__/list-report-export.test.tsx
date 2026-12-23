@@ -10,6 +10,7 @@ import type { ComponentType } from "react";
 const seen = vi.hoisted(() => ({
   requests: [] as { table: string; columns: string; order: unknown[] }[],
   report: vi.fn(),
+  sheet: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -20,7 +21,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/layout/page-wrapper", () => ({
   PageWrapper: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));
-vi.mock("@/lib/export-template-pdf", () => ({ exportTemplatePdf: vi.fn() }));
+vi.mock("@/lib/export-template-pdf", () => ({ exportTemplatePdf: seen.sheet }));
 vi.mock("@/lib/export-report-pdf", () => ({ exportReportPdf: seen.report }));
 vi.mock("@/lib/supabase", () => ({
   supabase: {
@@ -61,6 +62,7 @@ afterEach(() => {
   cleanup();
   seen.requests.length = 0;
   seen.report.mockReset();
+  seen.sheet.mockReset();
 });
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -89,5 +91,21 @@ describe.each([
     expect(sessionRequest()?.columns).toContain("task_question_answers(*)");
     // The order too: the report numbers the sessions as they come.
     expect(sessionRequest()).toEqual(reference);
+  });
+});
+
+describe.each([
+  ["All Templates", AllTemplates],
+  ["My Templates", MyTemplates],
+])("Export PDF in %s", (_name, route) => {
+  it("asks for the questionnaires the evaluator wrote", async () => {
+    const Page = (route as unknown as { options: { component: ComponentType } }).options.component;
+    render(<Page />, { wrapper });
+    fireEvent.click(await screen.findByText("Meters example"));
+    fireEvent.click(await screen.findByRole("button", { name: /Export PDF/ }));
+    await waitFor(() => expect(seen.sheet).toHaveBeenCalledTimes(1));
+
+    const read = seen.requests.filter((r) => r.table === "templates").slice(-1)[0];
+    expect(read.columns).toContain("custom_instruments(*)");
   });
 });

@@ -2,6 +2,74 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { TemplateWithRelations } from "@/types";
 import { SUS_QUESTIONS } from "@/lib/sus";
+import { activeOnly } from "@/lib/active-protocol";
+import type { CustomInstrument, CustomItem } from "@/types/database";
+
+/** A blank grid to answer on paper. Returns where the next section starts. */
+function renderQuestionnaire(doc: jsPDF, y: number, margin: number, q: CustomInstrument): number {
+  const width = doc.internal.pageSize.getWidth() - margin * 2;
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const points = Array.from({ length: q.scale_max - q.scale_min + 1 }, (_, i) => String(q.scale_min + i));
+  const pointWidth = points.length > 7 ? 7 : 10;
+  const statementWidth = width - 8 - points.length * pointWidth;
+
+  const ends = (low: string, high: string) => `${q.scale_min} = ${low}, ${q.scale_max} = ${high}.`;
+  const statement = (item: CustomItem) =>
+    [item.text, item.low_anchor && item.high_anchor ? ends(item.low_anchor, item.high_anchor) : ""]
+      .filter(Boolean)
+      .join("\n");
+
+  // Each text is measured in the type it is printed in.
+  const lines = (text: string, size: number, style: string, max: number): string[] => {
+    doc.setFontSize(size);
+    doc.setFont("helvetica", style);
+    return doc.splitTextToSize(text, max);
+  };
+  const name = lines(q.name, 11, "bold", width);
+  const instructions = q.instructions ? lines(q.instructions, 8, "italic", width) : [];
+  const anchors = lines(ends(q.low_anchor, q.high_anchor), 8, "normal", width);
+
+  // The heading stays with the table's head and first row.
+  const firstRow = q.items[0] ? lines(statement(q.items[0]), 7, "normal", statementWidth - 4).length : 1;
+  const needed =
+    name.length * 4.5 + (instructions.length + anchors.length) * 3.5 + 8 + Math.max(7, firstRow * 3 + 4);
+  if (y + needed > pageHeight - 15) {
+    doc.addPage();
+    y = 15;
+  }
+
+  doc.setFontSize(11);
+  doc.setFont("helvetica", "bold");
+  doc.text(name, margin, y);
+  y += (name.length - 1) * 4.5 + 5;
+
+  doc.setFontSize(8);
+  if (instructions.length > 0) {
+    doc.setFont("helvetica", "italic");
+    doc.text(instructions, margin, y);
+    y += instructions.length * 3.5;
+  }
+  doc.setFont("helvetica", "normal");
+  doc.text(anchors, margin, y);
+  y += (anchors.length - 1) * 3.5 + 2;
+
+  autoTable(doc, {
+    startY: y,
+    head: [["#", "Statement", ...points]],
+    body: q.items.map((item) => [String(item.number), statement(item), ...points.map(() => "")]),
+    theme: "grid",
+    margin: { left: margin, right: margin },
+    styles: { fontSize: 7, cellPadding: 2, minCellHeight: 7 },
+    headStyles: { fillColor: [60, 60, 60] },
+    rowPageBreak: "avoid",
+    columnStyles: Object.fromEntries([
+      [0, { cellWidth: 8 }],
+      [1, { cellWidth: statementWidth }],
+      ...points.map((_, i) => [i + 2, { cellWidth: pointWidth, halign: "center", cellPadding: 1 }]),
+    ]),
+  });
+  return (doc as any).lastAutoTable.finalY + 6;
+}
 
 export function exportTemplatePdf(template: TemplateWithRelations) {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
@@ -272,6 +340,12 @@ export function exportTemplatePdf(template: TemplateWithRelations) {
     },
   });
   y = (doc as any).lastAutoTable.finalY + 6;
+
+  // --- Questionnaires the evaluator wrote ---
+  const own = activeOnly(template.custom_instruments).sort((a, b) => a.sort_order - b.sort_order);
+  for (const questionnaire of own) {
+    y = renderQuestionnaire(doc, y, margin, questionnaire);
+  }
 
   // --- Interview Questions ---
   if (template.template_questions.length > 0) {
