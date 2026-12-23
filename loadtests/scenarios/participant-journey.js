@@ -162,7 +162,7 @@ export default function () {
   group("fetch live session", () => {
     const staticRows = api.select(
       `test_sessions?id=eq.${session.id}&select=` +
-        `id,templates(instruments,template_questions(id,question_text,sort_order)),` +
+        `id,templates(instruments,custom_instruments(*),template_questions(id,question_text,sort_order)),` +
         `task_results(id,template_tasks(id,name,description,task_questions(*)))`,
       "GET participant static",
     );

@@ -44,7 +44,8 @@ and the phone. `base.ts` has the people who sign in. `?as=<name>` in a URL
 picks one of them (`ana` the instructor, `bruno` who owns both studies,
 `carla` who co-rated a session, `filipa` a new account that has only copied the
 example protocol, `gil` who has a study of their own, in `confidence.ts`, with
-questionnaires they wrote; its session asking them is `/join/own00001`).
+questionnaires they wrote, for pictures 37 and 38; its session asking them
+is `/join/own00001`).
 
 Where the real app would hide rows from the viewer, the fixtures leave them
 out, or name who sees them in `seen_by`, so a screenshot never shows something

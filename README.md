@@ -32,6 +32,7 @@ The study and the people in the pictures are invented.
 
 - System Usability Scale (SUS) with automatic scoring and 95% confidence intervals.
 - NASA-TLX and UEQ-S as selectable post-session instruments per template.
+- Questionnaires the evaluator writes (items, scale, reversed items, subscales, average or total), answered after the others and marked as not validated. An answered one is never reworded: a change makes a new version, and results keep the versions apart.
 
 ### Analysis and reporting
 
@@ -75,7 +76,7 @@ The study and the people in the pictures are invented.
 - Private media storage: participant recordings live in a private bucket and render through short-lived signed URLs.
 - Terms, privacy and cookie pages, with the terms accepted before the app opens. Error monitoring and the embedded video stay off until the visitor allows them.
 - Optional error monitoring with Sentry (errors only, no PII, no replays).
-- In-app documentation at `/help`: eighteen sections with screenshots, and a video walkthrough with chapter jump links.
+- In-app documentation at `/help`: nineteen sections with screenshots, and a video walkthrough with chapter jump links.
 
 ## Tech stack
 
@@ -166,7 +167,7 @@ src/
                 task ordering, session gating, CSV/JSON and PDF export
   types/        shared TypeScript types
 supabase/
-  migrations/   71 SQL migrations: schema, RLS policies, storage, RPCs
+  migrations/   72 SQL migrations: schema, RLS policies, storage, RPCs
   functions/    Edge Functions: the two model-assistance endpoints
 scripts/
   verify/       checks run by hand against a deployed instance: RLS probes,

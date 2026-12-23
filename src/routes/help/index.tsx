@@ -1604,6 +1604,11 @@ function HelpPage() {
                 .
               </p>
             </div>
+            <HelpScreenshot
+              src="/help/37-own-questionnaire.png"
+              alt="The questionnaire editor: the scale and the items, two of them ticked as reversed, beside a preview that has been answered"
+              caption="Writing a questionnaire, with the preview showing what a reversed answer counts as and the score."
+            />
             <div>
               <p className="font-medium">What the participant sees</p>
               <p>
@@ -1620,8 +1625,17 @@ function HelpPage() {
                 screen reader pronounces it correctly.
               </p>
               <p>
-                Write your questionnaires before the sessions start. One added
-                after a session has started is normally not asked in it.
+                When the participant answers on their own device, the cockpit
+                waits after the last task while they finish. SUS counts as
+                answered only when all ten items have an answer.{" "}
+                <em>Skip waiting</em> leaves the cockpit.
+              </p>
+              <p>
+                Write your questionnaires before the sessions start. If you add
+                one after a session has started, a participant who had already
+                joined is asked it only if they reload the page. The cockpit
+                usually waits for it all the same. You can type the answers in
+                later with <em>Edit Data</em>.
               </p>
             </div>
             <div>
@@ -1641,6 +1655,11 @@ function HelpPage() {
                   new one.
                 </li>
                 <li>
+                  Going back to the original wording after a save still leaves
+                  you on a newer version. The results keep it apart from the
+                  first.
+                </li>
+                <li>
                   Removing it stops new sessions from asking it. Its answers are
                   kept.
                 </li>
@@ -1653,12 +1672,16 @@ function HelpPage() {
             </div>
             <div>
               <p className="font-medium">Reading its score</p>
+              <p>
+                Your questionnaires are marked <em>Written for this study</em>.{" "}
+                <em>Earlier version</em> means a later version replaced it.{" "}
+                <em>No longer asked</em> means it was removed.
+              </p>
               <ul>
                 <li>
                   <strong>The session’s page</strong>: the{" "}
                   <em>Questionnaires</em> tab shows the score, the subscales and
                   the answer to each item, with what a reversed one counts as.
-                  An earlier version is marked <em>Earlier version</em>.
                 </li>
                 <li>
                   <strong>Analytics</strong>: the <em>Questionnaires</em> table
@@ -1682,6 +1705,11 @@ function HelpPage() {
                 </li>
               </ul>
             </div>
+            <HelpScreenshot
+              src="/help/38-own-questionnaire-result.png"
+              alt="A session's Questionnaires tab: the score of a questionnaire written for the study, its subscales and the answer to each item, above the SUS score"
+              caption="A questionnaire you wrote, on the session's page."
+            />
             <div>
               <p className="font-medium">What is kept</p>
               <p>

@@ -230,6 +230,8 @@ if want 22; then
   $AB find role button click --name "More actions" --exact >/dev/null
   $AB find role menuitem click --name "Anonymize" --exact >/dev/null
   $AB wait --text "Anonymize this participant?" >/dev/null
+  # No button keeps the ring of the keyboard.
+  $AB eval "document.activeElement.blur()" >/dev/null
   settle
   shoot 22-anonymize.png
 fi
@@ -349,4 +351,31 @@ if want 36; then
   charts_grow
   scroll_to_text "Shared links" 16
   shoot 36-shared-links.png
+fi
+
+if want 37; then
+  visit "/templates/tpl-confidence?as=gil&tab=edit" "Basic Info"
+  open_tab "Questionnaires"
+  $AB find role button click --name "Confidence with the ticket app 4 items, scale 1 to 5, average" >/dev/null
+  $AB wait --text "What the participant sees" >/dev/null
+  # One answer per call: several in one go would each undo the one before. Item
+  # 2 is reversed, so its 1 counts as 5, and 5, 1, 4, 2 scores what cf-s2 does.
+  item=0
+  for answer in 5 1 4 2; do
+    $AB eval "document.querySelector('main section').querySelectorAll('button[aria-label^=Rating]')[$((item * 5 + answer - 1))].click()" >/dev/null
+    item=$((item + 1))
+  done
+  $AB wait --text "With these answers" >/dev/null
+  $AB eval "document.activeElement.blur()" >/dev/null
+  # From the scale down: the preview stays at the top and shows its score above
+  # the bar that saves, and item 2 shows its Reversed box.
+  scroll_to_text "Scale" 16
+  shoot 37-own-questionnaire.png
+fi
+
+if want 38; then
+  visit "/sessions/cf-s2?as=gil" "Succeeded"
+  open_tab "Questionnaires"
+  scroll_to_text "Tasks" 16
+  shoot 38-own-questionnaire-result.png
 fi

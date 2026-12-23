@@ -59,7 +59,8 @@ export default function (data) {
   group("templates list", () => {
     templates = api.select(
       "templates?select=*,template_tasks(*),template_questions(*)," +
-        "template_error_types(*),template_participant_fields(*)" +
+        "template_error_types(*),template_participant_fields(*)," +
+        "custom_instruments(name,archived_at,sort_order)" +
         "&order=created_at.desc",
       "GET templates list",
       token,
@@ -87,7 +88,7 @@ export default function (data) {
     if (!templates || templates.length === 0) return;
     const tpl = templates[Math.floor(Math.random() * templates.length)];
     api.select(
-      `templates?id=eq.${tpl.id}&select=*,template_tasks(*),template_error_types(*),template_questions(*)`,
+      `templates?id=eq.${tpl.id}&select=*,template_tasks(*),template_error_types(*),template_questions(*),custom_instruments(*)`,
       "GET analytics template",
       token,
     );
@@ -95,7 +96,7 @@ export default function (data) {
       `test_sessions?template_id=eq.${tpl.id}&status=eq.completed&select=` +
         "*,templates(*),participants(*)," +
         "task_results(*,template_tasks(*),error_logs(*),hesitation_logs(*))," +
-        "interview_answers(*),sus_answers(*)",
+        "interview_answers(*),sus_answers(*),instrument_answers(*)",
       "GET analytics sessions",
       token,
     );

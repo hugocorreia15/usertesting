@@ -716,6 +716,55 @@ Decisions:
 
 The owner decided on 2026-12-23 that the counts stay after anonymizing.
 
+### P3.27 Questionnaires an evaluator writes (BUILT, not published)
+A template can carry questionnaires of its own beside SUS, NASA-TLX and UEQ-S:
+a name, a language, 2 to 50 items, one scale with a label at each end, reversed
+items, subscales, an average or a total, and an optional source. The editor has
+a preview that can be answered. The participant answers them last, and the
+scores show on the session page, in analytics, in the report and in the export.
+The observation sheet prints a blank form for each. Help section 19 explains it,
+with pictures 37 and 38. Migration 072 adds `custom_instruments`, two columns on
+`instrument_answers`, triggers that check an answer and keep an answered
+questionnaire from being reworded or losing its id, the protocol review's
+approval trigger on the new table, and replaces `template_protocol_snapshot`
+and `template_answer_counts`.
+**Migration 072 has not been applied to production.** It goes before the client.
+
+Decisions:
+
+- **Frozen once answered.** A change makes a new version, and going back to the
+  first wording does not bring the first version back. The database refuses to
+  reword an answered one.
+- **A revision for drafts.** An unanswered one is edited in place. Each answer
+  carries the revision it was given under, and an out-of-date one is refused.
+- **One language per questionnaire.** The participant reads the words as
+  written; only the buttons and messages follow their language.
+- **An earlier version counts as answered**, for the participant, the cockpit
+  and Edit Data. A session can still hold two versions (one from the phone, one
+  typed in by hand), and analytics counts it once in each.
+- **SUS counts as answered only with all ten items**, for every study. A live
+  session with an incomplete SUS now waits, and Skip waiting leaves.
+- **Marked "Written for this study"**, with "Earlier version" or "No longer
+  asked" where that applies.
+- **Not compared between two versions of a design.** The page names them.
+- **Answers are kept on anonymizing**, like every other measurement.
+- **Never sent to a model.** A test pins what the edge functions read.
+- **A save can replace somebody else's change.** A form opened before another
+  person saved can overwrite their wording with no message, as other parts of a
+  template do. The help says to change one at a time.
+- **Two versions can stay in force** if the connection drops in the middle of a
+  save. Removing the older card repairs it; no answer is lost.
+
+Before it is live:
+
+- On production, read (changing nothing) the default isolation level, which
+  should be read committed, and `statement_timeout`.
+- Apply 072, then publish the client. Without 072 the new client cannot open a
+  template, start a session, show the cockpit or the class overview.
+- Load one template on the live site to confirm `custom_instruments` is embedded.
+- A participant or cockpit tab left open over the release does not know these
+  questionnaires: it can be reloaded, or the answers typed in on Edit Data.
+
 ## Backlog (candidate features, ranked 2026-07-15)
 
 1. **Inter-rater reliability mode — SHIPPED** — a co-rater scores a
@@ -734,8 +783,7 @@ The owner decided on 2026-12-23 that the counts stay after anonymizing.
    deltas. Made for iterative coursework re-tests.
 4. **Screening & quotas on shared links: SHIPPED**, see P3.26. Screener
    questions with accepted answers and a limit for each.
-5. **Custom instrument builder** — user-defined questionnaires beyond
-   SUS/TLX/UEQ-S, generalizing the instruments machinery.
+5. **Custom instrument builder: BUILT**, see P3.27.
 6. **AI-assisted coding suggestions** — suggest code-book tags for open
    answers; needs API key + cost/privacy decisions, so ranked last for
    an academic tool.
