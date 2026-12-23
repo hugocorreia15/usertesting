@@ -438,6 +438,26 @@ BEGIN
     INSERT INTO _fx VALUES ('owner_sees', 'answers=' || n || ' claims refused');
   END;
 
+  -- ── 30. a new answer says what it accepts, and nothing else ──
+  -- "Every week" fits and is not there yet, so only the extra column is refused.
+  -- The message is compared because a policy refuses with the same code.
+  n := 0;
+  FOR r IN SELECT * FROM (VALUES ('full_count', '7'), ('created_at', quote_literal('2020-01-01')),
+               ('id', quote_literal(gen_random_uuid())))
+             AS x(col, val) LOOP
+    BEGIN
+      EXECUTE format('INSERT INTO %I (invitation_id, field_id, answer, %I) VALUES (%L, %L, %L, %s)',
+                     'invitation_accepted_answers', r.col, v_main, (SELECT v FROM _fx WHERE k = 'bus'), 'Every week', r.val);
+      RAISE EXCEPTION 'went in';
+    EXCEPTION WHEN OTHERS THEN
+      IF SQLERRM = 'permission denied for table invitation_accepted_answers' THEN n := n + 1;
+      ELSE v_msg := v_msg || r.col || ' ' || SQLERRM || '; '; END IF;
+    END;
+  END LOOP;
+  INSERT INTO _result VALUES (30, 'the owner cannot add an accepted answer with a count of its own',
+    CASE WHEN n = 3 THEN 'PASS' ELSE 'FAIL' END, 'refused=' || n || ' ' || v_msg);
+
+  v_msg := '';
   -- ── 15. only options of a Single Choice field of the template ──
   n := 0;
   FOR r IN SELECT * FROM (VALUES ('bus', 'Sometimes'), ('text', 'Every day'), ('foreign', 'Every day'))

@@ -146,8 +146,18 @@ stream results to InfluxDB/Grafana with `k6 run --out …`.
   Prefer off-hours, start small (the defaults are modest), or point the
   scripts at a local `supabase start` stack.
 - The journey/spike scenarios **write real rows** (that's the point).
-  `cleanup.sql` removes every one of them;
+  `cleanup.sql` removes every one of them, as long as at least one of the
+  three links is still there;
   never report load-test sessions as study data.
+- `cleanup.sql` finds the account by its load-test links. If all three are
+  already gone it removes nothing, and says "No load-test codes found:
+  nothing removed." Run `seed.sql` for the same account, which makes the
+  links again, and then `cleanup.sql`.
+- `seed.sql` finds the account by the email written in it. If that account's
+  email has changed, it stops with "Owner account not found": write the new
+  email in the file. To move the load-test data to another account, run
+  `cleanup.sql` first. The three codes can exist only once, so with the old
+  links still there `seed.sql` stops and changes nothing.
 - Realtime scenario: 100+ concurrent sockets can exhaust the plan's
   Realtime connection quota for the duration of the run — real
   participants would be unable to connect while it holds.

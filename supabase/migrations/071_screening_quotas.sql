@@ -144,11 +144,13 @@ ALTER TABLE invitation_accepted_answers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE invitation_claims ENABLE ROW LEVEL SECURITY;
 
 -- Nobody without an account reads either table, with or without a code. No
--- client at all touches the claims, so that table has no policy either. Of an
--- accepted answer that exists, a client changes the limit and nothing else.
+-- client at all touches the claims, so that table has no policy either. A client
+-- adds an accepted answer without a count of its own, and of one that exists it
+-- changes the limit and nothing else.
 REVOKE ALL ON invitation_accepted_answers FROM anon;
 REVOKE ALL ON invitation_claims FROM anon, authenticated;
-REVOKE UPDATE ON invitation_accepted_answers FROM authenticated;
+REVOKE INSERT, UPDATE ON invitation_accepted_answers FROM authenticated;
+GRANT INSERT (invitation_id, field_id, answer, cap) ON invitation_accepted_answers TO authenticated;
 GRANT UPDATE (cap) ON invitation_accepted_answers TO authenticated;
 
 CREATE POLICY "Owners read the accepted answers of their links"

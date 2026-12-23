@@ -45,11 +45,23 @@ if (!URL_ || !KEY) {
   process.exit(2);
 }
 
+/**
+ * What PostgREST answers when a table, a function or a relationship is not in
+ * the database, or not in its schema cache. That proves nothing about what may
+ * be read. A refusal (42501) is not one of them: it is an answer of nothing.
+ */
+const DOES_NOT_EXIST = ["PGRST200", "PGRST202", "PGRST205", "42P01", "42883"];
+
+/** The rows an anonymous caller gets, or null when `path` asks for something missing. */
 async function get(path, headers = {}) {
   const res = await fetch(`${URL_}/rest/v1/${path}`, {
     headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, ...headers },
   });
   const body = await res.json().catch(() => null);
+  if (DOES_NOT_EXIST.includes(body?.code)) {
+    fail(`${path.split("?")[0]} could not be checked, something is missing: ${body.message}`);
+    return null;
+  }
   return Array.isArray(body) ? body : [];
 }
 
@@ -88,25 +100,30 @@ console.log("\nAnonymous client, no join or invite code supplied\n");
 
 for (const table of MUST_BE_EMPTY) {
   const rows = await get(`${table}?select=*&limit=50`);
+  if (!rows) continue;
   rows.length === 0
     ? pass(`${table} returns nothing`)
     : fail(`${table} leaked ${rows.length} row(s) — columns: ${Object.keys(rows[0]).slice(0, 6).join(", ")}`);
 }
 
-const templates = await get("templates?select=id,name,is_public&limit=100");
+const templatesRead = await get("templates?select=id,name,is_public&limit=100");
+const templates = templatesRead ?? [];
 const priv = templates.filter((t) => !t.is_public);
-priv.length === 0
-  ? pass(`templates returns only public ones (${templates.length} row(s))`)
-  : fail(
-      `templates leaked ${priv.length} private template(s): ${priv
-        .map((t) => t.name)
-        .slice(0, 5)
-        .join(", ")}`,
-    );
+if (priv.length > 0) {
+  fail(
+    `templates leaked ${priv.length} private template(s): ${priv
+      .map((t) => t.name)
+      .slice(0, 5)
+      .join(", ")}`,
+  );
+} else if (templatesRead) {
+  pass(`templates returns only public ones (${templates.length} row(s))`);
+}
 
 const publicIds = new Set(templates.filter((t) => t.is_public).map((t) => t.id));
 for (const table of TEMPLATE_CHILDREN) {
   const rows = await get(`${table}?select=template_id&limit=100`);
+  if (!rows) continue;
   const strays = rows.filter((r) => r.template_id && !publicIds.has(r.template_id));
   strays.length === 0
     ? pass(`${table} exposes nothing outside public templates`)
@@ -117,12 +134,11 @@ for (const table of TEMPLATE_CHILDREN) {
 // parent embedded rather than a template_id column of its own.
 {
   const rows = await get("task_questions?select=id,template_tasks(template_id)&limit=100");
-  const strays = rows.filter(
+  const strays = (rows ?? []).filter(
     (r) => r.template_tasks && !publicIds.has(r.template_tasks.template_id),
   );
-  strays.length === 0
-    ? pass("task_questions exposes nothing outside public templates")
-    : fail(`task_questions leaked ${strays.length} row(s) from non-public templates`);
+  if (strays.length > 0) fail(`task_questions leaked ${strays.length} row(s) from non-public templates`);
+  else if (rows) pass("task_questions exposes nothing outside public templates");
 }
 
 console.log(
