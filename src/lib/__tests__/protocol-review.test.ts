@@ -5,7 +5,8 @@ import {
   reviewTemplate,
   summarizeReview,
 } from "../protocol-review";
-import type { TemplateTask, TemplateWithRelations } from "@/types";
+import { emptyDefinition } from "../custom-instruments";
+import type { CustomInstrument, CustomItem, TemplateTask, TemplateWithRelations } from "@/types";
 
 let seq = 0;
 const task = (over: Partial<TemplateTask> = {}): TemplateTask => ({
@@ -236,6 +237,119 @@ describe("reviewTemplate", () => {
       expect(f.why.length).toBeGreaterThan(40);
       expect(["templates", "sessions", "live", "analytics"]).toContain(f.help);
     }
+  });
+});
+
+describe("questionnaires the evaluator wrote", () => {
+  const item = (number: number, text: string, subscale: string | null = null): CustomItem => ({
+    number,
+    text,
+    reversed: false,
+    subscale,
+    low_anchor: null,
+    high_anchor: null,
+  });
+  const own = (over: Partial<CustomInstrument> = {}): CustomInstrument => ({
+    ...emptyDefinition("en"),
+    id: "q1",
+    template_id: "tpl",
+    sort_order: 0,
+    name: "Confidence with the ticket app",
+    items: [item(1, "Buying a ticket was quick."), item(2, "I knew what I would pay.")],
+    revision: 1,
+    archived_at: null,
+    superseded_by: null,
+    created_at: "",
+    ...over,
+  });
+  const review = (custom_instruments: CustomInstrument[], instruments = ["sus"]) =>
+    reviewTemplate(template({ instruments, custom_instruments }));
+  const find = (id: string, ...args: Parameters<typeof review>) =>
+    review(...args).find((f) => f.id === id);
+
+  it("notes a study that asks nothing else", () => {
+    const found = review([own()], []);
+    expect(found.map((f) => f.id)).toEqual(["own-questionnaire-only"]);
+    expect(found[0]).toMatchObject({
+      severity: "info",
+      help: "questionnaires",
+      title: "Only questionnaires you wrote",
+      detail:
+        '"Confidence with the ticket app" is the only questionnaire at the end. SUS, NASA-TLX and UEQ-S are switched off.',
+    });
+  });
+
+  it("names them all when there are several", () => {
+    expect(find("own-questionnaire-only", [own(), own({ id: "q2", name: "Paying" })], [])?.detail).toBe(
+      '"Confidence with the ticket app" and "Paying" are the only questionnaires at the end. SUS, NASA-TLX and UEQ-S are switched off.',
+    );
+  });
+
+  it("says nothing when a standard one is asked beside it", () => {
+    expect(review([own()])).toEqual([]);
+  });
+
+  it("does not count an archived one, nor review its items", () => {
+    const archived = own({
+      archived_at: "2026-12-01T10:00:00Z",
+      items: [item(1, "Quick and easy.", "Trust"), item(2, "I knew what I would pay.")],
+    });
+    expect(review([archived], []).map((f) => f.id)).toEqual(["no-instrument"]);
+    expect(review([archived])).toEqual([]);
+  });
+
+  it("warns about a subscale of one item", () => {
+    const one = own({
+      items: [item(1, "a", "Finding"), item(2, "b", "Finding"), item(3, "c", "Trust")],
+    });
+    expect(find("single-item-subscale", [one])).toMatchObject({
+      severity: "warn",
+      help: "questionnaires",
+      title: "1 subscale has only one item",
+      detail: '"Trust" in "Confidence with the ticket app".',
+    });
+    const two = own({ items: [item(1, "a", "Finding"), item(2, "b", "Trust")] });
+    expect(find("single-item-subscale", [two])).toMatchObject({
+      title: "2 subscales have only one item",
+      detail:
+        '"Finding" in "Confidence with the ticket app"; "Trust" in "Confidence with the ticket app".',
+    });
+  });
+
+  it("does not add up subscales of the same name in two questionnaires", () => {
+    const items = [item(1, "a", "Trust"), item(2, "b")];
+    expect(find("single-item-subscale", [own({ items }), own({ id: "q2", items })])?.title).toBe(
+      "2 subscales have only one item",
+    );
+  });
+
+  it("notes an item that may ask two things at once", () => {
+    const items = [item(1, "The app was quick and easy to use."), item(2, "Buying a ticket was quick.")];
+    expect(find("double-barrelled-item", [own({ items })])).toMatchObject({
+      severity: "info",
+      help: "questionnaires",
+      title: "1 item may ask two things at once",
+      detail: '"The app was quick and easy to use". Fine if it is one idea.',
+    });
+  });
+
+  it("quotes at most three of them", () => {
+    const items = [1, 2, 3, 4].map((n) => item(n, `Quick or easy ${n}`));
+    expect(find("double-barrelled-item", [own({ items })])).toMatchObject({
+      title: "4 items may ask two things at once",
+      detail: '"Quick or easy 1", "Quick or easy 2", "Quick or easy 3" and 1 more. Fine if it is one idea.',
+    });
+  });
+
+  it("reads each questionnaire in its own language", () => {
+    const portuguese = (text: string) =>
+      own({ language: "pt", items: [item(1, text), item(2, "Foi claro.")] });
+    expect(find("double-barrelled-item", [portuguese("Foi rápido e fácil.")])).toBeDefined();
+    expect(find("double-barrelled-item", [portuguese("Foi rápido ou fácil.")])).toBeDefined();
+    expect(find("double-barrelled-item", [portuguese("A aplicação é rápida.")])).toBeUndefined();
+    expect(
+      find("double-barrelled-item", [own({ items: [item(1, "Plan e was clear."), item(2, "b")] })]),
+    ).toBeUndefined();
   });
 });
 

@@ -6,7 +6,8 @@ import {
   type SessionReviewRow,
   type SessionRow,
 } from "../class-overview";
-import type { TemplateTask, TemplateWithRelations } from "@/types";
+import { emptyDefinition } from "../custom-instruments";
+import type { CustomInstrument, TemplateTask, TemplateWithRelations } from "@/types";
 
 const task = (id: string, over: Partial<TemplateTask> = {}): TemplateTask => ({
   id,
@@ -124,6 +125,33 @@ describe("projectStatus", () => {
     const p = projectStatus(t, empty({ templates: [t] }));
     expect(p.attention[0]).toEqual({ level: "action", text: "Waiting for your review" });
     expect(texts(p)).toContain("1 protocol warning");
+  });
+
+  it("counts a subscale of one item, but not in an archived version", () => {
+    const definition = emptyDefinition("en");
+    const own: CustomInstrument = {
+      ...definition,
+      id: "q",
+      template_id: "p",
+      sort_order: 0,
+      name: "Confidence with the ticket app",
+      items: definition.items.map((item, i) => ({
+        ...item,
+        text: "I trusted the payment.",
+        subscale: i === 0 ? "Trust" : null,
+      })),
+      revision: 1,
+      archived_at: null,
+      superseded_by: null,
+      created_at: "",
+    };
+    const warnings = (custom_instruments: CustomInstrument[]) => {
+      const t = template("p", { custom_instruments });
+      return projectStatus(t, empty({ templates: [t] })).protocolWarnings;
+    };
+    expect(warnings([])).toBe(0);
+    expect(warnings([own])).toBe(1);
+    expect(warnings([{ ...own, archived_at: "2026-12-01T10:00:00Z" }])).toBe(0);
   });
 
   it("does not ask for a review when review is off", () => {

@@ -10,13 +10,14 @@
  * Pure and synchronous, so it is unit-tested directly and can run at display
  * time on whatever the editor currently holds.
  */
-import type { TemplateWithRelations, TemplateTask } from "@/types";
+import type { CustomItem, TemplateWithRelations, TemplateTask } from "@/types";
 
 export type ReviewSeverity = "warn" | "info";
 
 /** Anchors on the in-app /help page a finding can point at. */
 import type { HelpAnchor } from "@/lib/help-anchors";
-import { quoteNames } from "./quote-names";
+import { activeOnly } from "./active-protocol";
+import { quoteName, quoteNames } from "./quote-names";
 export type { HelpAnchor };
 
 export interface ReviewFinding {
@@ -111,6 +112,18 @@ const wordCount = (s: string | null | undefined) =>
 // the list comma.
 const listNames = (tasks: TemplateTask[], max = 3) =>
   quoteNames(tasks.map((t) => t.name), max);
+
+/** A joining word in an item, which may then ask two things. By the language of the questionnaire. */
+const JOINING_WORD = { en: /\b(and|or)\b/i, pt: /\s(e|ou)\s/i };
+
+/** The names of the subscales that exactly one item belongs to. */
+function singleItemSubscales(items: readonly CustomItem[]): string[] {
+  const counts = new Map<string, number>();
+  for (const { subscale } of items) {
+    if (subscale) counts.set(subscale, (counts.get(subscale) ?? 0) + 1);
+  }
+  return [...counts].filter(([, n]) => n === 1).map(([name]) => name);
+}
 
 export function reviewTemplate(t: TemplateWithRelations): ReviewFinding[] {
   const findings: ReviewFinding[] = [];
@@ -238,7 +251,10 @@ export function reviewTemplate(t: TemplateWithRelations): ReviewFinding[] {
     });
   }
 
-  if ((t.instruments ?? []).length === 0) {
+  // Archived versions are not asked any more, and some callers' reads carry them.
+  const own = activeOnly(t.custom_instruments);
+  const noStandard = (t.instruments ?? []).length === 0;
+  if (noStandard && own.length === 0) {
     findings.push({
       id: "no-instrument",
       severity: "info",
@@ -246,6 +262,45 @@ export function reviewTemplate(t: TemplateWithRelations): ReviewFinding[] {
       detail: "SUS, NASA-TLX, and UEQ-S are all switched off.",
       why: "Task metrics say what happened; a standardized instrument says how it felt, on a scale comparable to other studies. Without one the study cannot be placed against a benchmark.",
       help: "templates",
+    });
+  }
+
+  if (noStandard && own.length > 0) {
+    findings.push({
+      id: "own-questionnaire-only",
+      severity: "info",
+      title: "Only questionnaires you wrote",
+      detail: `${quoteNames(own.map((q) => q.name))} ${own.length === 1 ? "is the only questionnaire" : "are the only questionnaires"} at the end. SUS, NASA-TLX and UEQ-S are switched off.`,
+      why: "A questionnaire written for one study has not been tested for reliability or validity. Its score describes these participants' answers to these items, and nothing outside the study can be compared with it. A validated questionnaire beside it gives a number that means the same in every study.",
+      help: "questionnaires",
+    });
+  }
+
+  const single = own.flatMap((q) =>
+    singleItemSubscales(q.items).map((name) => `${quoteName(name)} in ${quoteName(q.name)}`),
+  );
+  if (single.length > 0) {
+    findings.push({
+      id: "single-item-subscale",
+      severity: "warn",
+      title: `${single.length} subscale${single.length === 1 ? " has" : "s have"} only one item`,
+      detail: `${single.join("; ")}.`,
+      why: "A subscale of one item is that item's answer under another name. With nothing to average out a misread question, it is the least reliable number in the study. Give each subscale at least two items, or leave the item out of every subscale.",
+      help: "questionnaires",
+    });
+  }
+
+  const doubled = own.flatMap((q) =>
+    q.items.filter((item) => JOINING_WORD[q.language].test(item.text)).map((item) => item.text),
+  );
+  if (doubled.length > 0) {
+    findings.push({
+      id: "double-barrelled-item",
+      severity: "info",
+      title: `${doubled.length} item${doubled.length === 1 ? "" : "s"} may ask two things at once`,
+      detail: `${quoteNames(doubled)}. Fine if it is one idea.`,
+      why: 'An item like "quick and easy to use" cannot be answered honestly by someone who found it quick but not easy. Splitting it gives two answers that each mean one thing.',
+      help: "questionnaires",
     });
   }
 

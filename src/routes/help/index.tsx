@@ -15,6 +15,7 @@ import {
   FileText,
   Footprints,
   LayoutList,
+  ListChecks,
   ListOrdered,
   MessageSquareQuote,
   Play,
@@ -195,6 +196,19 @@ function HelpPage() {
                 are shown on the join form and on the participant’s detail page.
               </p>
             </div>
+            <div>
+              <p className="font-medium">Questionnaires</p>
+              <p>
+                Under <em>Questionnaires</em>, choose what participants answer
+                at the end of the session: SUS for usability, NASA-TLX for
+                workload and UEQ-S for the experience. When none of them asks
+                what your study needs to know, write one of your own. See{" "}
+                <a href="#questionnaires" className="text-primary hover:underline">
+                  section {helpNumber("questionnaires")}
+                </a>
+                .
+              </p>
+            </div>
           </HelpSection>
 
           {/* ── 3. Sessions ──────────────────────────────────────── */}
@@ -347,7 +361,7 @@ function HelpPage() {
               </li>
               <li>While a task is running, the participant sees its title and instructions — no need for the evaluator to read them aloud.</li>
               <li>When the evaluator marks the task complete, its questions appear (text, choices, ratings, or in-browser audio/video/photo capture).</li>
-              <li>After the last task, the <strong>interview questions</strong> appear, then the 10-item <strong>SUS questionnaire</strong>.</li>
+              <li>After the last task, the <strong>interview questions</strong> appear, then <strong>SUS</strong> and any other questionnaires, including ones you wrote.</li>
               <li>Everything submits directly to the study — the evaluator watches answers arrive live.</li>
             </ol>
             <HelpScreenshot
@@ -391,6 +405,17 @@ function HelpPage() {
               <ul>
                 <li><strong>SEQ</strong> (1–7, per task): 7 = very easy. Values ≥ 5 are good; ≤ 3 signal friction.</li>
                 <li><strong>SUS</strong> (0–100, per session): 68 is the industry average; ≥ 80.3 is “Excellent”, ≤ 51 “Poor”. Computed from the 10 standard items.</li>
+                <li>
+                  <strong>Questionnaires</strong>: this table on Analytics has
+                  the mean score of each questionnaire the study asks besides
+                  SUS (NASA-TLX, UEQ-S and any you wrote), with how many
+                  sessions it counts and a 95% interval.
+                  Compare the score of one you wrote within this study only. See{" "}
+                  <a href="#questionnaires" className="text-primary hover:underline">
+                    section {helpNumber("questionnaires")}
+                  </a>
+                  .
+                </li>
                 <li><strong>Time / Action efficiency</strong>: actual vs the optimal you set in the template. Skipped tasks are left out of time, so they can’t distort it; action averages keep them.</li>
                 <li>Hover any truncated task name on a chart axis to see the full name.</li>
               </ul>
@@ -410,7 +435,8 @@ function HelpPage() {
                 opens a page with a <em>Before</em> and an <em>After</em>. It
                 compares SUS, and NASA-TLX and UEQ-S where both versions asked
                 them, then each task on completion, time, errors, actions and
-                ease (SEQ), with a 95% interval for every change.{" "}
+                ease (SEQ), with a 95% interval for every change. Questionnaires
+                you wrote are named above the results, but not compared.{" "}
                 <em>Download table</em> saves every row of the page, as{" "}
                 <em>CSV</em> (commas and decimal points, for R, SPSS and English
                 Excel) or as <em>CSV for Excel in Portuguese</em> (semicolons and
@@ -493,12 +519,15 @@ function HelpPage() {
                 <strong>Usability Test Report</strong> (template → Sessions
                 tab): a full PDF with per-session demographics, task results,
                 question answers, charts, error/hesitation logs, interview
-                answers, SUS scores, plus an overall cross-session analysis.
+                answers, SUS scores and the scores of any other questionnaires,
+                including ones you wrote, plus an overall cross-session
+                analysis.
               </li>
               <li>
                 <strong>Observation Sheets</strong> (template detail): blank,
                 printable sheets for running a session on paper — participant
-                info, per-task tables, error log and SUS form.
+                info, per-task tables, error log, SUS form and a blank form for
+                each questionnaire you wrote.
               </li>
             </ul>
             <HelpScreenshot
@@ -1007,8 +1036,9 @@ function HelpPage() {
               (the three dots) of a completed session you ran,
               replaces the participant's name with a random identifier and
               removes their email, notes, and custom field values. Their age,
-              gender, occupation, tech proficiency, and every metric are kept,
-              so the analysis is unaffected.
+              gender, occupation, tech proficiency, every metric, and the
+              answers to every questionnaire, including ones you wrote, are
+              kept, so the analysis is unaffected.
             </p>
             <HelpScreenshot
               src="/help/22-anonymize.png"
@@ -1473,6 +1503,179 @@ function HelpPage() {
                   question too.
                 </li>
               </ul>
+            </div>
+          </HelpSection>
+
+          {/* ── 19. Questionnaires you write ─────────────────────── */}
+          <HelpSection
+            id="questionnaires"
+            title={HELP_SECTIONS.questionnaires}
+            icon={<ListChecks className="h-5 w-5 text-primary" />}
+          >
+            <p>
+              SUS, NASA-TLX and UEQ-S ask about usability, workload and user
+              experience. When your study needs to know something they do not
+              ask, such as whether people trust a payment step, write a
+              questionnaire of your own. The example here is{" "}
+              <em>Confidence with the ticket app</em>, four items about finding
+              a ticket and trusting it.
+            </p>
+            <div>
+              <p className="font-medium">Its score is not a benchmark</p>
+              <p>
+                A questionnaire you write has not been validated. Its score
+                describes how these participants answered these items. It cannot
+                be compared with published results the way a SUS score can, so
+                use it beside a validated questionnaire, not instead of one.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">Writing it</p>
+              <ol>
+                <li>
+                  In the template editor, open <em>Questionnaires</em>. Under{" "}
+                  <em>Questionnaires you write</em>, press{" "}
+                  <em>Add a questionnaire</em> and give it a name.
+                </li>
+                <li>
+                  <strong>Scale.</strong> Choose <em>1 to 5</em>,{" "}
+                  <em>1 to 7</em>, <em>0 to 10</em> or <em>Other</em>. A scale
+                  starts at 0 or 1 and has 2 to 11 points.
+                </li>
+                <li>
+                  <strong>End labels.</strong> Name both ends of the scale, for
+                  example “Strongly disagree” and “Strongly agree”. An item can
+                  have end labels of its own.
+                </li>
+                <li>
+                  <strong>Items.</strong> Write 2 to 50. Each one should ask one
+                  thing: somebody who found the app quick but not easy cannot
+                  answer “quick and easy to use”.
+                </li>
+                <li>
+                  <strong>Reversed items.</strong> Tick <em>Reversed</em> on an
+                  item worded negatively, such as “I was unsure whether my
+                  ticket was valid.” It is then scored the other way round: on a
+                  1 to 5 scale, an answer of 5 counts as 1.
+                </li>
+                <li>
+                  <strong>Subscales.</strong> Items about the same thing can
+                  share a subscale, such as “Finding” or “Trust”, which then has
+                  a score of its own. Give each subscale at least two items. An
+                  item without a subscale counts only in the overall score.
+                </li>
+                <li>
+                  <strong>Average or total.</strong>{" "}
+                  <em>Average of the items</em> keeps the score on the scale.{" "}
+                  <em>Total of the items</em> adds them up. With four items from
+                  1 to 5, the average runs from 1 to 5 and the total from 4 to
+                  20.
+                </li>
+                <li>
+                  <strong>Source.</strong> If you typed in a published
+                  questionnaire, cite it here. Its validation only holds if the
+                  items, scale and score match the original exactly.
+                </li>
+              </ol>
+              <p>
+                <em>What the participant sees</em> is a preview you can answer.
+                It shows what each reversed item counts as, and the score once
+                every item has an answer. After you save, the protocol review
+                points out a subscale with only one item and items that may ask
+                two things at once.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">What the participant sees</p>
+              <p>
+                Your questionnaires come last, after the interview questions,
+                SUS, NASA-TLX and UEQ-S, whichever of them the study has. Each
+                item has numbered buttons and its two end labels.{" "}
+                <em>Submit</em> works once every item has an answer.
+              </p>
+              <p>
+                Participants see your text exactly as you wrote it, whichever
+                language their screen is in. Only the buttons and messages
+                around it follow their language. Set{" "}
+                <em>Language of the text</em> to the one you wrote in, so that a
+                screen reader pronounces it correctly.
+              </p>
+              <p>
+                Write your questionnaires before the sessions start. One added
+                after a session has started is normally not asked in it.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">Once somebody has answered it</p>
+              <ul>
+                <li>
+                  Saving a change to it, even to its name or source, starts a
+                  new version. The answers already given stay with the earlier
+                  version and its wording.
+                </li>
+                <li>
+                  The results show the two versions apart and never average them
+                  together.
+                </li>
+                <li>
+                  A session that answered the earlier version is not asked the
+                  new one.
+                </li>
+                <li>
+                  Removing it stops new sessions from asking it. Its answers are
+                  kept.
+                </li>
+              </ul>
+              <p>
+                Let one person at a time change a questionnaire. Saving from a
+                page that was opened before somebody else’s change can replace
+                their wording.
+              </p>
+            </div>
+            <div>
+              <p className="font-medium">Reading its score</p>
+              <ul>
+                <li>
+                  <strong>The session’s page</strong>: the{" "}
+                  <em>Questionnaires</em> tab shows the score, the subscales and
+                  the answer to each item, with what a reversed one counts as.
+                  An earlier version is marked <em>Earlier version</em>.
+                </li>
+                <li>
+                  <strong>Analytics</strong>: the <em>Questionnaires</em> table
+                  has a row for each version, with how many sessions it counts,
+                  the mean score, its 95% interval and the subscales.
+                </li>
+                <li>
+                  <strong>The report</strong>: each session lists the score and
+                  the subscales, with the source when there is one.
+                </li>
+                <li>
+                  <strong>Export Data</strong>:{" "}
+                  <code>custom_questionnaire_items</code> has the wording of
+                  every item in every version, and{" "}
+                  <code>questionnaire_scores</code> has the overall and subscale
+                  scores of each session, with NASA-TLX and UEQ-S too.
+                </li>
+                <li>
+                  <strong>Comparing two versions of a design</strong> names your
+                  questionnaires but does not compare them.
+                </li>
+              </ul>
+            </div>
+            <div>
+              <p className="font-medium">What is kept</p>
+              <p>
+                Each answer is a number on the scale, never text. Anonymizing a
+                participant keeps their answers, as it keeps every other
+                measurement. The answers are never sent to a model, whatever the
+                study’s setting for participants’ text says.
+              </p>
+              <p>
+                A number can still be personal. If an item asks about something
+                personal, such as health or feelings, say so in the consent
+                text.
+              </p>
             </div>
           </HelpSection>
         </div>

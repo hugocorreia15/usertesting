@@ -22,6 +22,7 @@ export const HELP_SECTIONS = {
   "session-summary": "16. Summarising a Study",
   "during-task": "17. Numbers Entered During a Task",
   screening: "18. Screening and Limits on Shared Links",
+  questionnaires: "19. Writing Your Own Questionnaire",
 } as const;
 
 export type HelpAnchor = keyof typeof HELP_SECTIONS;

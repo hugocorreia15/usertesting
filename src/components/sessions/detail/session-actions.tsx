@@ -88,7 +88,8 @@ export function AnonymizeSessionDialog({
             This replaces the participant's name with a random identifier
             and removes their email, notes and custom field values across
             ALL of their sessions. Demographics (age, gender, occupation,
-            tech proficiency) and all metrics are kept. This action cannot
+            tech proficiency) and all metrics are kept, with the answers to
+            every questionnaire, including ones you wrote. This action cannot
             be undone.
           </DialogDescription>
         </DialogHeader>
