@@ -9,8 +9,8 @@ import { copy } from "../../copy/en";
 
 const EVALUATOR = {
   file: "help/08-live-evaluator.png",
-  from: { x: 0.235, y: 0.07, w: 0.65 },
-  to: { x: 0.25, y: 0.11, w: 0.6 },
+  from: { x: 0.24, y: 0.04, w: 0.67 },
+  to: { x: 0.265, y: 0.07, w: 0.625 },
   duration: 280,
   delay: 22,
   url: "avalux.pt/sessions/live",
@@ -64,7 +64,7 @@ export const Participant: React.FC = () => {
       </div>
 
       <div style={{ position: "absolute", right: 210, top: 330 }}>
-        <PhoneFrame file="15-participant-questions-mobile.png" height={580} delay={38} />
+        <PhoneFrame file="33-during-task-mobile.png" height={580} delay={38} />
         <div
           style={{
             marginTop: 22,
