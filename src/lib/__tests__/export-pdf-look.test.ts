@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TemplateWithRelations, TestSessionWithRelations } from "@/types";
 import before from "./fixtures/export-texts.json";
 import { fullSessions, fullTemplate } from "./helpers/full-study";
-import { fixDates, resetRecorder, saved, serveFonts, written, type Written } from "./helpers/pdf-recorder";
+import { fills, fixDates, resetRecorder, saved, serveFonts, written, type Written } from "./helpers/pdf-recorder";
 import { axisTicks } from "../pdf-charts";
-import { PAGE, TOKENS } from "../pdf-theme";
+import { colour, PAGE, TOKENS, type Kind } from "../pdf-theme";
 
 /** Whole PDFs, with the real jsPDF, autotable and font files. */
 vi.mock("jspdf", async (original) => (await import("./helpers/pdf-recorder")).recording(await original()));
@@ -158,6 +158,67 @@ describe.each([
         expect(lowest.size, `"${lowest.text}" ends page ${page}`).not.toSatisfy((size) => size === 11.5 || size === 16);
       }
     });
+  });
+});
+
+describe("the consent texts", () => {
+  /** One session with `notes` lines above and a consent text of `lines`; nothing is completed. */
+  const study = (notes: number, lines: number) =>
+    [{
+      ...structuredClone(fullSessions[0]), status: "in_progress", task_results: [], interview_answers: [], sus_answers: [], instrument_answers: [],
+      notes: Array.from({ length: notes }, (_, i) => `Note ${i + 1}`).join("\n"),
+      consent_text: Array.from({ length: lines }, (_, i) => `Clause ${i + 1}`).join("\n"), consent_text_kept: true,
+    }] as never as TestSessionWithRelations[];
+  const found = (text: string) => written.find((w) => w.text === text)!;
+
+  it.each([10, 2])("follow what stands before them only with their title and three lines of %i", async (lines) => {
+    serveFonts();
+    const own: number[] = [];
+    const follows: number[] = [];
+    for (let notes = 1; notes <= 45; notes++) {
+      resetRecorder();
+      await exportReportPdf(fullTemplate, study(notes, lines));
+      const heading = found("Consent texts");
+      const last = found(`Clause ${Math.min(3, lines)}`);
+      expect(last.page, `${notes} notes`).toBe(heading.page);
+      expect(found("Version 1: session 1").page).toBe(heading.page);
+      (found(`Note ${notes}`).page === heading.page ? follows : own).push(notes);
+    }
+    expect(follows).toContain(1);
+    // A page of their own only when they would not have fitted.
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.length).toBeLessThan(12);
+  });
+
+  it("follow the last chart of a full study", async () => {
+    serveFonts();
+    await exportReportPdf(fullTemplate, fullSessions);
+    expect(found("Consent texts").page).toBe(found("SUS Scores Comparison").page);
+  });
+});
+
+describe("the shape in the corner", () => {
+  /** The kind whose pale colour a page has. */
+  const kindOf = (page: number) =>
+    (["templates", "participants", "sessions", "analytics"] as Kind[]).filter((kind) => {
+      const pale = colour(kind).map((c) => Math.round(255 + (c - 255) * 0.13)).join();
+      return fills.some((f) => f.page === page && f.rgb === pale);
+    });
+
+  it("is of what the page begins with, not of what begins further down", async () => {
+    serveFonts();
+    await exportReportPdf(fullTemplate, fullSessions);
+    const page = (text: string) => written.find((w) => w.text === text)!.page;
+    expect(kindOf(page("Session 2: Tomás Reis"))).toEqual(["sessions"]);
+    expect(kindOf(page("Overall Analysis"))).toEqual(["analytics"]);
+    expect(kindOf(page("Consent texts"))).toEqual(["analytics"]);
+  });
+
+  it("is of the consent texts where they go on over a page", async () => {
+    serveFonts();
+    const [session] = fullSessions;
+    await exportReportPdf(fullTemplate, [{ ...session, consent_text: "Clause\n".repeat(200) } as never]);
+    expect(kindOf(saved[0].pages)).toEqual(["participants"]);
   });
 });
 

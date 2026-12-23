@@ -19,10 +19,13 @@ export interface Written {
 }
 
 export const written: Written[] = [];
+/** Every colour something was filled with, and on which page. */
+export const fills: { page: number; rgb: string }[] = [];
 export const saved: { name: string; pages: number; bytes: ArrayBuffer }[] = [];
 
 export function resetRecorder() {
   written.length = 0;
+  fills.length = 0;
   saved.length = 0;
 }
 
@@ -45,6 +48,11 @@ export function recording(real: typeof import("jspdf")): typeof import("jspdf") 
           });
         });
         return write(text, x, y, options as never);
+      }) as never;
+      const fill = this.setFillColor.bind(this) as (...rgb: number[]) => unknown;
+      this.setFillColor = ((...rgb: number[]) => {
+        fills.push({ page: this.getCurrentPageInfo().pageNumber, rgb: rgb.join() });
+        return fill(...rgb);
       }) as never;
       this.save = ((name: string) => {
         saved.push({ name, pages: this.getNumberOfPages(), bytes: this.output("arraybuffer") });

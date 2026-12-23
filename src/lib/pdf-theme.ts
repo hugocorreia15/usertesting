@@ -218,8 +218,8 @@ export class Pdf {
   private ownFirstPage = false;
   /** A form is set closer, to take as few sheets of paper as it can. */
   private form = false;
-  /** From which page on the pages are about which thing. */
-  private kinds: { page: number; kind: Kind }[] = [];
+  /** The first page that begins with each part of the document. */
+  private parts: { page: number; kind: Kind }[] = [];
   private inFont: ((c: string) => boolean) | undefined;
 
   private constructor(private title: string) {
@@ -318,7 +318,7 @@ export class Pdf {
 
   /**
    * A heading with the shape of what it is about. `keep` is the height of what
-   * must stand under it on the same page.
+   * must stand under it on the same page. Level 1 begins a part of the document.
    */
   heading(text: string, kind: Kind, { level = 2, keep = 20 }: { level?: 1 | 2; keep?: number } = {}) {
     const size = level === 1 ? 16 : 11.5;
@@ -328,13 +328,14 @@ export class Pdf {
     const height = lines.length * lineHeight(size);
     this.gap(this.form ? 3.4 : level === 1 ? 8 : 6);
     this.room(height + 1 + keep);
+    if (level === 1) {
+      // A page has the colour of what it begins with: a part that begins
+      // further down gives its own to the pages after it.
+      const page = this.doc.getCurrentPageInfo()?.pageNumber ?? 1;
+      this.parts.push({ page: this.y > PAGE.top ? page + 1 : page, kind });
+    }
     drawIcon(this.doc, kind, PAGE.margin, this.y + (lineHeight(size) - icon) / 2, icon);
     this.y = this.lines(lines, x, this.y, { size, style: "bold" }) + 1;
-  }
-
-  /** Marks the pages from here on as being about one kind of thing. */
-  about(kind: Kind) {
-    this.kinds.push({ page: this.doc.getCurrentPageInfo()?.pageNumber ?? 1, kind });
   }
 
   /** Text that goes on over as many pages as it needs. */
@@ -532,7 +533,7 @@ export class Pdf {
       this.text(date, PAGE.width / 2, 291, { ...small, align: "center" });
       this.text(`Page ${page} of ${pages}`, RIGHT, 291, { ...small, align: "right" });
       if (page === 1 && this.ownFirstPage) continue;
-      const kind = this.kinds.filter((k) => k.page <= page).pop()?.kind ?? "templates";
+      const kind = this.parts.filter((k) => k.page <= page).pop()?.kind ?? "templates";
       if (!this.form) drawShape(doc, SHAPE[kind], PAGE.width - 13, -11, 24, on(WHITE, colour(kind), 0.13));
       doc.setDrawColor(...HAIRLINE);
       doc.setLineWidth(0.25);

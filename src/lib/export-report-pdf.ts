@@ -93,7 +93,6 @@ export async function exportReportPdf(
   sessions.forEach((session, idx) => {
     if (idx > 0) pdf.newPage();
     pdf.heading(`Session ${idx + 1}: ${participantName(session)}`, "sessions", { level: 1, keep: 42 });
-    pdf.about("sessions");
     pdf.y += 1;
 
     const consentVersion = versionOf.get(session.id);
@@ -449,15 +448,20 @@ function renderConsentTexts(pdf: Pdf, sessions: TestSessionWithRelations[], vers
     .filter((v) => v.numbers.length > 0);
   if (listed.length === 0) return;
 
-  pdf.newPage();
-  pdf.heading("Consent texts", "participants", { level: 1 });
-  pdf.about("participants");
+  const type = { size: 10.5, style: "bold" } as const;
+  const labelOf = (v: (typeof listed)[number]) =>
+    `Version ${v.version}: ${v.numbers.length === 1 ? "session" : "sessions"} ${v.numbers.join(", ")}`;
+  /** A version's title and the first three lines of its text, which stay together. */
+  const opening = (v: (typeof listed)[number]) =>
+    pdf.textHeight(Math.min(pdf.wrap(labelOf(v), CONTENT_WIDTH, type).length, 10), type.size) +
+    0.5 +
+    pdf.textHeight(Math.min(pdf.wrap(v.text, CONTENT_WIDTH, {}).length, 3), 9);
+
+  pdf.heading("Consent texts", "participants", { level: 1, keep: 3 + opening(listed[0]) });
   for (const v of listed) {
-    const label = `Version ${v.version}: ${v.numbers.length === 1 ? "session" : "sessions"} ${v.numbers.join(", ")}`;
-    const type = { size: 10.5, style: "bold" } as const;
+    const label = labelOf(v);
     pdf.gap(3);
-    // A heading is not left alone at the foot of a page.
-    pdf.room(pdf.textHeight(Math.min(pdf.wrap(label, CONTENT_WIDTH, type).length, 10), 10.5) + pdf.textHeight(2, 9));
+    pdf.room(opening(v));
     pdf.paragraph(label, type);
     pdf.y += 0.5;
     pdf.paragraph(v.text);
@@ -474,7 +478,6 @@ function renderConsentTexts(pdf: Pdf, sessions: TestSessionWithRelations[], vers
 function renderOverall(pdf: Pdf, sessions: TestSessionWithRelations[]) {
   pdf.newPage();
   pdf.heading("Overall Analysis", "analytics", { level: 1 });
-  pdf.about("analytics");
   pdf.paragraph(
     `Aggregated data from ${sessions.length} completed session${sessions.length > 1 ? "s" : ""}`,
     { colour: MUTED },

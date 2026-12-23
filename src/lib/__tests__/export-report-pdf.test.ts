@@ -161,12 +161,9 @@ describe("consent in the report", () => {
     expect(texts.filter((t) => t.includes("Taking part is voluntary"))).toHaveLength(1);
     // The closing note may wrap, so it is read as one text.
     expect(section().map((p) => p.text).join(" ")).toContain("Session numbers are those in this report.");
-    // At the end: after the overall analysis, on a page of its own.
-    const heading = placed.find((p) => p.text === "Consent texts")!;
+    // At the end: after the overall analysis.
     expect(texts).toContain("Overall Analysis");
     expect(texts.indexOf("Consent texts")).toBeGreaterThan(texts.indexOf("Overall Analysis"));
-    expect(heading.y).toBeLessThan(25);
-    expect(placed.filter((p) => p.page === heading.page)[0]).toBe(heading);
   });
 
   it("wraps a long consent text across pages", async () => {
