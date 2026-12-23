@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { CustomInstrumentPreview } from "@/components/templates/custom-instrument-preview";
+import { CustomInstrumentPreview, UNTITLED } from "@/components/templates/custom-instrument-preview";
 import { RemoveWithAnswers } from "@/components/templates/remove-with-answers";
 import {
   SCALE_PRESETS,
@@ -38,7 +38,7 @@ const OTHER = "Other";
 const SCALES = [...SCALE_PRESETS.map((p) => p.label), OTHER].map((label) => ({ value: label, label }));
 
 const REVERSED_HELP =
-  "Scored the other way round: on a 1 to 5 scale, an answer of 5 counts as 1. Use it for items worded negatively.";
+  "Tick this when agreeing means the opposite of what the other items measure. On a 1 to 5 scale, an answer of 5 then counts as 1.";
 
 function scoreHelp(d: CustomInstrumentDefinition): string {
   const mean = scoreRange({ ...d, scoring: "mean" }, 1);
@@ -60,9 +60,22 @@ export function CustomInstrumentList({
   /** How many sessions answered each questionnaire, by key. */
   answerCounts?: ReadonlyMap<string, number>;
 }) {
+  const id = useId();
+  const addId = `${id}-add`;
+  /** The control at the head of the nth card, or the button after the last one. */
+  const headOrAdd = (index: number) => (index < items.length ? `${id}-${items[index].key}` : addId);
+
+  // Removing a card takes the focus with it. It goes on to what came after, once
+  // the card, and the dialog that held the keyboard, are gone.
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusNext.current) document.getElementById(focusNext.current)?.focus();
+    focusNext.current = null;
+  }, [items]);
+
   return (
     <div className="space-y-3">
-      <h3 className="text-sm font-medium">Questionnaires you write</h3>
+      <h2 className="text-sm font-medium">Questionnaires you write</h2>
       <div className="max-w-prose space-y-2 text-sm text-muted-foreground">
         <p>
           A questionnaire you write here has not been validated. Its score describes how these
@@ -80,18 +93,24 @@ export function CustomInstrumentList({
           needs, such as trust in a payment step.
         </p>
       )}
-      {items.map((item) => (
+      {items.map((item, index) => (
         <InstrumentCard
           key={item.key}
+          id={headOrAdd(index)}
+          nextId={headOrAdd(index + 1)}
           item={item}
           sessions={answerCounts?.get(item.key) ?? 0}
           onChange={(patch) =>
             onChange(items.map((i) => (i.key === item.key ? { ...i, ...patch } : i)))
           }
-          onRemove={() => onChange(items.filter((i) => i.key !== item.key))}
+          onRemove={() => {
+            focusNext.current = headOrAdd(index + 1);
+            onChange(items.filter((i) => i.key !== item.key));
+          }}
         />
       ))}
       <Button
+        id={addId}
         type="button"
         variant="outline"
         size="sm"
@@ -105,26 +124,31 @@ export function CustomInstrumentList({
 }
 
 function InstrumentCard({
+  id,
+  nextId,
   item: d,
   sessions,
   onChange,
   onRemove,
 }: {
+  /** Of the button that opens the card. */
+  id: string;
+  /** Of what follows the card. */
+  nextId: string;
   item: CustomInstrumentItem;
   sessions: number;
   onChange: (patch: Partial<CustomInstrumentDefinition>) => void;
   onRemove: () => void;
 }) {
-  const id = useId();
   // One just added has no name yet and opens, ready to be written.
   const [open, setOpen] = useState(!d.name.trim());
-  // "Other" stays chosen while its numbers happen to match a ready-made scale.
-  const [other, setOther] = useState(false);
-
   const preset = SCALE_PRESETS.find((p) => p.min === d.scale_min && p.max === d.scale_max);
+  // "Other" stays chosen while its numbers pass a ready-made scale, such as the
+  // 1 of "10" does. Only choosing a ready-made one closes it.
+  const [other, setOther] = useState(!preset);
   const scale = other || !preset ? OTHER : preset.label;
   const scaleIssue = validateDefinition(d).find((issue) => issue.where === "scale");
-  const name = d.name.trim() || "Untitled questionnaire";
+  const name = d.name.trim() || UNTITLED;
 
   const chooseScale = (label: string) => {
     const chosen = SCALE_PRESETS.find((p) => p.label === label);
@@ -133,16 +157,27 @@ function InstrumentCard({
   };
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="rounded-md border">
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      role="group"
+      aria-labelledby={`${id}-title`}
+      className="rounded-md border"
+    >
       <div className="flex items-center gap-2 p-3">
-        <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+        <CollapsibleTrigger
+          id={id}
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
           {open ? (
             <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
           ) : (
             <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
           )}
           <span className="min-w-0">
-            <span className="block text-sm font-medium break-words">{name}</span>{" "}
+            <span id={`${id}-title`} className="block text-sm font-medium break-words">
+              {name}
+            </span>{" "}
             <span className="block text-xs text-muted-foreground">
               {`${d.items.length} ${d.items.length === 1 ? "item" : "items"}`}
               {!scaleIssue && `, scale ${d.scale_min} to ${d.scale_max}`}
@@ -190,7 +225,7 @@ function InstrumentCard({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor={`${id}-instructions`}>Instructions</Label>
+              <Label htmlFor={`${id}-instructions`}>Instructions (optional)</Label>
               <Textarea
                 id={`${id}-instructions`}
                 lang={d.language}
@@ -292,13 +327,15 @@ function InstrumentCard({
           </div>
 
           <div className="-mx-2.5 min-w-0 self-start lg:sticky lg:top-4 lg:mx-0">
-            <CustomInstrumentPreview definition={d} />
+            <CustomInstrumentPreview definition={d} skipTo={nextId} />
           </div>
         </div>
       </CollapsibleContent>
     </Collapsible>
   );
 }
+
+type Labels = Pick<CustomItem, "low_anchor" | "high_anchor">;
 
 /**
  * The items, each row known by its place: every control shows the item's data
@@ -315,7 +352,13 @@ function ItemRows({
   const rows = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const { items } = d;
-  const subscales = [...new Set(items.flatMap((i) => i.subscale?.trim() || []))];
+  /** The names in use on the other items: the field's own text is no suggestion. */
+  const subscales = (index: number) => [
+    ...new Set(items.flatMap((i, at) => (at !== index && i.subscale?.trim()) || [])),
+  ];
+  // The labels of an item whose box was unticked, by its place, for when it is
+  // ticked again. They are gone once the card closes.
+  const [unticked, setUnticked] = useState<(Labels | undefined)[]>([]);
 
   const replace = (next: CustomItem[]) =>
     onChange(next.map((item, index) => ({ ...item, number: index + 1 })));
@@ -331,23 +374,34 @@ function ItemRows({
     const next = [...items];
     [next[index], next[to]] = [next[to], next[index]];
     replace(next);
+    setUnticked((kept) => {
+      const moved = items.map((_, i) => kept[i]);
+      [moved[index], moved[to]] = [moved[to], moved[index]];
+      return moved;
+    });
     button(`Move item ${to + 1} ${by < 0 ? "up" : "down"}`)?.focus();
   };
 
   const remove = (index: number) => {
     replace(items.filter((_, i) => i !== index));
+    setUnticked((kept) => items.map((_, i) => kept[i]).filter((_, i) => i !== index));
     // The last row is the one that goes, and the focus would go with it.
     if (index === items.length - 1) (button(`Remove item ${index}`) ?? addButton.current)?.focus();
+  };
+
+  const setOwnLabels = (index: number, on: boolean) => {
+    const { low_anchor, high_anchor } = items[index];
+    if (on) {
+      update(index, unticked[index] ?? { low_anchor: "", high_anchor: "" });
+    } else {
+      setUnticked((kept) => items.map((_, i) => (i === index ? { low_anchor, high_anchor } : kept[i])));
+      update(index, { low_anchor: null, high_anchor: null });
+    }
   };
 
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium">Items</p>
-      <datalist id={`${id}-subscales`}>
-        {subscales.map((name) => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
       <span id={`${id}-reversed`} hidden>
         {REVERSED_HELP}
       </span>
@@ -393,22 +447,29 @@ function ItemRows({
                   <Checkbox
                     aria-label={`Item ${n} own end labels`}
                     checked={ownLabels}
-                    onCheckedChange={(checked) => {
-                      const label = checked === true ? "" : null;
-                      update(index, { low_anchor: label, high_anchor: label });
-                    }}
+                    onCheckedChange={(checked) => setOwnLabels(index, checked === true)}
                   />
                   Own end labels
                 </label>
-                <Input
-                  aria-label={`Item ${n} subscale`}
-                  placeholder="Subscale"
-                  list={`${id}-subscales`}
-                  lang={d.language}
-                  className="w-32 flex-1"
-                  value={item.subscale ?? ""}
-                  onChange={(e) => update(index, { subscale: e.target.value })}
-                />
+                {/* Wide enough for a name: with less room it goes to a line of its own. */}
+                <div className="flex min-w-[min(14rem,100%)] flex-1 items-center gap-2">
+                  <Label htmlFor={`${id}-${index}-subscale`} className="font-normal">
+                    Subscale
+                  </Label>
+                  <Input
+                    id={`${id}-${index}-subscale`}
+                    aria-label={`Item ${n} subscale`}
+                    list={`${id}-${index}-subscales`}
+                    lang={d.language}
+                    value={item.subscale ?? ""}
+                    onChange={(e) => update(index, { subscale: e.target.value })}
+                  />
+                  <datalist id={`${id}-${index}-subscales`}>
+                    {subscales(index).map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
+                </div>
                 <div className="ml-auto flex">
                   {/* aria-disabled at the ends: a disabled button would drop the focus. */}
                   <Button

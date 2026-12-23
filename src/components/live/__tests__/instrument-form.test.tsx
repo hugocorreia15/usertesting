@@ -155,4 +155,12 @@ describe("InstrumentForm", () => {
     expect(content.lastElementChild).toBe(note);
     expect(note.previousElementSibling!.querySelectorAll("button")).toHaveLength(11);
   });
+
+  it("takes another level for its heading, and has the second without it", () => {
+    form();
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Confiança na bilhética");
+    cleanup();
+    form({ headingAs: "h4" });
+    expect(screen.getByRole("heading", { level: 4 }).textContent).toBe("Confiança na bilhética");
+  });
 });

@@ -223,6 +223,108 @@ describe("CustomInstrumentList", () => {
     expect(screen.queryByLabelText("Ends at")).toBeNull();
   });
 
+  it("keeps the fields of another scale while a number passes a ready-made one", () => {
+    openCard({ scale_min: 0, scale_max: 5 });
+    const ends = screen.getByLabelText("Ends at");
+    fireEvent.change(ends, { target: { value: "1" } });
+    fireEvent.change(ends, { target: { value: "10" } });
+    expect(screen.getByLabelText("Ends at")).toBe(ends);
+    fireEvent.change(ends, { target: { value: "" } });
+    fireEvent.change(ends, { target: { value: "8" } });
+    expect(latest[0]).toMatchObject({ scale_min: 0, scale_max: 8 });
+    click("1 to 7");
+    expect(screen.queryByLabelText("Ends at")).toBeNull();
+  });
+
+  it("offers to skip the preview, to the next card and then to the button that adds one", () => {
+    render(
+      <Harness
+        initial={[
+          { ...definition(), key: "q1" },
+          { ...definition({ name: "Trust in paying" }), key: "q2" },
+        ]}
+      />,
+    );
+    click(/^Confidence with the ticket app/);
+    fireEvent.click(screen.getByRole("link", { name: "Skip the preview" }));
+    const next = screen.getByRole("button", { name: /^Trust in paying/ });
+    expect(document.activeElement).toBe(next);
+    fireEvent.click(next);
+    fireEvent.click(screen.getAllByRole("link", { name: "Skip the preview" })[1]);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add a questionnaire" }));
+    // Before the preview's form, and the address of the page is left alone.
+    const link = screen.getAllByRole("link", { name: "Skip the preview" })[0];
+    const rating = screen.getAllByRole("button", { name: "Rating 1 of 5" })[0];
+    expect(link.compareDocumentPosition(rating) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(location.hash).toBe("");
+  });
+
+  it("removing a questionnaire puts the focus on the next one, or on the button that adds one", async () => {
+    render(
+      <Harness
+        initial={["First", "Second", "Third"].map((name) => ({ ...definition({ name }), key: name }))}
+        counts={new Map([["First", 2]])}
+      />,
+    );
+    click("Remove First, 2 responses recorded");
+    click("Remove from the protocol");
+    // The dialog gives the focus back a moment after it closes.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Second/ }));
+    click("Remove Third");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add a questionnaire" }));
+  });
+
+  it("groups each card under its name", () => {
+    openCard();
+    const group = screen.getByRole("group", { name: "Confidence with the ticket app" });
+    expect(within(group).getByLabelText("Name")).toBeTruthy();
+    expect(within(group).getByLabelText("Instructions (optional)")).toBeTruthy();
+  });
+
+  it("nests its headings in order, and none is empty", () => {
+    openCard();
+    const headings = () =>
+      screen.getAllByRole("heading").map((h) => [h.tagName, h.textContent]);
+    expect(headings()).toEqual([
+      ["H2", "Questionnaires you write"],
+      ["H3", "What the participant sees"],
+      ["H4", "Confidence with the ticket app"],
+    ]);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: " " } });
+    expect(headings()[2]).toEqual(["H4", "Untitled questionnaire"]);
+  });
+
+  it("says when an item counts the other way round", () => {
+    openCard();
+    const help =
+      "Tick this when agreeing means the opposite of what the other items measure. On a 1 to 5 scale, an answer of 5 then counts as 1.";
+    const box = screen.getByRole("checkbox", { name: "Item 2 reversed" });
+    expect(document.getElementById(box.getAttribute("aria-describedby")!)!.textContent).toBe(help);
+  });
+
+  it("gives back the end labels of an item when unticked and ticked again, also after a move", () => {
+    openCard();
+    const own = (n: number) => fireEvent.click(screen.getByRole("checkbox", { name: `Item ${n} own end labels` }));
+    own(2);
+    fireEvent.change(screen.getByLabelText("Item 2 low end label"), { target: { value: "Never" } });
+    fireEvent.change(screen.getByLabelText("Item 2 high end label"), { target: { value: "Always" } });
+    own(2);
+    expect(latest[0].items[1]).toMatchObject({ low_anchor: null, high_anchor: null });
+    click("Move item 2 up");
+    click("Remove item 3");
+    own(1);
+    expect(latest[0].items[0]).toMatchObject({ low_anchor: "Never", high_anchor: "Always" });
+    own(2);
+    expect(latest[0].items[1]).toMatchObject({ low_anchor: "", high_anchor: "" });
+
+    own(1);
+    click(/^Confidence with the ticket app/);
+    click(/^Confidence with the ticket app/);
+    own(1);
+    expect(latest[0].items[0]).toMatchObject({ low_anchor: "", high_anchor: "" });
+  });
+
   it("gives an item end labels of its own, and takes them away", () => {
     openCard();
     const own = screen.getByRole("checkbox", { name: "Item 1 own end labels" });
@@ -233,12 +335,19 @@ describe("CustomInstrumentList", () => {
     expect(latest[0].items[0]).toMatchObject({ low_anchor: null, high_anchor: null });
   });
 
-  it("offers the subscale names already used, each once", () => {
+  it("offers the subscale names of the other items, each once", () => {
     openCard({
       items: [item("a", { subscale: "Trust" }), item("b", { subscale: " Trust " }), item("c", { subscale: "Finding" })],
     });
-    const list = document.getElementById(screen.getByLabelText("Item 1 subscale").getAttribute("list")!)!;
-    expect([...list.querySelectorAll("option")].map((o) => o.value)).toEqual(["Trust", "Finding"]);
+    const offered = (n: number) =>
+      [
+        ...document
+          .getElementById(screen.getByLabelText(`Item ${n} subscale`).getAttribute("list")!)!
+          .querySelectorAll("option"),
+      ].map((o) => o.value);
+    expect(offered(1)).toEqual(["Trust", "Finding"]);
+    fireEvent.change(screen.getByLabelText("Item 3 subscale"), { target: { value: "Find" } });
+    expect(offered(3)).toEqual(["Trust"]);
   });
 });
 
@@ -315,6 +424,20 @@ describe("CustomInstrumentPreview", () => {
     expect(screen.getAllByRole("button", { pressed: true })).toHaveLength(1);
     rerender(<CustomInstrumentPreview definition={{ ...scored, items: [second, reworded] }} />);
     expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+  });
+
+  it("tells a screen reader what a reversed answer counts as, and nothing else of the form", () => {
+    const { rerender } = render(<CustomInstrumentPreview definition={scored} />);
+    const said = () => screen.getAllByRole("status").map((s) => s.textContent);
+    // There before anything is said, or it would not be read out.
+    expect(said()).toEqual(["", ""]);
+    rate(2, 4);
+    expect(said()).toEqual(["Item 2 counts as 2", ""]);
+    rate(1, 5);
+    expect(said()[0]).toBe("");
+    const reversed = scored.items.map((i) => ({ ...i, reversed: true }));
+    rerender(<CustomInstrumentPreview definition={{ ...scored, items: reversed }} />);
+    expect(said()[0]).toBe("Item 1 counts as 1");
   });
 
   it("does not bring the answers back when a change is undone", () => {

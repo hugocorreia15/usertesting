@@ -89,6 +89,7 @@ export function InstrumentForm({
   hideSubmit,
   onValuesChange,
   itemNote,
+  headingAs: Heading = "h2",
 }: {
   def: InstrumentDef;
   onSubmit: (answers: { item_number: number; score: number }[]) => void;
@@ -97,6 +98,8 @@ export function InstrumentForm({
   onValuesChange?: (values: Record<number, number>) => void;
   /** Drawn under an item's buttons, by item number. */
   itemNote?: (itemNumber: number) => ReactNode;
+  /** The level of the name's heading, for a form that is part of a longer page. */
+  headingAs?: "h2" | "h4";
 }) {
   const [values, setValues] = useState<Record<number, number>>({});
   const { dict } = useLang();
@@ -118,9 +121,9 @@ export function InstrumentForm({
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="text-center">
-        <h2 lang={def.textLang} className="break-words text-xl font-semibold">
+        <Heading lang={def.textLang} className="break-words text-xl font-semibold">
           {def.name}
-        </h2>
+        </Heading>
         {def.description && (
           <p lang={def.textLang} className="mt-1 break-words text-sm text-muted-foreground">
             {def.description}

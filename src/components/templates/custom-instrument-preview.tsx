@@ -17,6 +17,9 @@ import type {
   QuestionnaireScoring,
 } from "@/types/database";
 
+/** What a questionnaire is called while it has no name. */
+export const UNTITLED = "Untitled questionnaire";
+
 /** Stands in for a database id. It is never saved. */
 const PREVIEW_ID = "preview";
 
@@ -31,8 +34,11 @@ function scoreLine(score: CustomScore, scoring: QuestionnaireScoring): string {
 /** What the participant sees, to answer: it shows what reversing and scoring do. */
 export function CustomInstrumentPreview({
   definition,
+  skipTo,
 }: {
   definition: CustomInstrumentDefinition;
+  /** The id of the control after the preview, for a keyboard to go past every rating. */
+  skipTo?: string;
 }) {
   const headingId = useId();
   const d = normalizeDefinition(definition);
@@ -40,10 +46,26 @@ export function CustomInstrumentPreview({
   const scaleIssue = validateDefinition(d).find((issue) => issue.where === "scale");
 
   return (
-    <section aria-labelledby={headingId} className="space-y-2">
-      <h4 id={headingId} className="text-sm font-medium">
-        What the participant sees
-      </h4>
+    // Relative, for what only a screen reader gets: it is placed absolutely.
+    <section aria-labelledby={headingId} className="relative space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 pr-1">
+        <h3 id={headingId} className="text-sm font-medium">
+          What the participant sees
+        </h3>
+        {skipTo && !scaleIssue && (
+          <a
+            href={`#${skipTo}`}
+            // Without the address: the router would take that for a visit.
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById(skipTo)?.focus();
+            }}
+            className="sr-only rounded-sm text-sm text-primary underline underline-offset-4 outline-hidden focus:not-sr-only focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            Skip the preview
+          </a>
+        )}
+      </div>
       {scaleIssue ? (
         <p className={cn(FRAME, "p-4 text-sm text-muted-foreground")}>{scaleIssue.message}</p>
       ) : (
@@ -78,18 +100,33 @@ function AnswerableForm({ definition }: { definition: CustomInstrumentDefinition
     /** Goes up each time the form starts again. */
     run: number;
     values: Record<number, number>;
-  }>({ text, run: 0, values: {} });
+    /** The item last answered, or last marked reversed: what to read out. */
+    last: number | null;
+  }>({ text, run: 0, values: {}, last: null });
   let current = state;
   if (state.text !== text) {
-    current = startsAgain(JSON.parse(state.text), definition)
-      ? { text, run: state.run + 1, values: {} }
-      : { ...state, text };
+    const before: CustomInstrumentDefinition = JSON.parse(state.text);
+    if (startsAgain(before, definition)) {
+      current = { text, run: state.run + 1, values: {}, last: null };
+    } else {
+      const marked = definition.items.find((i, at) => i.reversed && !before.items[at].reversed);
+      current = { ...state, text, last: marked?.number ?? state.last };
+    }
     setState(current);
   }
-  const { run, values } = current;
+  const { run, values, last } = current;
+
+  /** What an answer to a reversed item counts as, or null for any other. */
+  const countsAs = (number: number): number | null => {
+    const item = definition.items[number - 1];
+    const raw = values[number];
+    return item.reversed && raw != null ? scoredValue(definition, item, raw) : null;
+  };
+  const lastCountsAs = last == null ? null : countsAs(last);
 
   const instrument: CustomInstrument = {
     ...definition,
+    name: definition.name || UNTITLED,
     id: PREVIEW_ID,
     template_id: "",
     sort_order: 0,
@@ -118,20 +155,29 @@ function AnswerableForm({ definition }: { definition: CustomInstrumentDefinition
           def={toInstrumentDef(instrument)}
           hideSubmit
           onSubmit={() => {}}
-          onValuesChange={(next) => setState((s) => ({ ...s, values: next }))}
+          headingAs="h4"
+          onValuesChange={(next) =>
+            setState((s) => ({
+              ...s,
+              values: next,
+              last: definition.items.find((i) => next[i.number] !== s.values[i.number])?.number ?? s.last,
+            }))
+          }
           itemNote={(number) => {
-            const item = definition.items[number - 1];
-            const raw = values[number];
-            if (!item.reversed || raw == null) return null;
+            const value = countsAs(number);
             return (
-              <p className="text-center text-xs font-medium">
-                {`Counts as ${scoredValue(definition, item, raw)}`}
-              </p>
+              value != null && (
+                <p className="text-center text-xs font-medium">{`Counts as ${value}`}</p>
+              )
             );
           }}
         />
       </div>
-      {/* Always there, so that a screen reader reads the score when it appears. */}
+      {/* Both are always there, so that a screen reader reads them out when their
+          text changes, and not the form with them. */}
+      <p role="status" className="sr-only">
+        {lastCountsAs != null && `Item ${last} counts as ${lastCountsAs}`}
+      </p>
       <p
         role="status"
         className={cn("break-words text-sm font-medium tabular-nums", score && "border-t bg-card px-4 py-3")}
