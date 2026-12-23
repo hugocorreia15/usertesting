@@ -32,6 +32,26 @@ afterEach(() => {
 const furniture = (w: Written) => w.y > PAGE.bottom || (w.page > 1 && w.y < PAGE.top) || w.text === "Avalux";
 const content = () => written.filter((w) => !furniture(w));
 
+// Not those of the two logs of the sheet, whose rows are blank to be written in.
+const HEAD_CELLS = new Set([
+  "Task", "Comp.", "Time (s)", "Time", "Actions", "Optimal", "Errors", "Hesit.", "SEQ", "Description", "Note", "#", "Question", "Score",
+  "Instrument", "Detail", "Statement", "Code", "Meaning", "Participant", "SUS Score", "Rating",
+]);
+/** The headings and heads of tables that end a page, with nothing of theirs under them. */
+function lonely(): string[] {
+  const found: string[] = [];
+  for (let page = 1; page <= saved[0].pages; page++) {
+    const here = content().filter((w) => w.page === page && w.text.trim());
+    const end = Math.max(...here.map((w) => w.y));
+    const last = here.filter((w) => end - w.y < 0.5);
+    // Headings are set in 11.5 and 16 pt.
+    if (last.some((w) => w.size === 11.5 || w.size === 16) || last.every((w) => HEAD_CELLS.has(w.text))) {
+      found.push(`p${page} ${last.map((w) => w.text).join(" | ")}`);
+    }
+  }
+  return found;
+}
+
 describe("the words and numbers of a full study", () => {
   const BAR_CHARTS = /^(Time vs Optimal \(seconds\)|Actions vs Optimal|Errors & Hesitations per Task|SEQ Ratings per Task|Average Time per Task \(s\)|Avg Errors & Hesitations per Task|Average SEQ Rating per Task)$/;
   // Heads are repeated where a table goes on, and the pages now end elsewhere.
@@ -52,8 +72,18 @@ describe("the words and numbers of a full study", () => {
   }
   function printedNow(): string {
     const comparison = written.findIndex((w) => w.text === "SUS Scores Comparison");
+    // The tasks without a rating, whose empty rows the SEQ charts did not have.
+    const unrated = new Set<Written>();
+    written.forEach((title, from) => {
+      if (title.text !== "SEQ Ratings per Task") return;
+      const to = written.findIndex((w, i) => i > from && w.text === "SEQ (1-7)");
+      const rows = written.slice(from + 1, to).filter((w) => w.align !== "center");
+      const rated = rows.filter((w) => /^\d$/.test(w.text));
+      for (const w of rows) if (!rated.some((r) => Math.abs(r.y - w.y) < 3)) unrated.add(w);
+    });
     return running(
       content()
+        .filter((w) => !unrated.has(w))
         // Only the numbers of an axis are centred on a line of their own.
         .filter((w) => w.align !== "center")
         // The rating beside each bar, so that its colour is not alone in saying it.
@@ -152,12 +182,130 @@ describe.each([
       }
       expect(meeting).toEqual([]);
 
-      // Headings are set in 11.5 and 16 pt: something always follows them.
-      for (let page = 1; page <= pages; page++) {
-        const lowest = content().filter((w) => w.page === page).reduce((a, b) => (b.y > a.y ? b : a));
-        expect(lowest.size, `"${lowest.text}" ends page ${page}`).not.toSatisfy((size) => size === 11.5 || size === 16);
-      }
+      expect(lonely()).toEqual([]);
     });
+  });
+});
+
+describe("what stands together", () => {
+  const NAME = "Comprar um bilhete simples para o aeroporto e confirmar que ficou guardado na aplicação antes de sair ";
+  /** A study whose first rows are tall, begun `lines` lines further down. */
+  function tall(lines: number, times: number): [TemplateWithRelations, TestSessionWithRelations[]] {
+    const template = structuredClone(fullTemplate);
+    template.description = "Line\n".repeat(lines).trim() || null;
+    template.template_tasks[0].name = NAME.repeat(times);
+    for (const task of template.template_tasks) task.group_id = null;
+    template.template_error_types = [{ ...template.template_error_types[0], label: NAME.repeat(times * 2) }];
+    const session = structuredClone(fullSessions[0]);
+    session.task_results = session.task_results.slice(0, 2);
+    session.task_results[0].template_tasks = { ...session.task_results[0].template_tasks, name: template.template_tasks[0].name };
+    session.notes = null;
+    return [template, [session]];
+  }
+
+  it.each([3, 6])("no heading and no head of a table ends a page, wherever it falls (first rows of %i names)", async (times) => {
+    serveFonts();
+    for (let lines = 0; lines < 60; lines += 1) {
+      const [template, sessions] = tall(lines, times);
+      for (const print of [() => exportReportPdf(template, sessions), () => exportTemplatePdf(template)]) {
+        resetRecorder();
+        await print();
+        expect(lonely(), `${lines} lines above`).toEqual([]);
+      }
+    }
+  }, 60_000);
+
+  it("a first row about as tall as a page begins under its head", async () => {
+    serveFonts();
+    for (let lines = 70; lines <= 90; lines++) {
+      resetRecorder();
+      const session = structuredClone(fullSessions[0]);
+      session.task_results[0].error_logs = [{ ...session.task_results[0].error_logs[0], description: Array.from({ length: lines }, (_, i) => `Row ${i + 1}`).join("\n") }];
+      await exportReportPdf(fullTemplate, [session]);
+      const page = (text: string) => written.find((w) => w.text === text)!.page;
+      expect(page("Row 1"), `${lines} lines`).toBe(page("Error Log"));
+      expect(written.filter((w) => /^Row \d+$/.test(w.text))).toHaveLength(lines);
+      expect(content().filter((w) => w.y > PAGE.bottom)).toEqual([]);
+      expect(lonely()).toEqual([]);
+    }
+  }, 60_000);
+
+  it("the first task of the answers is under their heading, however long it is", async () => {
+    serveFonts();
+    for (let lines = 5; lines <= 90; lines += 1) {
+      resetRecorder();
+      const session = structuredClone(fullSessions[0]);
+      const first = session.task_results.find((r) => r.template_tasks.task_questions!.some((q) => q.question_type === "open"))!;
+      session.task_results = [first];
+      const open = first.template_tasks.task_questions!.find((q) => q.question_type === "open")!;
+      first.task_question_answers!.find((a) => a.question_id === open.id)!.answer_text = Array.from({ length: lines }, (_, i) => `Said ${i + 1}`).join("\n");
+      await exportReportPdf(fullTemplate, [session]);
+      const heading = written.find((w) => w.text === "Task Questions & Answers")!;
+      const name = written.find((w) => w.text === first.template_tasks.name && w.size === 9 && written.indexOf(w) > written.indexOf(heading))!;
+      expect(name.page, `${lines} lines`).toBe(heading.page);
+      expect(written.filter((w) => /^Said \d+$/.test(w.text))).toHaveLength(lines);
+      expect(content().filter((w) => w.y > PAGE.bottom)).toEqual([]);
+      expect(lonely()).toEqual([]);
+    }
+  }, 60_000);
+});
+
+describe("a long description", () => {
+  const words = (length: number) => Array.from({ length: Math.ceil(length / 7) }, (_, i) => `w${String(i).padStart(5, "0")}`).join(" ");
+  it.each([
+    ["of 5000 characters", words(5000)],
+    ["of 9000 characters", words(9000)],
+    ["of 60 short lines", Array.from({ length: 60 }, (_, i) => `Line ${i + 1}`).join("\n")],
+    ["that is one long word", "https://example.test/" + "abcdefghij".repeat(200)],
+  ])("%s goes on under the band, and nothing of it is lost", async (_which, description) => {
+    serveFonts();
+    await exportReportPdf({ ...fullTemplate, description }, []);
+    const end = written.findIndex((w) => w.text === "Summary");
+    const start = written.findIndex((w) => w.text.startsWith("Generated:")) + 1;
+    const lines = written.slice(start, end);
+    expect(lines.map((w) => w.text).join("").replace(/\s/g, "")).toBe(description.replace(/\s/g, ""));
+    expect(lines.filter((w) => w.y > PAGE.bottom)).toEqual([]);
+    // Six lines in the band, and then a wider column.
+    expect(lines[6].y - lines[5].y).toBeGreaterThan(lines[5].y - lines[4].y + 1);
+    expect(lines[6].page).toBe(1);
+    expect(lonely()).toEqual([]);
+  });
+
+  it("of short lines keeps them apart", async () => {
+    serveFonts();
+    const description = Array.from({ length: 60 }, (_, i) => `Line ${i + 1}`).join("\n");
+    await exportReportPdf({ ...fullTemplate, description }, []);
+    expect(written.filter((w) => /^Line \d+$/.test(w.text))).toHaveLength(60);
+  });
+});
+
+describe("the charts", () => {
+  it("say a SUS score of 0, and draw it", async () => {
+    serveFonts();
+    const session = structuredClone(fullSessions[0]);
+    session.sus_answers = session.sus_answers.map((a) => ({ ...a, score: a.question_number % 2 ? 1 : 5 }));
+    await exportReportPdf(fullTemplate, [session]);
+    const chart = written.slice(written.findIndex((w) => w.text === "SUS Scores Comparison"));
+    for (const name of [session.participants!.name!, "Average"]) {
+      const i = chart.findIndex((w) => w.text === name);
+      expect(chart.slice(i + 1, i + 3).map((w) => w.text)).toEqual(["0", "Awful"]);
+      expect(chart[i + 1].y).toBeCloseTo(chart[i].y, 0);
+    }
+  });
+
+  it("keep the row of a task without a SEQ rating, beside the same task", async () => {
+    serveFonts();
+    const session = structuredClone(fullSessions[0]);
+    session.task_results[1].seq_rating = null;
+    await exportReportPdf(fullTemplate, [session]);
+    const after = (title: string) => {
+      const from = written.findIndex((w) => w.text === title);
+      return session.task_results.slice(0, 5).map((r) => {
+        const word = r.template_tasks.name.split(" ").slice(0, 2).join(" ");
+        return written.slice(from).find((w) => w.text.startsWith(word))!.y;
+      });
+    };
+    expect(after("SEQ Ratings per Task")).toEqual(after("Errors & Hesitations per Task"));
   });
 });
 

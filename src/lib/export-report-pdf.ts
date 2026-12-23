@@ -156,8 +156,7 @@ export async function exportReportPdf(
 // ── One session ──────────────────────────────────────
 
 function renderTaskResults(pdf: Pdf, results: TaskResultWithRelations[]) {
-  pdf.heading("Task Results", "templates");
-  pdf.table({
+  pdf.titledTable("Task Results", {
     kind: "templates",
     head: [["Task", "Comp.", "Time (s)", "Actions", "Optimal", "Errors", "Hesit.", "SEQ"]],
     body: results.map((r) => [
@@ -235,7 +234,11 @@ function renderTaskAnswers(pdf: Pdf, results: TaskResultWithRelations[]) {
   if (tasks.length === 0) return;
 
   const whole = PAGE.bottom - PAGE.top;
-  pdf.heading("Task Questions & Answers", "templates", { keep: Math.min(tasks[0].height, 60) });
+  const title = "Task Questions & Answers";
+  // The first task shares its page with the heading, whole if a page can hold both.
+  const underTitle = whole - pdf.headingHeight(title) - 0.8;
+  const firstFlows = tasks[0].height > underTitle;
+  pdf.heading(title, "templates", { keep: 0.8 + (firstFlows ? 60 : tasks[0].height) });
   pdf.y += 0.8;
   let col = 0;
   let colY = [pdf.y, pdf.y];
@@ -254,11 +257,11 @@ function renderTaskAnswers(pdf: Pdf, results: TaskResultWithRelations[]) {
     colY[col] = pdf.lines(lines, x[col], colY[col], type);
   };
 
-  for (const { name, blocks, height } of tasks) {
+  for (const [t, { name, blocks, height }] of tasks.entries()) {
     // A task is placed whole. Only one too tall for any column flows line by
     // line from where it is, naming itself again where it continues.
-    const flows = height > whole;
-    moved(flows ? 16 : height);
+    const flows = height > whole || (t === 0 && firstFlows);
+    moved(flows ? 40 : height);
     blocks.forEach((b, i) => {
       const line = pdf.textHeight(1, b.type.size!);
       const next = blocks[i + 1];
@@ -300,14 +303,14 @@ function renderSessionCharts(pdf: Pdf, results: TaskResultWithRelations[]) {
     title: "SEQ Ratings per Task",
     series: [SEQ],
     ticks: SEQ_TICKS,
-    rows: results.flatMap((r) => (r.seq_rating != null ? [{ label: label(r), values: [r.seq_rating] }] : [])),
+    rows: results.map((r) => ({ label: label(r), values: r.seq_rating != null ? [r.seq_rating] : [] })),
   };
   const outcomes = outcomePie("Task Completion Status", results.map((r) => r.completion_status || "pending"));
 
   pdf.heading("Session Performance Charts", "analytics", { keep: FIRST_CHARTS });
   pdf.y -= 4;
   chartRow(pdf, [time, actions]);
-  if (seq.rows.length > 0) {
+  if (seq.rows.some((r) => r.values.length > 0)) {
     chartRow(pdf, [issues, seq]);
     chartRow(pdf, [outcomes], { full: true });
   } else {
@@ -337,11 +340,9 @@ function renderEventTimelines(pdf: Pdf, results: TaskResultWithRelations[]) {
 
 function renderLog(pdf: Pdf, title: string, column: string, rows: string[][]) {
   if (rows.length === 0) return;
-  const widths = { 0: 62, 1: 18 };
-  pdf.heading(title, "sessions", {
-    keep: 8 + Math.min(pdf.rowHeight(rows[0], [widths[0], widths[1], CONTENT_WIDTH - 80]), 120),
+  pdf.titledTable(title, {
+    kind: "sessions", head: [["Task", "Time (s)", column]], body: rows, widths: { 0: 62, 1: 18 }, right: [1],
   });
-  pdf.table({ kind: "sessions", head: [["Task", "Time (s)", column]], body: rows, widths, right: [1] });
 }
 
 function renderInterview(pdf: Pdf, template: TemplateWithRelations, session: TestSessionWithRelations) {
@@ -363,21 +364,20 @@ function renderInterview(pdf: Pdf, template: TemplateWithRelations, session: Tes
 function renderSus(pdf: Pdf, session: TestSessionWithRelations) {
   if (!session.sus_answers || session.sus_answers.length === 0) return;
   const score = calculateSusScore(session.sus_answers);
-  pdf.heading(
+  pdf.titledTable(
     `SUS Questionnaire${score != null ? ` — Score: ${score.toFixed(1)} (${getSusLabel(score)})` : ""}`,
-    "participants",
+    {
+      kind: "participants",
+      head: [["#", "Question", "Score"]],
+      body: [...session.sus_answers]
+        .sort((a, b) => a.question_number - b.question_number)
+        .map((a) => [String(a.question_number), SUS_QUESTIONS[a.question_number - 1], `${a.score}/5`]),
+      widths: { 0: 9, 2: 18 },
+      right: [2],
+    },
     // On one page: ten statements of one line under their head.
     { keep: 7 * (session.sus_answers.length + 1) },
   );
-  pdf.table({
-    kind: "participants",
-    head: [["#", "Question", "Score"]],
-    body: [...session.sus_answers]
-      .sort((a, b) => a.question_number - b.question_number)
-      .map((a) => [String(a.question_number), SUS_QUESTIONS[a.question_number - 1], `${a.score}/5`]),
-    widths: { 0: 9, 2: 18 },
-    right: [2],
-  });
 }
 
 /** Additional standardized questionnaires (NASA-TLX, UEQ-S) and the evaluator's own. */
@@ -418,14 +418,11 @@ function renderQuestionnaires(
     ]);
   }
   if (body.length === 0) return;
-  const widths = [44, 42, CONTENT_WIDTH - 86];
-  // The heading moves with the table's head and first row.
-  pdf.heading("Additional Questionnaires", "participants", { keep: 8 + pdf.rowHeight(body[0], widths) });
-  pdf.table({
+  pdf.titledTable("Additional Questionnaires", {
     kind: "participants",
     head: [["Instrument", "Score", "Detail"]],
     body,
-    widths: { 0: widths[0], 1: widths[1] },
+    widths: { 0: 44, 1: 42 },
   });
 }
 
@@ -519,10 +516,10 @@ function renderOverall(pdf: Pdf, sessions: TestSessionWithRelations[]) {
       title: "Average SEQ Rating per Task",
       series: [{ ...SEQ, name: "Avg SEQ" }],
       ticks: SEQ_TICKS,
-      rows: tasks.filter((t) => t.seqs.length > 0).map((t) => ({ label: t.name, values: [avg(t.seqs)] })),
+      rows: tasks.map((t) => ({ label: t.name, values: t.seqs.length > 0 ? [avg(t.seqs)] : [] })),
     };
     const outcomes = outcomePie("Overall Task Completion", tasks.flatMap((t) => t.statuses));
-    if (seq.rows.length > 0) chartRow(pdf, [seq, outcomes]);
+    if (seq.rows.some((r) => r.values.length > 0)) chartRow(pdf, [seq, outcomes]);
     else chartRow(pdf, [outcomes], { full: true });
   }
 
@@ -535,8 +532,7 @@ function renderOverall(pdf: Pdf, sessions: TestSessionWithRelations[]) {
 
   const mean = avg(scores.map((s) => s.score));
   const ci = susConfidenceInterval95(scores.map((s) => s.score));
-  pdf.heading("SUS Score Summary", "participants", { keep: 8 * Math.min(scores.length + 3, 12) });
-  pdf.table({
+  pdf.titledTable("SUS Score Summary", {
     kind: "participants",
     head: [["Participant", "SUS Score", "Rating"]],
     body: [
@@ -550,7 +546,7 @@ function renderOverall(pdf: Pdf, sessions: TestSessionWithRelations[]) {
     right: [1],
     bold: (row) => row >= scores.length,
     size: 8.5,
-  });
+  }, { keep: 8 * Math.min(scores.length + 3, 12) });
 
   chartRow(
     pdf,

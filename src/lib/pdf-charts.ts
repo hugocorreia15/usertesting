@@ -13,6 +13,7 @@ export interface Series {
 export interface BarChart {
   title: string;
   series: Series[];
+  /** A row without values keeps its place beside the same task in another chart. */
   rows: { label: string; values: number[]; colour?: RGB; note?: string }[];
   /** The numbers under the bars, when the scale has ends of its own. */
   ticks?: number[];
@@ -96,7 +97,8 @@ function drawBars(pdf: Pdf, chart: BarChart, x: number, y: number, width: number
     // The order the report has always written them in, which is how they are read out.
     if (wide) name();
     row.values.forEach((value, s) => {
-      if (value <= 0) return;
+      // Nothing to show in most charts, but a score of 0 is a score.
+      if (value <= 0 && !row.note) return;
       const by = middle - block / 2 + s * (thick + 0.5);
       const length = (value / max) * axis;
       bar(pdf, left, by, length, thick, chart.series[s], row.colour ?? chart.series[s].colour);

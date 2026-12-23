@@ -40,25 +40,27 @@ function renderQuestionnaire(pdf: Pdf, q: CustomInstrument) {
   const heights = q.items.map((item) =>
     Math.max(STATEMENTS.minRow, pdf.rowHeight([statement(item)], [statementWidth], STATEMENTS)),
   );
-  const above = [q.instructions ?? "", ends(q.low_anchor, q.high_anchor)]
+  const introHeight = [q.instructions ?? "", ends(q.low_anchor, q.high_anchor)]
     .filter(Boolean)
-    .reduce((sum, text) => sum + pdf.textHeight(pdf.wrap(text, CONTENT_WIDTH, { size: NOTE }).length, NOTE), 1 + GRID_HEAD);
-  // On one page if it fits on one. A longer one starts where it is, as long as
-  // its heading keeps the first row.
-  const whole = above + heights.reduce((sum, h) => sum + h, 0);
-  const heading = pdf.headingHeight(q.name);
-  const keep = heading + whole <= PAGE.bottom - PAGE.top ? whole : above + (heights[0] ?? STATEMENTS.minRow);
+    .reduce((sum, text) => sum + pdf.textHeight(pdf.wrap(text, CONTENT_WIDTH, { size: NOTE }).length, NOTE), 1);
+  // On one page if it fits on one. A longer one starts where it is.
+  const whole = GRID_HEAD + heights.reduce((sum, h) => sum + h, 0);
+  const keep = pdf.headingHeight(q.name) + introHeight + whole <= PAGE.bottom - PAGE.top ? whole : 0;
 
-  pdf.heading(q.name, "participants", { keep });
-  if (q.instructions) pdf.paragraph(q.instructions, { size: NOTE, style: "italic" });
-  pdf.paragraph(ends(q.low_anchor, q.high_anchor), { size: NOTE });
-  pdf.y += 1;
-  pdf.table({
+  pdf.titledTable(q.name, {
     kind: "participants",
     ...columns,
     body: q.items.map((item) => [String(item.number), statement(item), ...points.map(() => "")]),
     boxes: true,
     ...STATEMENTS,
+  }, {
+    keep,
+    introHeight,
+    intro: () => {
+      if (q.instructions) pdf.paragraph(q.instructions, { size: NOTE, style: "italic" });
+      pdf.paragraph(ends(q.low_anchor, q.high_anchor), { size: NOTE });
+      pdf.y += 1;
+    },
   });
 }
 
@@ -67,8 +69,7 @@ export async function exportTemplatePdf(template: TemplateWithRelations) {
   pdf.formTitle(template.name, template.description);
 
   // --- Participant Info ---
-  pdf.heading("Participant Information", "participants");
-  pdf.table({
+  pdf.titledTable("Participant Information", {
     kind: "participants",
     head: [],
     body: ["Participant:", "Date:", "Evaluator:", "Age:", "Gender:", "Tech Familiarity:"].map((label) => [label, ""]),
@@ -77,11 +78,10 @@ export async function exportTemplatePdf(template: TemplateWithRelations) {
     boxes: true,
     size: 9,
     padding: 3,
-  });
+  }, { keep: 20 });
 
   // --- Recording Legend ---
-  pdf.heading("Recording Legend", "sessions", { keep: 30 });
-  pdf.table({
+  pdf.titledTable("Recording Legend", {
     kind: "sessions",
     head: [["Code", "Meaning"]],
     body: [
@@ -91,7 +91,7 @@ export async function exportTemplatePdf(template: TemplateWithRelations) {
     ],
     widths: { 0: 20 },
     bold: (_row, column) => column === 0,
-  });
+  }, { keep: 30 });
   pdf.y += 1.5;
   pdf.paragraph(
     "SEQ (Single Ease Question): After each task, ask \"How easy was this task?\" on a scale of 1 (very difficult) to 7 (very easy).",
@@ -107,8 +107,7 @@ export async function exportTemplatePdf(template: TemplateWithRelations) {
     groupedTasks.get(groupName)!.push(task);
   }
   for (const [groupName, tasks] of groupedTasks) {
-    pdf.heading(`${groupName} Tasks`, "templates");
-    pdf.table({
+    pdf.titledTable(`${groupName} Tasks`, {
       kind: "templates",
       head: [["#", "Task", "Comp.", "Time", "Actions", "Optimal", "Errors", "Hesit.", "SEQ"]],
       body: tasks.map((t, i) => [
@@ -127,57 +126,56 @@ export async function exportTemplatePdf(template: TemplateWithRelations) {
       boxes: true,
       padding: 2,
       minRow: 8,
-    });
+    }, { keep: 20 });
   }
 
   // --- Error Types Legend ---
   if (template.template_error_types.length > 0) {
-    // Whole on one page, unless it is a page long.
-    pdf.heading("Error Types", "sessions", { keep: 7 * (Math.min(template.template_error_types.length, 15) + 1) });
-    pdf.table({
+    pdf.titledTable("Error Types", {
       kind: "sessions",
       head: [["Code", "Description"]],
       body: template.template_error_types.map((e) => [e.code, e.label]),
       widths: { 0: 20 },
       bold: (_row, column) => column === 0,
-    });
+      // Whole on one page, unless it is a page long.
+    }, { keep: 7 * (Math.min(template.template_error_types.length, 15) + 1) });
   }
 
   // --- Error Detail Log ---
-  pdf.heading("Error Detail Log", "sessions", { keep: 35 });
-  pdf.table({
+  pdf.titledTable("Error Detail Log", {
     kind: "sessions",
     head: [["Task #", "Error Code", "Time (s)", "Description"]],
     body: Array.from({ length: 10 }, () => ["", "", "", ""]),
     widths: { 0: 18, 1: 24, 2: 20 },
     boxes: true,
     minRow: 7.25,
-  });
+  }, { keep: 35 });
 
   // --- Hesitation & Think-Aloud Notes ---
-  pdf.heading("Hesitation & Think-Aloud Notes", "sessions", { keep: 35 });
-  pdf.table({
+  pdf.titledTable("Hesitation & Think-Aloud Notes", {
     kind: "sessions",
     head: [["Task #", "Time (s)", "Observation / Participant Quote"]],
     body: Array.from({ length: 10 }, () => ["", "", ""]),
     widths: { 0: 18, 1: 20 },
     boxes: true,
     minRow: 7.25,
-  });
+  }, { keep: 35 });
 
   // --- SUS Questionnaire ---
-  pdf.heading("System Usability Scale (SUS)", "participants", {
-    keep: pdf.textHeight(1, NOTE) + 1 + GRID_HEAD + STATEMENTS.minRow * SUS_QUESTIONS.length,
-  });
-  pdf.paragraph("Rate each statement from 1 (Strongly Disagree) to 5 (Strongly Agree).", { size: NOTE, style: "italic" });
-  pdf.y += 1;
   const { statement: _width, ...columns } = pointColumns(["1", "2", "3", "4", "5"]);
-  pdf.table({
+  pdf.titledTable("System Usability Scale (SUS)", {
     kind: "participants",
     ...columns,
     body: SUS_QUESTIONS.map((q, i) => [String(i + 1), q, "", "", "", "", ""]),
     boxes: true,
     ...STATEMENTS,
+  }, {
+    keep: GRID_HEAD + STATEMENTS.minRow * SUS_QUESTIONS.length,
+    introHeight: pdf.textHeight(1, NOTE) + 1,
+    intro: () => {
+      pdf.paragraph("Rate each statement from 1 (Strongly Disagree) to 5 (Strongly Agree).", { size: NOTE, style: "italic" });
+      pdf.y += 1;
+    },
   });
 
   // --- Questionnaires the evaluator wrote ---

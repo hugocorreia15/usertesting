@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf";
-import autoTable, { type CellHookData, type UserOptions } from "jspdf-autotable";
+import autoTable, { type UserOptions } from "jspdf-autotable";
 import regularUrl from "@/assets/fonts/AtkinsonHyperlegibleNext-Regular.ttf";
 import boldUrl from "@/assets/fonts/AtkinsonHyperlegibleNext-Bold.ttf";
 import italicUrl from "@/assets/fonts/AtkinsonHyperlegibleNext-Italic.ttf";
@@ -179,6 +179,14 @@ function loadFonts(): Promise<string[]> {
   return fonts;
 }
 
+/** What follows `start` in `text`, which was broken into lines in between. */
+function after(text: string, start: string): string {
+  let left = start.replace(/\s/g, "").length;
+  let i = 0;
+  for (; left > 0; i++) if (/\S/.test(text[i])) left--;
+  return text.slice(i).trimStart();
+}
+
 // ── The document ──────────────────────────────────────────────
 
 export interface Type {
@@ -203,7 +211,8 @@ export interface TableOptions {
   minRow?: number;
   /** A form: every cell a box to write in, and nothing coloured in them. */
   boxes?: boolean;
-  didDrawCell?: (data: CellHookData) => void;
+  /** The first row is cut where the page ends, in place of going whole to the next. */
+  cutFirst?: boolean;
 }
 
 const CELL_SIDE = 2;
@@ -353,6 +362,41 @@ export class Pdf {
 
   // ── tables ──
 
+  /**
+   * A table under its heading, which stay on one page with the head and the
+   * first row, as high as that row is. `keep` asks for more of the table, and
+   * `intro` writes what stands between, `introHeight` high.
+   */
+  titledTable(
+    title: string,
+    options: TableOptions,
+    { keep = 0, introHeight = 0, intro }: { keep?: number; introHeight?: number; intro?: () => void } = {},
+  ) {
+    const start = this.startHeight(options);
+    const free = PAGE.bottom - PAGE.top - this.headingHeight(title) - introHeight;
+    // A first row that no page could hold under its heading is cut instead.
+    const cutFirst = start > free;
+    this.heading(title, options.kind, { keep: introHeight + (cutFirst ? 40 : Math.max(start, Math.min(keep, free))) });
+    intro?.();
+    this.table({ ...options, cutFirst });
+  }
+
+  /** The height of a table's head and first row. */
+  private startHeight({ head, body, widths = {}, centre = [], bold, size, padding, minRow = 0 }: TableOptions): number {
+    const columns = (body[0] ?? head[0]).length;
+    const set = Object.values(widths);
+    const rest = (CONTENT_WIDTH - set.reduce((sum, w) => sum + w, 0)) / Math.max(1, columns - set.length);
+    // A centred cell has less at its sides.
+    const width = (i: number) => (widths[i] ?? rest) + (centre.includes(i) ? CELL_SIDE * 2 - 1 : 0);
+    const cells = (row: string[], style: (i: number) => FontStyle) =>
+      Math.max(0, ...row.map((cell, i) => this.rowHeight([cell], [width(i)], { size, padding, style: style(i) })));
+    return (
+      head.reduce((sum, row) => sum + cells(row, () => "bold"), 0) +
+      Math.max(minRow, cells(body[0] ?? [], (i) => (bold?.(0, i) ? "bold" : "normal"))) +
+      0.1
+    );
+  }
+
   /** How high autotable makes a row, to know what fits before it is drawn. */
   rowHeight(cells: string[], widths: number[], { size = 8, padding = 1.7, style }: { size?: number; padding?: number; style?: FontStyle } = {}): number {
     const lines = cells.map((cell, i) => this.wrap(cell, widths[i] - CELL_SIDE * 2, { size, style }).length);
@@ -363,7 +407,7 @@ export class Pdf {
    * A table from here on. Its head is repeated on every page and a row is cut
    * only when no page could hold it.
    */
-  table({ kind, head, body, widths = {}, right = [], centre = [], bold, size = 8, padding = 1.7, minRow = 0, boxes, didDrawCell }: TableOptions) {
+  table({ kind, head, body, widths = {}, right = [], centre = [], bold, size = 8, padding = 1.7, minRow = 0, boxes, cutFirst }: TableOptions) {
     const soft = colour(`${kind}-soft`);
     const align = (column: number) => (right.includes(column) ? "right" : centre.includes(column) ? "center" : "left");
     const options: UserOptions = {
@@ -373,7 +417,7 @@ export class Pdf {
       theme: "plain",
       margin: { left: PAGE.margin, right: PAGE.margin, top: PAGE.top, bottom: PAGE.height - PAGE.bottom },
       tableWidth: CONTENT_WIDTH,
-      rowPageBreak: "avoid",
+      rowPageBreak: cutFirst ? "auto" : "avoid",
       styles: {
         font: this.family,
         fontSize: size,
@@ -401,7 +445,9 @@ export class Pdf {
         (doc as jsPDF).setFillColor(...soft);
         (doc as jsPDF).roundedRect(PAGE.margin, cell.y, CONTENT_WIDTH, cell.height, 1.4, 1.4, "F");
       },
-      ...(didDrawCell && { didDrawCell }),
+      didDrawCell: ({ section, table }) => {
+        if (section === "body") table.settings.rowPageBreak = "avoid";
+      },
     };
     autoTable(this.doc, options);
     this.y = (this.doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
@@ -471,7 +517,11 @@ export class Pdf {
     // A long name in a smaller type, so that the band stays a band.
     const size = [26, 20, 15].find((s) => this.wrap(name, width, { size: s, style: "bold" }).length <= 2) ?? 13;
     const title = this.wrap(name, width, { size, style: "bold" });
-    const about = description ? this.wrap(description, width, { size: 9.5 }) : [];
+    // Six lines of a description stand in the band, and the rest goes on under it.
+    const words = this.clean(description ?? "");
+    const wrapped = words ? this.wrap(words, width, { size: 9.5 }) : [];
+    const about = wrapped.slice(0, 6);
+    const rest = wrapped.length > about.length ? after(words, about.join("")) : "";
     const nameTop = 29;
     const height = nameTop + title.length * lineHeight(size) + 14 + (about.length ? about.length * lineHeight(9.5) + 2 : 0) + 5;
 
@@ -492,6 +542,10 @@ export class Pdf {
     y = this.lines([date], PAGE.margin, y, { size: 9, colour: MUTED });
     if (about.length) this.lines(about, PAGE.margin, y + 2, { size: 9.5 });
     this.y = height + 1;
+    if (rest) {
+      this.y += 3;
+      this.paragraph(rest, { size: 9.5 });
+    }
   }
 
   /** The top of a form: the same words with nothing behind them. */
