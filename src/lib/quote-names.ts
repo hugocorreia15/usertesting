@@ -17,8 +17,10 @@
 /** Long enough to identify a task, short enough not to swallow the message. */
 const MAX_NAME = 52;
 
+const withoutFinalStop = (text: string) => text.trim().replace(/[.,;:]+$/, "").trim();
+
 export function quoteName(name: string, max = MAX_NAME): string {
-  const trimmed = (name ?? "").trim().replace(/[.,;:]+$/, "").trim();
+  const trimmed = withoutFinalStop(name ?? "");
   if (!trimmed) return '"untitled"';
   const shortened =
     trimmed.length > max ? `${trimmed.slice(0, max - 1).trimEnd()}…` : trimmed;
@@ -26,11 +28,31 @@ export function quoteName(name: string, max = MAX_NAME): string {
 }
 
 /**
+ * Quotes a text so that `word`, found at `at`, is in sight. A long text loses
+ * its beginning when the word would otherwise be cut off.
+ */
+export function quoteAround(text: string, at: number, word: string, max = MAX_NAME): string {
+  const whole = withoutFinalStop(text);
+  if (whole.length <= max || at + word.length < max) return quoteName(text, max);
+  // The word in the middle, or the end of the text when that comes first.
+  const from = Math.min(at - Math.floor((max - word.length) / 2), whole.length - max + 1);
+  const space = whole.indexOf(" ", from);
+  const start = space < 0 || space >= at ? at : space + 1;
+  const end = start + max - 1;
+  if (end >= whole.length) return `"…${whole.slice(start)}"`;
+  return `"…${whole.slice(start, end - 1).trimEnd()}…"`;
+}
+
+/**
  * A readable list of quoted names, capped so a protocol with forty tasks does
  * not produce a paragraph.
  */
 export function quoteNames(names: readonly string[], max = 3): string {
-  const quoted = names.map((n) => quoteName(n));
+  return listQuoted(names.map((n) => quoteName(n)), max);
+}
+
+/** The same list, of texts that are quoted already. */
+export function listQuoted(quoted: readonly string[], max = 3): string {
   if (quoted.length === 0) return "";
   if (quoted.length <= max) {
     if (quoted.length === 1) return quoted[0];

@@ -407,10 +407,10 @@ function HelpPage() {
                 <li><strong>SUS</strong> (0–100, per session): 68 is the industry average; ≥ 80.3 is “Excellent”, ≤ 51 “Poor”. Computed from the 10 standard items.</li>
                 <li>
                   <strong>Questionnaires</strong>: this table on Analytics has
-                  the mean score of each questionnaire the study asks besides
-                  SUS (NASA-TLX, UEQ-S and any you wrote), with how many
-                  sessions it counts and a 95% interval.
-                  Compare the score of one you wrote within this study only. See{" "}
+                  the mean score of each questionnaire the study asks or has
+                  asked besides SUS (NASA-TLX, UEQ-S and any you wrote), with
+                  how many sessions it counts and a 95% interval. Compare the
+                  score of one you made up within this study only. See{" "}
                   <a href="#questionnaires" className="text-primary hover:underline">
                     section {helpNumber("questionnaires")}
                   </a>
@@ -1523,10 +1523,15 @@ function HelpPage() {
             <div>
               <p className="font-medium">Its score is not a benchmark</p>
               <p>
-                A questionnaire you write has not been validated. Its score
+                A questionnaire you make up has not been validated. Its score
                 describes how these participants answered these items. It cannot
                 be compared with published results the way a SUS score can, so
                 use it beside a validated questionnaire, not instead of one.
+              </p>
+              <p>
+                You can also type in a published questionnaire. Its validation
+                only holds if the items, scale and score match the original
+                exactly. If anything differs, treat it as one you made up.
               </p>
             </div>
             <div>
@@ -1553,10 +1558,13 @@ function HelpPage() {
                   answer “quick and easy to use”.
                 </li>
                 <li>
-                  <strong>Reversed items.</strong> Tick <em>Reversed</em> on an
-                  item worded negatively, such as “I was unsure whether my
-                  ticket was valid.” It is then scored the other way round: on a
-                  1 to 5 scale, an answer of 5 counts as 1.
+                  <strong>Reversed items.</strong> Tick <em>Reversed</em> when
+                  agreeing means the opposite of what the other items measure,
+                  such as “I was unsure whether my ticket was valid.” It is then
+                  scored the other way round, so that a high score means the
+                  same for every item: on a 1 to 5 scale, an answer of 5 counts
+                  as 1. “I never got lost” is not reversed, because agreeing
+                  with it is good.
                 </li>
                 <li>
                   <strong>Subscales.</strong> Items about the same thing can
@@ -1569,12 +1577,14 @@ function HelpPage() {
                   <em>Average of the items</em> keeps the score on the scale.{" "}
                   <em>Total of the items</em> adds them up. With four items from
                   1 to 5, the average runs from 1 to 5 and the total from 4 to
-                  20.
+                  20. Choose the average, unless you are copying a published
+                  questionnaire that uses a total. With a total, subscales with
+                  different numbers of items cannot be compared.
                 </li>
                 <li>
                   <strong>Source.</strong> If you typed in a published
-                  questionnaire, cite it here. Its validation only holds if the
-                  items, scale and score match the original exactly.
+                  questionnaire, cite it here. Leave it empty for one you made
+                  up.
                 </li>
               </ol>
               <p>
@@ -1583,6 +1593,15 @@ function HelpPage() {
                 every item has an answer. After you save, the protocol review
                 points out a subscale with only one item and items that may ask
                 two things at once.
+              </p>
+              <p>
+                When an instructor reviews the template, adding, changing or
+                removing a questionnaire withdraws the approval, and the
+                protocol goes back to draft. See{" "}
+                <a href="#review" className="text-primary hover:underline">
+                  section {helpNumber("review")}
+                </a>
+                .
               </p>
             </div>
             <div>

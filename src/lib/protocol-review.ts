@@ -17,7 +17,7 @@ export type ReviewSeverity = "warn" | "info";
 /** Anchors on the in-app /help page a finding can point at. */
 import type { HelpAnchor } from "@/lib/help-anchors";
 import { activeOnly } from "./active-protocol";
-import { quoteName, quoteNames } from "./quote-names";
+import { listQuoted, quoteAround, quoteName, quoteNames } from "./quote-names";
 export type { HelpAnchor };
 
 export interface ReviewFinding {
@@ -113,8 +113,14 @@ const wordCount = (s: string | null | undefined) =>
 const listNames = (tasks: TemplateTask[], max = 3) =>
   quoteNames(tasks.map((t) => t.name), max);
 
-/** A joining word in an item, which may then ask two things. By the language of the questionnaire. */
-const JOINING_WORD = { en: /\b(and|or)\b/i, pt: /\s(e|ou)\s/i };
+/**
+ * A joining word in an item, which may then ask two things. By the language of
+ * the questionnaire. "More or less" and "mais ou menos" are one idea.
+ */
+const JOINING_WORD = {
+  en: /\b(?:and|(?<!\bmore\s+)or|or(?!\s+less\b))\b/i,
+  pt: /(?<=\s)(?:e|e\/ou|(?<!\bmais\s+)ou|ou(?!\s+menos\b))(?=\s)/i,
+};
 
 /** The names of the subscales that exactly one item belongs to. */
 function singleItemSubscales(items: readonly CustomItem[]): string[] {
@@ -284,21 +290,24 @@ export function reviewTemplate(t: TemplateWithRelations): ReviewFinding[] {
       id: "single-item-subscale",
       severity: "warn",
       title: `${single.length} subscale${single.length === 1 ? " has" : "s have"} only one item`,
-      detail: `${single.join("; ")}.`,
+      detail: `${listQuoted(single)}.`,
       why: "A subscale of one item is that item's answer under another name. With nothing to average out a misread question, it is the least reliable number in the study. Give each subscale at least two items, or leave the item out of every subscale.",
       help: "questionnaires",
     });
   }
 
   const doubled = own.flatMap((q) =>
-    q.items.filter((item) => JOINING_WORD[q.language].test(item.text)).map((item) => item.text),
+    q.items.flatMap(({ text }) => {
+      const found = JOINING_WORD[q.language].exec(text);
+      return found ? [quoteAround(text, found.index, found[0])] : [];
+    }),
   );
   if (doubled.length > 0) {
     findings.push({
       id: "double-barrelled-item",
       severity: "info",
       title: `${doubled.length} item${doubled.length === 1 ? "" : "s"} may ask two things at once`,
-      detail: `${quoteNames(doubled)}. Fine if it is one idea.`,
+      detail: `${listQuoted(doubled)}. Fine if it is one idea.`,
       why: 'An item like "quick and easy to use" cannot be answered honestly by someone who found it quick but not easy. Splitting it gives two answers that each mean one thing.',
       help: "questionnaires",
     });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { quoteName, quoteNames } from "../quote-names";
+import { quoteAround, quoteName, quoteNames } from "../quote-names";
 
 describe("quoteName", () => {
   it("quotes a name so it reads as a quotation", () => {
@@ -56,5 +56,22 @@ describe("quoteNames", () => {
     expect(out).not.toContain(".,");
     expect(out).toContain("and");
     expect(out.startsWith('"Siga o tutorial')).toBe(true);
+  });
+});
+
+describe("quoteAround", () => {
+  it.each([
+    ["at the end", `${"word ".repeat(20)}quick and easy.`],
+    ["in the middle", `${"word ".repeat(20)}quick and easy ${"word ".repeat(20)}`],
+    ["after a word with no space near it", `${"a".repeat(80)}-and-${"b".repeat(80)}`],
+  ])("keeps the word in sight %s, within the usual length", (_where, text) => {
+    const out = quoteAround(text, text.indexOf("and"), "and");
+    expect(out).toContain("and");
+    expect(out.startsWith('"…')).toBe(true);
+    expect(out.length).toBeLessThanOrEqual(54);
+  });
+
+  it("quotes as usual when the word is in sight already", () => {
+    expect(quoteAround("Quick and easy.", 6, "and")).toBe('"Quick and easy"');
   });
 });

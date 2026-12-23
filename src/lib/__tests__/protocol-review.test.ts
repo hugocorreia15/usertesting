@@ -312,7 +312,12 @@ describe("questionnaires the evaluator wrote", () => {
     expect(find("single-item-subscale", [two])).toMatchObject({
       title: "2 subscales have only one item",
       detail:
-        '"Finding" in "Confidence with the ticket app"; "Trust" in "Confidence with the ticket app".',
+        '"Finding" in "Confidence with the ticket app" and "Trust" in "Confidence with the ticket app".',
+    });
+    const five = own({ name: "Paying", items: ["A", "B", "C", "D", "E"].map((s, i) => item(i + 1, "a", s)) });
+    expect(find("single-item-subscale", [five])).toMatchObject({
+      title: "5 subscales have only one item",
+      detail: '"A" in "Paying", "B" in "Paying", "C" in "Paying" and 2 more.',
     });
   });
 
@@ -339,6 +344,33 @@ describe("questionnaires the evaluator wrote", () => {
       title: "4 items may ask two things at once",
       detail: '"Quick or easy 1", "Quick or easy 2", "Quick or easy 3" and 1 more. Fine if it is one idea.',
     });
+  });
+
+  it("quotes the part of a long item that holds the joining word", () => {
+    const detail = (text: string) =>
+      find("double-barrelled-item", [own({ items: [item(1, text), item(2, "b")] })])!.detail;
+    const long = "When I had chosen the ticket I needed for my journey, paying for it was quick and easy.";
+    expect(detail(long)).toBe(
+      '"…for my journey, paying for it was quick and easy". Fine if it is one idea.',
+    );
+    const middle = `${long.slice(0, -1)}, whatever the card I had with me on that particular day.`;
+    expect(detail(middle)).toMatch(/^"…\S.* and .*\S…"\. Fine/);
+    expect(detail(middle).length).toBeLessThan(85);
+    // One that is in sight already is quoted from its start.
+    expect(detail(`Quick and easy, ${"whatever the card I had with me, ".repeat(3)}`)).toMatch(/^"Quick and easy, /);
+  });
+
+  it.each([
+    ["en", "The price was more or less clear.", false],
+    ["en", "The price was more or less clear and fair.", true],
+    ["en", "I needed one more or a cheaper ticket.", true],
+    ["en", "I paid by card and/or phone.", true],
+    ["pt", "O preço era mais ou menos claro.", false],
+    ["pt", "O preço era mais ou menos claro e justo.", true],
+    ["pt", "Paguei com cartão e/ou telemóvel.", true],
+  ] as const)("in %s, %s asks two things: %s", (language, text, flagged) => {
+    const q = own({ language, items: [item(1, text), item(2, "b")] });
+    expect(!!find("double-barrelled-item", [q])).toBe(flagged);
   });
 
   it("reads each questionnaire in its own language", () => {
