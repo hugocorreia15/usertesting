@@ -43,11 +43,20 @@ export const Route = createFileRoute("/templates/")({
 });
 
 /** A labelled value in the preview, so the grid reads as a table would. */
-function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+function Detail({
+  label,
+  wrap,
+  children,
+}: {
+  label: string;
+  /** For a value that must be read whole, such as a list of names. */
+  wrap?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <div className="min-w-0">
       <p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className="truncate text-sm">{children}</p>
+      <p className={wrap ? "break-words text-sm" : "truncate text-sm"}>{children}</p>
     </div>
   );
 }
@@ -212,7 +221,7 @@ function TemplatesPage() {
                           previewTemplate.review_status,
                         ).replace(/_/g, " ")}`}
                   </Detail>
-                  <Detail label="Questionnaires">
+                  <Detail label="Questionnaires" wrap>
                     {questionnaireNames(
                       previewTemplate.instruments,
                       previewTemplate.custom_instruments,

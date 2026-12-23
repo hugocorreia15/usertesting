@@ -225,7 +225,7 @@ describe("TemplateForm questionnaires you write", () => {
   it("has the two parts, the validated ones first", () => {
     open([]);
     selectTab(/Questionnaires/);
-    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    const headings = screen.getAllByRole("heading").map((h) => h.textContent);
     expect(headings).toEqual(["Validated questionnaires", "Questionnaires you write"]);
   });
 
