@@ -108,7 +108,7 @@ describe("own questionnaires on the printed sheet", () => {
     expect(statementTables()).toHaveLength(3);
   });
 
-  it("prints a template without the field as before", () => {
+  it("an empty or unanswered list adds nothing", () => {
     sheet();
     const without = { placed: [...placed], count: tables.length };
     expect(statementTables()).toHaveLength(1);

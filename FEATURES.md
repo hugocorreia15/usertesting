@@ -761,8 +761,11 @@ Decisions:
 Before it is live:
 
 - On production, read (changing nothing) the default isolation level, which
-  should be read committed, and `statement_timeout`.
-- Apply 072, then publish the client. Without 072 the new client cannot read
+  should be read committed, and `statement_timeout`. List the CHECK constraints
+  of `instrument_answers` too: `instrument_answers_instrument_check` is expected.
+- Apply 072 as one transaction, and not during a class. After it, the only CHECK
+  constraint left on `instrument_answers` is `instrument_answers_instrument_kind`.
+- Then publish the client. Without 072 the new client cannot read
   templates, open a session, or show analytics or the class overview, and a
   participant's screen does not open.
 - Load one template on the live site to confirm `custom_instruments` is embedded.

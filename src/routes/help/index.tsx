@@ -1688,10 +1688,10 @@ function HelpPage() {
                 </li>
                 <li>
                   <strong>Analytics</strong>: the <em>Questionnaires</em> table
-                  has a row for the current version and for each earlier one
-                  answered in a completed session that is not a pilot, with how
-                  many sessions it counts, the mean score, its 95% interval
-                  (from two sessions on) and the subscales.
+                  has a row for the current version, and for each earlier or
+                  removed one answered in a completed session that is not a
+                  pilot, with how many sessions it counts, the mean score, its
+                  95% interval (from two sessions on) and the subscales.
                 </li>
                 <li>
                   <strong>The report</strong>: each session lists the score and

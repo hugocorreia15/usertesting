@@ -19,6 +19,7 @@ import {
   switchLanguage,
   toInstrumentDef,
   validateDefinition,
+  versionState,
 } from "../custom-instruments";
 
 const item = (number: number, text: string, reversed: boolean, subscale: string | null): CustomItem => ({
@@ -355,5 +356,15 @@ describe("versions", () => {
     expect(followVersions([{ id: "v1" }], [v("v1", "missing")])).toEqual([{ id: "v1" }]);
     const fresh: { id?: string; name: string } = { name: "new" };
     expect(followVersions([fresh], line)).toEqual([{ name: "new" }]);
+  });
+});
+
+describe("versionState", () => {
+  it.each([
+    ["current", null, null],
+    ["earlier", "2026-02-01T00:00:00Z", "b"],
+    ["removed", "2026-02-01T00:00:00Z", null],
+  ])("is %s", (state, archived_at, superseded_by) => {
+    expect(versionState({ archived_at, superseded_by })).toBe(state);
   });
 });

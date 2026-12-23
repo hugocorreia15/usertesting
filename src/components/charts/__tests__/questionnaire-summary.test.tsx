@@ -184,6 +184,6 @@ describe("QuestionnaireSummaryTable", () => {
 
   it("says that nobody has answered one", () => {
     render(<QuestionnaireSummaryTable rows={[own({ n: 0, mean: null })]} />);
-    expect(cells("Confidence").slice(1)).toEqual(["0", "Not answeredaverage, scale 1 to 5", "", "None"]);
+    expect(cells("Confidence").slice(1)).toEqual(["0", "Not answeredaverage, scale 1 to 5", "", "No scores yet"]);
   });
 });

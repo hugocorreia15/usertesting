@@ -5,7 +5,6 @@ import {
   SUS_KEY,
   UEQ_S,
   administersSus,
-  instrumentsComplete,
   scoreTlx,
   scoreUeqS,
 } from "../instruments";
@@ -59,34 +58,8 @@ describe("scoreUeqS", () => {
   });
 });
 
-describe("instrumentsComplete", () => {
-  it("true when no instruments selected", () => {
-    expect(instrumentsComplete([], [])).toBe(true);
-  });
-
-  it("requires every item of every selected instrument", () => {
-    const tlxDone = rows("nasa_tlx", [10, 10, 10, 10, 10, 10]);
-    expect(instrumentsComplete(["nasa_tlx"], tlxDone)).toBe(true);
-    expect(instrumentsComplete(["nasa_tlx", "ueq_s"], tlxDone)).toBe(false);
-    expect(
-      instrumentsComplete(
-        ["nasa_tlx", "ueq_s"],
-        [...tlxDone, ...rows("ueq_s", [4, 4, 4, 4, 4, 4, 4, 4])],
-      ),
-    ).toBe(true);
-  });
-
-  it("partial answers do not count", () => {
-    expect(
-      instrumentsComplete(["ueq_s"], rows("ueq_s", [4, 4, 4, 4])),
-    ).toBe(false);
-  });
-
-  it("unknown instrument keys never block", () => {
-    expect(instrumentsComplete(["something_else"], [])).toBe(true);
-  });
-
-  it("item definitions are consistent", () => {
+describe("item definitions", () => {
+  it("are consistent", () => {
     expect(NASA_TLX.items).toHaveLength(6);
     expect(UEQ_S.items).toHaveLength(8);
   });

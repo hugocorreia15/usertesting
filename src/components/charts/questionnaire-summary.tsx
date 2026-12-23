@@ -77,7 +77,9 @@ function Row({ row, sharedName }: { row: QuestionnaireSummary; sharedName: boole
         ) : null}
       </TableCell>
       <TableCell className="min-w-56 whitespace-normal">
-        {row.subscales.length === 0 && <span className="sr-only">None</span>}
+        {row.subscales.length === 0 && (
+          <span className="sr-only">{row.n > 0 ? "None" : "No scores yet"}</span>
+        )}
         {row.subscales.map((s) => (
           <span key={s.name} className="block wrap-anywhere">
             <span lang={row.language}>{s.name}</span> {written(row, s.mean)}

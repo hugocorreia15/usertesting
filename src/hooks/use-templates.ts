@@ -2,7 +2,12 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { planSync } from "@/lib/sync-plan";
 import { planArchive, type ArchivePlan } from "@/lib/archive-plan";
 import { activeOnly, activeProtocol } from "@/lib/active-protocol";
-import { definitionChanged, followVersions, normalizeDefinition } from "@/lib/custom-instruments";
+import {
+  definitionChanged,
+  followVersions,
+  lastVersion,
+  normalizeDefinition,
+} from "@/lib/custom-instruments";
 import { supabase } from "@/lib/supabase";
 import type { ParticipantFieldType } from "@/lib/participant-fields";
 import { newUuid } from "@/lib/uuid";
@@ -803,20 +808,6 @@ async function applyQuestionnairePlan(
     if (error) throw error;
   }
   return renamed;
-}
-
-/** Where the superseded_by chain from `id` ends. Null for a loop or a missing row. */
-function lastVersion(
-  id: string,
-  stored: ReadonlyMap<string, StoredQuestionnaire>,
-): StoredQuestionnaire | null {
-  const seen = new Set<string>();
-  let current = stored.get(id);
-  while (current?.superseded_by && !seen.has(current.id)) {
-    seen.add(current.id);
-    current = stored.get(current.superseded_by);
-  }
-  return current && !current.superseded_by ? current : null;
 }
 
 /**

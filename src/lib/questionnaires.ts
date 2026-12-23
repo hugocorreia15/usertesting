@@ -9,6 +9,7 @@ import {
   scoreCustom,
   scoreRange,
   toInstrumentDef,
+  versionState,
   type ScoreRange,
 } from "@/lib/custom-instruments";
 import {
@@ -167,12 +168,13 @@ const STANDARD: Record<
 };
 
 function ownScorer(c: CustomInstrument): QuestionnaireScorer {
+  const state = versionState(c);
   return {
     key: customKey(c.id),
     name: c.name,
     own: true,
-    earlierVersion: !!c.archived_at && c.superseded_by != null,
-    noLongerAsked: !!c.archived_at && c.superseded_by == null,
+    earlierVersion: state === "earlier",
+    noLongerAsked: state === "removed",
     language: c.language,
     writtenAt: c.created_at,
     scoring: c.scoring,

@@ -5,7 +5,7 @@
 
 import { zipSync, strToU8 } from "fflate";
 import { calculateSusScore } from "@/lib/sus";
-import { customKey } from "@/lib/custom-instruments";
+import { customKey, versionState } from "@/lib/custom-instruments";
 import { customDefinitionsOf, scorersFor } from "@/lib/questionnaires";
 import { consentVersions } from "@/lib/consent-record";
 import { answerState, answersWithoutQuestion, reportedQuestions } from "@/lib/answer-state";
@@ -594,7 +594,7 @@ export function buildExportTables(
           customKey(c.id),
           c.id,
           c.name,
-          !c.archived_at ? "current" : c.superseded_by ? "earlier" : "removed",
+          versionState(c),
           c.superseded_by,
           c.language,
           c.source,

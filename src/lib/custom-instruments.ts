@@ -269,6 +269,14 @@ export function toInstrumentDef(d: CustomInstrument): InstrumentDef {
 
 type Version = Pick<CustomInstrument, "id" | "archived_at" | "superseded_by">;
 
+/** Asked now, replaced by a later version, or removed with nothing in its place. */
+export function versionState(
+  v: Pick<Version, "archived_at" | "superseded_by">,
+): "current" | "earlier" | "removed" {
+  if (!v.archived_at) return "current";
+  return v.superseded_by ? "earlier" : "removed";
+}
+
 /** Every version whose superseded_by chain leads to `id`, nearest first. Stops at a loop. */
 export function earlierVersions<T extends Version>(id: string, all: readonly T[]): T[] {
   const seen = new Set([id]);
@@ -283,6 +291,17 @@ export function earlierVersions<T extends Version>(id: string, all: readonly T[]
     targets = next.map((v) => v.id);
   }
   return found;
+}
+
+/** Where the superseded_by chain from `id` ends. Null for a loop or a missing row. */
+export function lastVersion<T extends Version>(id: string, byId: ReadonlyMap<string, T>): T | null {
+  const seen = new Set<string>();
+  let current = byId.get(id);
+  while (current?.superseded_by && !seen.has(current.id)) {
+    seen.add(current.id);
+    current = byId.get(current.superseded_by);
+  }
+  return current && !current.superseded_by ? current : null;
 }
 
 /** The active version an archived one was replaced by, if its chain reaches one. */

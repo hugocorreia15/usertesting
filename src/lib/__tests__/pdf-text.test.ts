@@ -11,6 +11,12 @@ describe("pdfText", () => {
     expect(pdfText("\u22123 \u2192 \u2264 1, \u2265 2 \u21d2 \u2190 \u2194")).toBe("-3 -> <= 1, >= 2 -> <- <->");
   });
 
+  it("writes every hyphen as one, and drops what has no width", () => {
+    expect(pdfText("e\u2010ticket, non\u2011stop")).toBe("e-ticket, non-stop");
+    expect(pdfText("a\u200bb\u200cc\u200dd")).toBe("abcd");
+    expect(pdfText("5\ufe0f")).toBe("5");
+  });
+
   it("writes one question mark for each other character it lacks", () => {
     expect(pdfText("\u03b1\u4e2d\u{1F3AB}!")).toBe("???!");
   });

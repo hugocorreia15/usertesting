@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { describeScoring, formatScore, scoreCustom, scoredValue } from "@/lib/custom-instruments";
+import { describeScoring, formatScore, scoreCustom, scoredValue, versionState } from "@/lib/custom-instruments";
 import type { CustomInstrument, InstrumentAnswer } from "@/types";
 
 /**
@@ -34,6 +34,7 @@ export function CustomInstrumentResult({
     );
   }
 
+  const state = versionState(d);
   const score = scoreCustom(d, rows);
   const answers = new Map(rows.map((r) => [r.item_number, r.score]));
   const unknown = rows.filter((r) => !d.items.some((i) => i.number === r.item_number));
@@ -46,8 +47,8 @@ export function CustomInstrumentResult({
             {d.name}
           </CardTitle>
           <Badge variant="secondary">Written for this study</Badge>
-          {d.archived_at && (
-            <Badge variant="outline">{d.superseded_by ? "Earlier version" : "No longer asked"}</Badge>
+          {state !== "current" && (
+            <Badge variant="outline">{state === "earlier" ? "Earlier version" : "No longer asked"}</Badge>
           )}
         </div>
       </CardHeader>

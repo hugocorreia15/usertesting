@@ -150,18 +150,3 @@ export function scoreUeqS(rows: InstrumentAnswerRow[]): UeqScore | null {
     overall: mean(t),
   };
 }
-
-// True when every selected instrument has all its items answered.
-export function instrumentsComplete(
-  selected: string[],
-  rows: InstrumentAnswerRow[],
-): boolean {
-  return selected.every((key) => {
-    const def = INSTRUMENTS[key as InstrumentKey];
-    if (!def) return true; // unknown keys never block completion
-    const answered = new Set(
-      rows.filter((r) => r.instrument === key).map((r) => r.item_number),
-    );
-    return def.items.every((i) => answered.has(i.number));
-  });
-}

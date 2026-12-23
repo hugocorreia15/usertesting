@@ -36,6 +36,7 @@ import type { InstrumentAnswer, TaskQuestion, TaskQuestionAnswer } from "@/types
 import { participantName } from "@/lib/participant-name";
 import { useSubmitInstrumentAnswers } from "@/hooks/use-participant-sessions";
 import { InstrumentForm } from "@/components/live/instrument-form";
+import { formKey } from "@/components/participant/closing-questionnaires";
 import { customIdOf } from "@/lib/custom-instruments";
 import { INSTRUMENT_KEYS, type InstrumentDef } from "@/lib/instruments";
 import { administeredDefs, defAnswered, submitFailure, type SubmitFailure } from "@/lib/questionnaires";
@@ -348,7 +349,7 @@ function EnterAnswers({
   onSubmit: (answers: { item_number: number; score: number }[]) => void;
   onValuesChange: (values: Record<number, number>) => void;
 }) {
-  const wording = `${def.key}:${def.revision ?? 0}`;
+  const wording = formKey(def);
   /** The wording the last answer was chosen under. */
   const [answeredUnder, setAnsweredUnder] = useState<string | null>(null);
 

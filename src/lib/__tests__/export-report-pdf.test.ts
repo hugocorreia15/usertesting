@@ -304,7 +304,7 @@ describe("questionnaires in the report", () => {
     expect(placed.some((p) => p.text === "Additional Questionnaires")).toBe(false);
   });
 
-  it("places everything as before without own questionnaires", () => {
+  it("an empty or unanswered list adds nothing", () => {
     const tasksOnly = [sessionWith(tasks(3, 5))];
     exportReportPdf(templateStub, tasksOnly);
     const before = { placed: [...placed], tables: [...tables] };
