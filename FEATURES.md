@@ -672,7 +672,7 @@ Not caught: something a participant said, a name joined to other letters, a name
 Migration 069 holds the two `issue_url` columns and `study_session_count`, which keeps the button off unless every session of the study and its participants are visible. A student who reaches the study only through its group usually cannot open issues; the instructor can.
 069 was applied to production 2026-12-22.
 
-### P3.26 Screening and limits on shared links (BUILT, not published)
+### P3.26 Screening and limits on shared links (SHIPPED 2026-12-23)
 A shared link can ask some of the template's Single Choice participant fields
 before anyone joins, accept only some answers, limit how many people join with
 each, and stop after a total. Whoever does not fit is told right after the
@@ -684,7 +684,7 @@ the rest; an open link with a warning is always shown. Help section 18 explains 
 Migration 071 adds `invitation_accepted_answers`, `invitation_claims`, two
 columns on `session_invitations`, and `screen_invitation`, which answers
 admitted, not_eligible, group_full, link_full or closed.
-**Migration 071 has not been applied to production.**
+Migration 071 was applied to production on 2026-12-23, before the client.
 
 Decisions:
 
@@ -714,8 +714,7 @@ Decisions:
   stopped joining, and now checks limits per answer under a burst too. It has
   not been run against a server.
 
-To do before it is live: the owner's decision on the counts that stay after
-anonymizing, apply 071 to production, then publish the client.
+The owner decided on 2026-12-23 that the counts stay after anonymizing.
 
 ## Backlog (candidate features, ranked 2026-07-15)
 
@@ -733,7 +732,7 @@ anonymizing, apply 071 to production, then publish the client.
 3. **Cross-iteration comparison: SHIPPED**, see P3.21. Compare two
    templates (design v1 vs v2): SUS delta with CIs, per-task time/error
    deltas. Made for iterative coursework re-tests.
-4. **Screening & quotas on shared links: BUILT**, see P3.26. Screener
+4. **Screening & quotas on shared links: SHIPPED**, see P3.26. Screener
    questions with accepted answers and a limit for each.
 5. **Custom instrument builder** — user-defined questionnaires beyond
    SUS/TLX/UEQ-S, generalizing the instruments machinery.
