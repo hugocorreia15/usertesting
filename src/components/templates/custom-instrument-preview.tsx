@@ -23,7 +23,8 @@ export const UNTITLED = "Untitled questionnaire";
 /** Stands in for a database id. It is never saved. */
 const PREVIEW_ID = "preview";
 
-const FRAME = "mx-auto w-full max-w-[22rem] overflow-hidden rounded-xl border bg-background";
+const FRAME =
+  "mx-auto w-full max-w-[22rem] overflow-hidden rounded-xl border bg-background lg:flex lg:min-h-0 lg:flex-col";
 
 function scoreLine(score: CustomScore, scoring: QuestionnaireScoring): string {
   const overall = `${scoring === "sum" ? "total" : "average"} ${formatScore(score.overall, scoring)}`;
@@ -47,7 +48,12 @@ export function CustomInstrumentPreview({
 
   return (
     // Relative, for what only a screen reader gets: it is placed absolutely.
-    <section aria-labelledby={headingId} className="relative space-y-2">
+    // Beside the fields it is short enough to end above the form's save bar from
+    // the moment the card's head is at the top: the ratings scroll, the score stays.
+    <section
+      aria-labelledby={headingId}
+      className="relative space-y-2 lg:flex lg:max-h-[calc(100dvh-16rem)] lg:flex-col"
+    >
       <div className="flex flex-wrap items-center justify-between gap-x-4 pr-1">
         <h3 id={headingId} className="text-sm font-medium">
           What the participant sees
@@ -149,7 +155,7 @@ function AnswerableForm({ definition }: { definition: CustomInstrumentDefinition
       {/* A plain block: in a grid or a flex column the form would shrink. */}
       {/* On a phone the cards around this one take room the participant has, so
           it is given back here: five buttons then stay in one row. */}
-      <div className="p-2 max-lg:[&_[data-slot=card-content]]:px-3 lg:max-h-[calc(100dvh-18rem)] lg:overflow-y-auto lg:p-3">
+      <div className="p-2 max-lg:[&_[data-slot=card-content]]:px-3 lg:min-h-0 lg:overflow-y-auto lg:p-3">
         <InstrumentForm
           key={run}
           def={toInstrumentDef(instrument)}
@@ -180,7 +186,11 @@ function AnswerableForm({ definition }: { definition: CustomInstrumentDefinition
       </p>
       <p
         role="status"
-        className={cn("break-words text-sm font-medium tabular-nums", score && "border-t bg-card px-4 py-3")}
+        className={cn(
+          "break-words text-sm font-medium tabular-nums",
+          // Many subscales scroll here too, or they would leave no room for the ratings.
+          score && "border-t bg-card px-4 py-3 lg:max-h-40 lg:shrink-0 lg:overflow-y-auto",
+        )}
       >
         {score && scoreLine(score, definition.scoring)}
       </p>

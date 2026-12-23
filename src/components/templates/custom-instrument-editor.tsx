@@ -17,6 +17,7 @@ import {
   switchLanguage,
   validateDefinition,
 } from "@/lib/custom-instruments";
+import { cn } from "@/lib/utils";
 import { newUuid } from "@/lib/uuid";
 import type { CustomInstrumentDefinition, CustomItem } from "@/types/database";
 
@@ -36,6 +37,9 @@ const SCORINGS: { value: "mean" | "sum"; label: string }[] = [
 
 const OTHER = "Other";
 const SCALES = [...SCALE_PRESETS.map((p) => p.label), OTHER].map((label) => ({ value: label, label }));
+
+/** For what the keyboard is sent to: the form's save bar covers the bottom of the page. */
+const CLEAR_OF_SAVE_BAR = "scroll-mb-24";
 
 const REVERSED_HELP =
   "Tick this when agreeing means the opposite of what the other items measure. On a 1 to 5 scale, an answer of 5 then counts as 1.";
@@ -118,6 +122,7 @@ export function CustomInstrumentList({
         type="button"
         variant="outline"
         size="sm"
+        className={CLEAR_OF_SAVE_BAR}
         onClick={() => onChange([...items, { ...emptyDefinition("en"), key: newUuid() }])}
       >
         <Plus className="mr-2 h-3 w-3" />
@@ -187,7 +192,10 @@ function InstrumentCard({
       <div className="flex items-center gap-2 p-3">
         <CollapsibleTrigger
           id={id}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className={cn(
+            "flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+            CLEAR_OF_SAVE_BAR,
+          )}
         >
           {open ? (
             <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -447,7 +455,7 @@ function ItemRows({
 
               {/* The labels are relative: a checkbox in a form brings a hidden input,
                   placed absolutely, that would otherwise lengthen the page. */}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 {/* On the label: on the checkbox it would replace its data-state. */}
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -471,8 +479,9 @@ function ItemRows({
                   />
                   Own end labels
                 </label>
-                {/* Wide enough for a name: with less room it goes to a line of its own. */}
-                <div className="flex min-w-[min(14rem,100%)] flex-1 items-center gap-2">
+                {/* Wide enough for a name: with less room it goes to a line of its own.
+                    A rem more, and at 1280 the buttons after it would do so. */}
+                <div className="flex min-w-[min(10.5rem,100%)] flex-1 items-center gap-2">
                   <Label htmlFor={`${id}-${index}-subscale`} className="font-normal">
                     Subscale
                   </Label>
@@ -490,7 +499,8 @@ function ItemRows({
                     ))}
                   </datalist>
                 </div>
-                <div className="ml-auto flex">
+                {/* The last icon, not the space around it, ends where the text does. */}
+                <div className="-mr-2 ml-auto flex">
                   {/* aria-disabled at the ends: a disabled button would drop the focus. */}
                   <Button
                     type="button"
