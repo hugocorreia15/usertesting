@@ -123,6 +123,14 @@ describe("CustomInstrumentList", () => {
     expect(card.textContent).toContain("I worried about paying twice.");
   });
 
+  it("marking an answered item reversed shows Counts as 1 at once", () => {
+    openCard();
+    rate(2, 5);
+    expect(screen.queryByText(/^Counts as/)).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Item 2 reversed" }));
+    expect(screen.getByText("Counts as 1")).toBeTruthy();
+  });
+
   it("the score help says Total runs from 4 to 20 with 4 items", () => {
     openCard();
     const help = "Average keeps the score on the scale, 1 to 5. Total runs from 4 to 20 with these 4 items.";
@@ -255,13 +263,57 @@ describe("CustomInstrumentPreview", () => {
     expect(root.parentElement!.className).not.toMatch(/(^|\s|:)(inline-)?(flex|grid)(\s|$)/);
   });
 
-  it("starts again when an item is reworded", () => {
+  it("keeps the answers while words, labels, reversal, subscales, language or score change", () => {
+    const [first, second] = scored.items;
+    const { rerender } = render(<CustomInstrumentPreview definition={{ ...scored, items: [first, { ...second, reversed: false }] }} />);
+    rate(1, 5);
+    rate(2, 5);
+    expect(screen.queryByText(/^Counts as/)).toBeNull();
+    const changes: Partial<CustomInstrumentDefinition>[] = [
+      scored,
+      { items: [{ ...first, text: "Reworded" }, second] },
+      { items: [first, { ...second, subscale: "Paying" }] },
+      { items: [first, { ...second, low_anchor: "Never", high_anchor: "Always" }] },
+      { low_anchor: "No", high_anchor: "Yes" },
+      { language: "pt", instructions: "Escolha." },
+      { scoring: "sum" },
+    ];
+    for (const change of changes) {
+      rerender(<CustomInstrumentPreview definition={{ ...scored, ...change }} />);
+      expect(screen.getAllByRole("button", { pressed: true })).toHaveLength(2);
+      expect(screen.getByText("Counts as 1")).toBeTruthy();
+      expect(screen.getByText(/^With these answers/)).toBeTruthy();
+    }
+  });
+
+  it("starts again when the scale, or the number or order of the items, changes", () => {
+    const [first, second] = scored.items;
+    const changes: Partial<CustomInstrumentDefinition>[] = [
+      { scale_max: 7 },
+      { scale_min: 0 },
+      { items: [first] },
+      { items: [first, second, item("c")] },
+      { items: [second, first] },
+    ];
+    for (const change of changes) {
+      const { rerender } = render(<CustomInstrumentPreview definition={scored} />);
+      rate(1, 5);
+      rate(2, 5);
+      rerender(<CustomInstrumentPreview definition={{ ...scored, ...change }} />);
+      expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+      expect(screen.queryByText(/^With these answers|^Counts as/)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("starts again when a reworded item is then moved", () => {
+    const [first, second] = scored.items;
+    const reworded = { ...first, text: "Reworded" };
     const { rerender } = render(<CustomInstrumentPreview definition={scored} />);
     rate(1, 5);
-    const [first, second] = scored.items;
-    rerender(
-      <CustomInstrumentPreview definition={{ ...scored, items: [{ ...first, text: "Not a" }, second] }} />,
-    );
+    rerender(<CustomInstrumentPreview definition={{ ...scored, items: [reworded, second] }} />);
+    expect(screen.getAllByRole("button", { pressed: true })).toHaveLength(1);
+    rerender(<CustomInstrumentPreview definition={{ ...scored, items: [second, reworded] }} />);
     expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
   });
 
@@ -272,25 +324,6 @@ describe("CustomInstrumentPreview", () => {
     rerender(<CustomInstrumentPreview definition={{ ...scored, scale_max: 7 }} />);
     rerender(<CustomInstrumentPreview definition={scored} />);
     expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
-    expect(screen.queryByText(/^With these answers|^Counts as/)).toBeNull();
-  });
-
-  it("starts again when the items or the scale change, and not for the name", () => {
-    const { rerender } = render(<CustomInstrumentPreview definition={scored} />);
-    const answer = () => {
-      rate(1, 5);
-      rate(2, 5);
-    };
-    answer();
-    rerender(<CustomInstrumentPreview definition={{ ...scored, name: "Another", scoring: "sum" }} />);
-    expect(screen.getByText("With these answers: total 6. Finding 5, Trust 1.")).toBeTruthy();
-    rerender(<CustomInstrumentPreview definition={{ ...scored, scale_max: 7 }} />);
-    expect(screen.queryByText(/^With these answers|^Counts as/)).toBeNull();
-    answer();
-    expect(screen.getByText("Counts as 3")).toBeTruthy();
-    rerender(
-      <CustomInstrumentPreview definition={{ ...scored, scale_max: 7, items: scored.items.slice(0, 1) }} />,
-    );
     expect(screen.queryByText(/^With these answers|^Counts as/)).toBeNull();
   });
 });

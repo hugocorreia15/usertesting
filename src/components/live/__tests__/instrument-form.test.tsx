@@ -133,4 +133,26 @@ describe("InstrumentForm", () => {
 
     expect(container.querySelector("p")).toBeNull();
   });
+
+  it("renders what it always did without itemNote", () => {
+    const { container } = form({
+      def: { ...ticketApp, max: 1, items: ticketApp.items.slice(0, 1) },
+      hideSubmit: true,
+    });
+
+    // The look of the shared Button is not this form's.
+    for (const button of container.querySelectorAll("button")) button.removeAttribute("class");
+
+    expect(container.innerHTML).toMatchInlineSnapshot(`"<div class="mx-auto max-w-2xl space-y-4"><div class="text-center"><h2 lang="pt" class="break-words text-xl font-semibold">Confiança na bilhética</h2><p lang="pt" class="mt-1 break-words text-sm text-muted-foreground">Sobre a aplicação de bilhetes.</p></div><div data-slot="card" class="bg-card text-card-foreground flex min-w-0 flex-col gap-4 rounded-xl border py-5 shadow-sm"><div data-slot="card-content" class="px-6 space-y-3 pt-4 pb-3"><div data-slot="card-title" class="break-words text-sm font-medium" lang="pt">O bilhete foi pago.</div><div class="@container"><div class="grid grid-cols-2 gap-x-4 gap-y-2 @min-[384px]:flex @min-[384px]:flex-wrap @min-[384px]:items-center @min-[384px]:gap-2"><span lang="pt" class="col-start-1 row-start-1 min-w-0 break-words text-xs text-muted-foreground @min-[384px]:w-24 @min-[384px]:text-right">Nada confiante</span><div class="col-span-2 justify-center gap-1.5 flex"><button data-slot="button" data-variant="outline" data-size="sm" aria-label="Rating 0 of 1" type="button" aria-pressed="false">0</button><button data-slot="button" data-variant="outline" data-size="sm" aria-label="Rating 1 of 1" type="button" aria-pressed="false">1</button></div><span lang="pt" class="col-start-2 row-start-1 min-w-0 break-words text-right text-xs text-muted-foreground @min-[384px]:w-24 @min-[384px]:text-left">Muito confiante</span></div></div></div></div></div>"`);
+  });
+
+  it("draws the note of an item under its buttons, after the high end label", () => {
+    form({ itemNote: (n) => (n === 2 ? <p>Counts as 1</p> : null) });
+
+    const note = screen.getByText("Counts as 1");
+    const content = note.closest('[data-slot="card-content"]')!;
+    expect(content.textContent).toContain("O bilhete é válido.");
+    expect(content.lastElementChild).toBe(note);
+    expect(note.previousElementSibling!.querySelectorAll("button")).toHaveLength(11);
+  });
 });

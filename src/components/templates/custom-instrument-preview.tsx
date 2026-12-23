@@ -1,5 +1,4 @@
-import { useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useId, useState } from "react";
 import { InstrumentForm } from "@/components/live/instrument-form";
 import { cn } from "@/lib/utils";
 import {
@@ -54,31 +53,40 @@ export function CustomInstrumentPreview({
   );
 }
 
-interface Answered {
-  /** The wording these answers were given to. */
-  wording: string;
-  values: Record<number, number>;
-  /** The items' cards belong to InstrumentForm, so "Counts as" is put into them. */
-  cards: Element[];
+/** What an item says, without its number: that is its place. */
+const contents = (d: CustomInstrumentDefinition) =>
+  d.items.map(({ number: _, ...content }) => JSON.stringify(content));
+
+/**
+ * True when the answers no longer belong to the items in their places: another
+ * scale, another number of items, or the same items in another order. A change
+ * of words is none of these. A move is known by the items being the same ones,
+ * which an edit of one item never leaves them.
+ */
+function startsAgain(before: CustomInstrumentDefinition, after: CustomInstrumentDefinition): boolean {
+  if (before.scale_min !== after.scale_min || before.scale_max !== after.scale_max) return true;
+  const [a, b] = [contents(before), contents(after)];
+  if (a.length !== b.length) return true;
+  return a.join() !== b.join() && a.sort().join() === b.sort().join();
 }
 
-const NOTHING: Omit<Answered, "wording"> = { values: {}, cards: [] };
-
 function AnswerableForm({ definition }: { definition: CustomInstrumentDefinition }) {
-  const formRef = useRef<HTMLDivElement>(null);
-  // The form starts again with the wording, so no answer stays under new words.
-  // Only the form: the frame around it keeps its place while an item is typed.
-  const wording = JSON.stringify([
-    definition.scale_min,
-    definition.scale_max,
-    definition.low_anchor,
-    definition.high_anchor,
-    definition.items,
-  ]);
-  const [answered, setAnswered] = useState<Answered>({ wording, ...NOTHING });
-  // Cleared, not only left out, so that undoing a change does not bring them back.
-  if (answered.wording !== wording) setAnswered({ wording, ...NOTHING });
-  const { values, cards } = answered.wording === wording ? answered : NOTHING;
+  // `definition` is a new object at every render, so its text is compared.
+  const text = JSON.stringify(definition);
+  const [state, setState] = useState<{
+    text: string;
+    /** Goes up each time the form starts again. */
+    run: number;
+    values: Record<number, number>;
+  }>({ text, run: 0, values: {} });
+  let current = state;
+  if (state.text !== text) {
+    current = startsAgain(JSON.parse(state.text), definition)
+      ? { text, run: state.run + 1, values: {} }
+      : { ...state, text };
+    setState(current);
+  }
+  const { run, values } = current;
 
   const instrument: CustomInstrument = {
     ...definition,
@@ -104,31 +112,24 @@ function AnswerableForm({ definition }: { definition: CustomInstrumentDefinition
       {/* A plain block: in a grid or a flex column the form would shrink. */}
       {/* On a phone the cards around this one take room the participant has, so
           it is given back here: five buttons then stay in one row. */}
-      <div
-        ref={formRef}
-        className="p-2 max-lg:[&_[data-slot=card-content]]:px-3 lg:max-h-[calc(100dvh-18rem)] lg:overflow-y-auto lg:p-3"
-      >
+      <div className="p-2 max-lg:[&_[data-slot=card-content]]:px-3 lg:max-h-[calc(100dvh-18rem)] lg:overflow-y-auto lg:p-3">
         <InstrumentForm
-          key={wording}
+          key={run}
           def={toInstrumentDef(instrument)}
           hideSubmit
           onSubmit={() => {}}
-          onValuesChange={(next) => {
-            const cards = formRef.current?.querySelectorAll('[data-slot="card-content"]') ?? [];
-            setAnswered({ wording, values: next, cards: [...cards] });
+          onValuesChange={(next) => setState((s) => ({ ...s, values: next }))}
+          itemNote={(number) => {
+            const item = definition.items[number - 1];
+            const raw = values[number];
+            if (!item.reversed || raw == null) return null;
+            return (
+              <p className="text-center text-xs font-medium">
+                {`Counts as ${scoredValue(definition, item, raw)}`}
+              </p>
+            );
           }}
         />
-        {definition.items.map((item, index) => {
-          const raw = values[item.number];
-          if (!item.reversed || raw == null || !cards[index]) return null;
-          return createPortal(
-            <p className="text-center text-xs font-medium">
-              {`Counts as ${scoredValue(definition, item, raw)}`}
-            </p>,
-            cards[index],
-            String(item.number),
-          );
-        })}
       </div>
       {/* Always there, so that a screen reader reads the score when it appears. */}
       <p

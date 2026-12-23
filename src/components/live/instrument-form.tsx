@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -88,12 +88,15 @@ export function InstrumentForm({
   submitting,
   hideSubmit,
   onValuesChange,
+  itemNote,
 }: {
   def: InstrumentDef;
   onSubmit: (answers: { item_number: number; score: number }[]) => void;
   submitting?: boolean;
   hideSubmit?: boolean;
   onValuesChange?: (values: Record<number, number>) => void;
+  /** Drawn under an item's buttons, by item number. */
+  itemNote?: (itemNumber: number) => ReactNode;
 }) {
   const [values, setValues] = useState<Record<number, number>>({});
   const { dict } = useLang();
@@ -216,6 +219,7 @@ export function InstrumentForm({
                 </div>
               </div>
             )}
+            {itemNote?.(item.number)}
           </CardContent>
         </Card>
       ))}
