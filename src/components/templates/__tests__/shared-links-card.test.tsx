@@ -9,6 +9,7 @@ const hooks = vi.hoisted(() => ({
   countsOf: vi.fn(),
   close: vi.fn(),
   setCap: vi.fn(),
+  closing: false,
 }));
 
 vi.mock("@/hooks/use-invitations", () => ({
@@ -17,7 +18,7 @@ vi.mock("@/hooks/use-invitations", () => ({
     hooks.countsOf(id);
     return hooks.counts;
   },
-  useDeactivateInvitation: () => ({ mutate: hooks.close, isPending: false }),
+  useDeactivateInvitation: () => ({ mutate: hooks.close, isPending: hooks.closing }),
   useUpdateAnswerCap: () => ({ mutate: hooks.setCap, isPending: false }),
 }));
 
@@ -80,6 +81,8 @@ const enter = (answer: string) => fireEvent.keyDown(limitBox(answer), { key: "En
 const leave = (answer: string) => fireEvent.blur(limitBox(answer));
 const shown = (answer: string) => (limitBox(answer) as HTMLInputElement).value;
 
+const WHY_NOT_ELIGIBLE =
+  "People whose answers you don't accept. Each attempt counts, so one person who tries twice counts twice.";
 const GONE_QUESTION =
   "A screening question was deleted from the template, so this link turns everyone away. Close it and create a new one.";
 const NO_ANSWERS =
@@ -89,6 +92,7 @@ afterEach(cleanup);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  hooks.closing = false;
   hooks.counts = loaded([
     { answer_id: "a1", joined: 4 },
     { answer_id: "a2", joined: 3 },
@@ -114,7 +118,9 @@ describe("the shared links of a template", () => {
     expect(joined.textContent).toBe("3");
     expect((limitBox("Hardly ever") as HTMLInputElement).value).toBe("3");
     expect(turnedAway.textContent).toBe("2");
-    expect(screen.getByRole("button", { name: "Not eligible: 5" })).toBeTruthy();
+    expect(screen.getByText("Not eligible: 5")).toBeTruthy();
+    // Read without a pointer: a phone has no hover.
+    expect(screen.getByText(WHY_NOT_ELIGIBLE)).toBeTruthy();
   });
 
   it("says how many joined a link with no total", () => {
@@ -122,6 +128,53 @@ describe("the shared links of a template", () => {
     expect(screen.getByText("7 joined")).toBeTruthy();
     expect(screen.queryByText(/Not eligible/)).toBeNull();
     expect(screen.queryByText(NO_ANSWERS)).toBeNull();
+  });
+
+  it("shows the questions of a link in its order, each with its own answers", () => {
+    const phone = { ...field, id: "tf2", label: "Which phone?", options: ["Android", "iPhone"] };
+    show(
+      [
+        link({
+          screening_field_ids: ["tf2", "tf1"],
+          invitation_accepted_answers: [
+            accepted("a1", "Every day", null),
+            { ...accepted("b1", "Android", 2), field_id: "tf2" },
+          ],
+        }),
+      ],
+      [field, phone],
+    );
+    const [first, second] = screen.getAllByRole("table");
+    expect(first.querySelector("caption")!.textContent).toBe("Which phone?");
+    expect(within(first).getAllByRole("rowheader").map((c) => c.textContent)).toEqual(["Android"]);
+    expect(within(second).getAllByRole("rowheader").map((c) => c.textContent)).toEqual(["Every day"]);
+    expect(screen.queryByText(NO_ANSWERS)).toBeNull();
+  });
+
+  it("warns about the one question of a link that accepts nothing", () => {
+    const phone = { ...field, id: "tf2", label: "Which phone?", options: ["Android", "iPhone"] };
+    show([link({ screening_field_ids: ["tf1", "tf2"] })], [field, phone]);
+    expect(screen.getAllByText(NO_ANSWERS)).toHaveLength(1);
+    expect(screen.getByText("Which phone?")).toBeTruthy();
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+  });
+
+  it("says that a link is being closed", () => {
+    hooks.closing = true;
+    show([link()]);
+    const button = screen.getByRole("button", { name: "Closing..." }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+  });
+
+  it("drops what was typed in a limit once the link is closed", () => {
+    const { rerender } = show([link()]);
+    type("Hardly ever", "0");
+    expect(screen.getByText("A limit must be a whole number of 1 or more.")).toBeTruthy();
+    hooks.links = loaded([link({ is_active: false })]);
+    rerender(<SharedLinksCard templateId="t1" fields={[field]} />);
+    expect(screen.queryByText("A limit must be a whole number of 1 or more.")).toBeNull();
+    expect(shown("Hardly ever")).toBe("3");
+    expect(limitBox("Hardly ever").getAttribute("aria-invalid")).toBeNull();
   });
 
   it("asks for no counts by answer on a link that does not screen", () => {
@@ -190,7 +243,7 @@ describe("the shared links of a template", () => {
 
     click(open);
     click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close link" }));
-    expect(hooks.close).toHaveBeenCalledWith("i1", expect.anything());
+    expect(hooks.close).toHaveBeenCalledWith("i1");
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("heading", { name: "7 of 12 joined" })),
     );
@@ -226,7 +279,7 @@ describe("the shared links of a template", () => {
   });
 
   it("goes back to what the server holds after a save that failed", () => {
-    hooks.setCap.mockImplementation((_, options) => options.onError());
+    hooks.setCap.mockImplementation((_, options) => options.onError(new Error("no")));
     show([link()]);
     type("Hardly ever", "5");
     const box = limitBox("Hardly ever");

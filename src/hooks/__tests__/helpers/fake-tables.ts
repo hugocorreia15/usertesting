@@ -67,7 +67,10 @@ export function fakeTables(): FakeTables {
     const chain = {
       select: (..._columns: unknown[]) => {
         // After an insert, select only asks for the new rows back.
-        if (started) return chain;
+        if (started) {
+          returning = true;
+          return chain;
+        }
         started = true;
         return act("select", () =>
           state.failReads.has(table)
@@ -93,8 +96,9 @@ export function fakeTables(): FakeTables {
       update: (values: Row) => {
         started = true;
         return act("update", () => {
-          for (const r of matching()) Object.assign(r, values);
-          return { data: null, error: null };
+          const hit = matching();
+          for (const r of hit) Object.assign(r, values);
+          return { data: returning ? hit.map((r) => ({ ...r })) : null, error: null };
         });
       },
       delete: () => {
@@ -119,6 +123,7 @@ export function fakeTables(): FakeTables {
       },
     };
     let started = false;
+    let returning = false;
     return chain;
   }
 

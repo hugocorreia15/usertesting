@@ -1,4 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { setParticipantCodes, supabase } from "@/lib/supabase";
 import type { SessionInvitation, TemplateParticipantField } from "@/types";
 import type { InvitationAcceptedAnswer, InvitationAnswerCount } from "@/types/database";
@@ -91,6 +92,30 @@ export function useInvitationClaims(invitationId: string | undefined) {
   });
 }
 
+type TemplateInvitations = NonNullable<ReturnType<typeof useTemplateInvitations>["data"]>;
+
+/**
+ * Puts what a write is known to have changed into the lists already loaded, so
+ * that they stay right if reading them again fails.
+ */
+function patchTemplateInvitations(
+  qc: QueryClient,
+  patch: (link: TemplateInvitations[number]) => TemplateInvitations[number],
+) {
+  qc.setQueriesData<TemplateInvitations>({ queryKey: ["invitations", "template"] }, (links) =>
+    links?.map(patch),
+  );
+}
+
+const refreshSharedLinks = (qc: QueryClient) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: ["invitations"] }),
+    qc.invalidateQueries({ queryKey: ["invitation-claims"] }),
+  ]);
+
+// The hooks of these two writes say that they failed: a callback given to
+// mutate() is dropped when its component goes, as on a change of tab.
+
 /** Changes a limit in place: a row made again would start counting from zero. */
 export function useUpdateAnswerCap() {
   const qc = useQueryClient();
@@ -100,16 +125,21 @@ export function useUpdateAnswerCap() {
         .from("invitation_accepted_answers")
         .update({ cap })
         .eq("id", id)
-        .select("id");
+        .select("id, cap");
       if (error) throw error;
       // An update that row-level security lets nothing of is no error.
       if (!data?.length) throw new Error("No limit was changed");
+      return data[0] as Pick<InvitationAcceptedAnswer, "id" | "cap">;
     },
-    onSettled: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: ["invitations"] }),
-        qc.invalidateQueries({ queryKey: ["invitation-claims"] }),
-      ]),
+    onSuccess: (saved) =>
+      patchTemplateInvitations(qc, (link) => ({
+        ...link,
+        invitation_accepted_answers: link.invitation_accepted_answers.map((a) =>
+          a.id === saved.id ? { ...a, cap: saved.cap } : a,
+        ),
+      })),
+    onError: () => toast.error("The limit was not saved. Try again."),
+    onSettled: () => refreshSharedLinks(qc),
   });
 }
 
@@ -496,6 +526,12 @@ export function useDeactivateInvitation() {
         .eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["invitations"] }),
+    onSuccess: (_, id) =>
+      patchTemplateInvitations(qc, (link) =>
+        link.id === id ? { ...link, is_active: false } : link,
+      ),
+    onError: () => toast.error("The link was not closed. Try again."),
+    // Also after a failure: with the reply lost, the link may be closed.
+    onSettled: () => refreshSharedLinks(qc),
   });
 }

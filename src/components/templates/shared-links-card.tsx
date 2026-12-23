@@ -14,7 +14,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   useDeactivateInvitation,
   useInvitationClaims,
@@ -56,11 +55,21 @@ export function SharedLinksCard({
         <CardDescription>Who has joined through each link, and who was turned away.</CardDescription>
       </CardHeader>
       <CardContent className="divide-y px-4 sm:px-6">
-        {failed ? (
-          <LoadError message="The shared links could not be loaded." onRetry={refetch} />
-        ) : (
-          links.map((link) => <SharedLink key={link.id} link={link} fields={fields} />)
+        {isError && (
+          <div className="pb-4 last:pb-0">
+            <LoadError
+              message={
+                data
+                  ? "The shared links could not be refreshed, so this may be out of date."
+                  : "The shared links could not be loaded."
+              }
+              onRetry={refetch}
+            />
+          </div>
         )}
+        {links.map((link) => (
+          <SharedLink key={link.id} link={link} fields={fields} />
+        ))}
       </CardContent>
     </Card>
   );
@@ -92,13 +101,7 @@ function SharedLink({ link, fields }: { link: Link; fields: TemplateParticipantF
   // Past its date it admits nobody either (screen_invitation).
   const open = link.is_active && !(link.expires_at && new Date(link.expires_at) <= new Date());
   const questions = asked.map((fieldId) => fields.find((f) => f.id === fieldId));
-  const warning = !open
-    ? null
-    : questions.some((f) => !f)
-      ? "A screening question was deleted from the template, so this link turns everyone away. Close it and create a new one."
-      : screened && link.invitation_accepted_answers.length === 0
-        ? "This link has no accepted answers, so it turns everyone away. Close it and create a new one."
-        : null;
+  const deleted = open && questions.some((f) => !f);
 
   const copy = async () => {
     // The clipboard is missing outside a secure context and can be refused.
@@ -135,22 +138,33 @@ function SharedLink({ link, fields }: { link: Link; fields: TemplateParticipantF
               variant="outline"
               size="sm"
               aria-describedby={`${id}-address`}
+              // Offline the request waits for the connection: say it is coming.
+              disabled={close.isPending}
               onClick={(e) => {
                 returnFocus.current = e.currentTarget;
                 setConfirming(true);
               }}
             >
-              Close link
+              {close.isPending ? "Closing..." : "Close link"}
             </Button>
           </div>
         )}
       </div>
 
-      {warning && <p className="text-sm text-destructive">{warning}</p>}
+      {deleted && (
+        <p className="text-sm text-destructive">
+          A screening question was deleted from the template, so this link turns everyone away.
+          Close it and create a new one.
+        </p>
+      )}
 
-      {screened && counts.isError && !counts.data && (
+      {screened && counts.isError && (
         <LoadError
-          message="How many joined with each answer could not be loaded."
+          message={
+            counts.data
+              ? "How many joined with each answer could not be refreshed, so it may be out of date."
+              : "How many joined with each answer could not be loaded."
+          }
           onRetry={counts.refetch}
         />
       )}
@@ -169,17 +183,13 @@ function SharedLink({ link, fields }: { link: Link; fields: TemplateParticipantF
       )}
 
       {screened && (
-        <Tooltip>
-          <TooltipTrigger
-            className={`rounded-sm text-sm underline decoration-dotted underline-offset-4 ${FOCUS}`}
-          >
-            Not eligible: {link.screened_out_count}
-          </TooltipTrigger>
-          <TooltipContent>
+        <div>
+          <p className="text-sm">Not eligible: {link.screened_out_count}</p>
+          <p className="text-xs text-muted-foreground">
             People whose answers you don't accept. Each attempt counts, so one person who tries
             twice counts twice.
-          </TooltipContent>
-        </Tooltip>
+          </p>
+        </div>
       )}
 
       <ConfirmDialog
@@ -193,9 +203,7 @@ function SharedLink({ link, fields }: { link: Link; fields: TemplateParticipantF
         onConfirm={() => {
           // The button that opened this goes away with the link.
           returnFocus.current = heading.current;
-          close.mutate(link.id, {
-            onError: () => toast.error("The link was not closed. Try again."),
-          });
+          close.mutate(link.id);
         }}
       />
     </section>
@@ -213,7 +221,17 @@ function Question({
   joined: Map<string, number> | undefined;
   open: boolean;
 }) {
-  if (accepted.length === 0) return null;
+  if (accepted.length === 0) {
+    return open ? (
+      <div className="space-y-1">
+        <p className="text-sm font-medium break-words">{field.label}</p>
+        <p className="text-sm text-destructive">
+          This link has no accepted answers, so it turns everyone away. Close it and create a new
+          one.
+        </p>
+      </div>
+    ) : null;
+  }
   const offered = field.field_type === "select" ? answersOf(field) : [];
   // In the order of the options, the ones no longer offered last.
   const place = (answer: string) => {
@@ -284,6 +302,11 @@ function Limit({ row, open }: { row: InvitationAcceptedAnswer; open: boolean }) 
       setSaves((n) => n + 1);
     }
   }
+  // A closed link's limits change no more: what was typed goes.
+  if (!open && draft !== undefined) {
+    setDraft(undefined);
+    setSaves((n) => n + 1);
+  }
   // A new box must not drop the keyboard of somebody who is in the old one.
   const box = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
@@ -304,7 +327,6 @@ function Limit({ row, open }: { row: InvitationAcceptedAnswer; open: boolean }) 
           setDraft(undefined);
         },
         onError: () => {
-          toast.error("The limit was not saved. Try again.");
           setDraft(undefined);
           setSaves((n) => n + 1);
         },
