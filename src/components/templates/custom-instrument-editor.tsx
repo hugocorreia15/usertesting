@@ -73,7 +73,8 @@ export function CustomInstrumentList({
   const headOrAdd = (index: number) => (index < items.length ? `${id}-${items[index].key}` : addId);
 
   // Removing a card takes the focus with it. It goes on to what came after, once
-  // the card, and the dialog that held the keyboard, are gone.
+  // the card, and the dialog that held the keyboard, are gone. Adding one pushes
+  // the button off the screen, so the focus goes to the new card's name.
   const focusNext = useRef<string | null>(null);
   useEffect(() => {
     if (focusNext.current) document.getElementById(focusNext.current)?.focus();
@@ -123,7 +124,11 @@ export function CustomInstrumentList({
         variant="outline"
         size="sm"
         className={CLEAR_OF_SAVE_BAR}
-        onClick={() => onChange([...items, { ...emptyDefinition("en"), key: newUuid() }])}
+        onClick={() => {
+          const key = newUuid();
+          focusNext.current = `${id}-${key}-name`;
+          onChange([...items, { ...emptyDefinition("en"), key }]);
+        }}
       >
         <Plus className="mr-2 h-3 w-3" />
         Add a questionnaire
@@ -232,6 +237,7 @@ function InstrumentCard({
               <Label htmlFor={`${id}-name`}>Name</Label>
               <Input
                 id={`${id}-name`}
+                className={CLEAR_OF_SAVE_BAR}
                 lang={d.language}
                 value={d.name}
                 onChange={(e) => onChange({ name: e.target.value })}

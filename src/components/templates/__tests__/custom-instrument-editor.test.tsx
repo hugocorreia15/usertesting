@@ -259,6 +259,19 @@ describe("CustomInstrumentList", () => {
     expect(location.hash).toBe("");
   });
 
+  it("adding a questionnaire puts the focus on the name of the new one", () => {
+    render(<Harness initial={[{ ...definition(), key: "q1" }]} />);
+    click("Add a questionnaire");
+    const card = screen.getByRole("group", { name: "Untitled questionnaire" });
+    expect(document.activeElement).toBe(within(card).getByLabelText("Name"));
+
+    // Writing the name changes the list too, and must not move the focus.
+    fireEvent.change(document.activeElement!, { target: { value: "Trust" } });
+    expect(document.activeElement).toBe(screen.getByDisplayValue("Trust"));
+    click("Add a questionnaire");
+    expect((document.activeElement as HTMLInputElement).value).toBe("");
+  });
+
   it("removing a questionnaire puts the focus on the next one, or on the button that adds one", async () => {
     render(
       <Harness
