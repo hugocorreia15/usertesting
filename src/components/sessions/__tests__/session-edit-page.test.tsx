@@ -582,6 +582,25 @@ describe("the questionnaires the evaluator wrote", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("does not blame the participant when a second press, with a changed answer, is refused", async () => {
+    give(rows(confidence));
+    await show();
+    const slow = held();
+    server.hold.session = slow.promise;
+    now(rows(confidence), answersTo(confidence, [5, 5, 5, 5]));
+    rate([5, 5, 5, 5]);
+    await submit();
+    expect(toast.success).toHaveBeenCalledWith("Answers saved");
+    rate([4]); // the form is still there: the session has not been read again
+    server.insertError = { code: "23505", message: "duplicate key" };
+    await submit();
+    expect(server.inserts).toHaveLength(2);
+    slow.release();
+    await pass(50);
+    expect(name()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("says nothing when the answers were stored and only the reply was lost", async () => {
     give(rows(confidence));
     await show();

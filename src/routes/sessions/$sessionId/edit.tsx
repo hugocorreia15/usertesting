@@ -106,7 +106,8 @@ function SessionEditPage() {
       });
       toast.success("Answers saved");
     } catch (e) {
-      setSent((keys) => keys.filter((k) => k !== key));
+      // This attempt only: an earlier one may have been saved.
+      setSent((keys) => keys.filter((_, i) => i !== keys.indexOf(key)));
       // Only an own questionnaire can be changed or removed.
       const failure = customIdOf(def.key) ? submitFailure(e) : "failed";
       toast.error(NOT_SAVED[failure]);
