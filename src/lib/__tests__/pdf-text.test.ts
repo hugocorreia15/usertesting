@@ -25,4 +25,18 @@ describe("pdfText", () => {
     expect(pdfText("Confianc\u0327a")).toBe("Confian\u00e7a");
     expect(pdfText("5\u202f%\tand\u2009so")).toBe("5 % and so");
   });
+
+  it("replaces only what the font given lacks", () => {
+    const site = (c: string) => /[ -~\u00a0-\u00ac\u2212]/.test(c);
+    expect(pdfText("\u22123 \u2264 4 \u2192 5\u00b5s", site)).toBe("\u22123 <= 4 -> 5us");
+  });
+
+  it("keeps the letter when the font has it without that accent", () => {
+    expect(pdfText("\u0169 \u0144")).toBe("u n");
+  });
+
+  it("drops what shows only where a line ends", () => {
+    const ascii = (c: string) => /[ -~]/.test(c);
+    expect(pdfText("bil\u00adhete\r\nnovo", ascii)).toBe("bilhete\nnovo");
+  });
 });
