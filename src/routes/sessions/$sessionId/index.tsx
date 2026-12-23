@@ -183,6 +183,7 @@ function SessionView({
 
   const showQuestionnaires = questionnairesShown({
     instruments: session.templates?.instruments,
+    customInstruments: session.templates?.custom_instruments,
     susAnswers: session.sus_answers?.length ?? 0,
     instrumentAnswers: session.instrument_answers?.length ?? 0,
   });

@@ -109,8 +109,11 @@ export function useStudyParticipants(templateId: string, written: readonly strin
  * All that the session pages, the report and the exports read of a session. One
  * constant, because a copy of it that left out the questions and the answers
  * made a report without them and no error.
+ *
+ * The template's own questionnaires come with every version, archived included:
+ * a session is shown in the words of the version it answered.
  */
-const SESSION_WITH_RELATIONS = `*, templates(*), participants(*),
+const SESSION_WITH_RELATIONS = `*, templates(*, custom_instruments(*)), participants(*),
   task_results(*, template_tasks(*, task_questions(*)), error_logs(*, template_error_types(code, label)), hesitation_logs(*), task_question_answers(*)),
   interview_answers(*, template_questions(question_text)), sus_answers(*), instrument_answers(*)`;
 

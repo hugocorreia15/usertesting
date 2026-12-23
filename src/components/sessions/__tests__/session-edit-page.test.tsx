@@ -17,6 +17,9 @@ const server = vi.hoisted(() => ({
   reads: 0,
   answerReads: 0,
   writes: [] as unknown[],
+  /** Questionnaire answers sent, one list for each request. */
+  inserts: [] as Row[][],
+  insertError: null as { code?: string; message: string } | null,
   failRead: false,
   /** Holds back the answer to a request of this kind, already taken from the server. */
   hold: { session: null as Promise<void> | null, answers: null as Promise<void> | null },
@@ -53,6 +56,10 @@ vi.mock("@/lib/supabase", () => ({
         store(row.question_id as string, row);
         return { error: null };
       },
+      insert: async (rows: Row[]) => {
+        server.inserts.push(rows);
+        return { error: server.insertError };
+      },
       update: (row: Row) => ({
         eq: async () => {
           server.writes.push(row.answer_text);
@@ -72,8 +79,10 @@ vi.mock("@/components/layout/page-wrapper", () => ({
 vi.mock("@/components/live/media-capture", () => ({ MediaCapture: () => null }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+import { toast } from "sonner";
 import { useOpenSession } from "@/hooks/use-sessions";
 import { Route } from "@/routes/sessions/$sessionId/edit";
+import { answersTo, confidence, earlierConfidence } from "./own-questionnaire";
 
 const Page = (Route as unknown as { options: { component: ComponentType } }).options.component;
 
@@ -157,6 +166,7 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, retry: false } } });
   Object.assign(server, {
     session: makeSession(), reads: 0, answerReads: 0, writes: [], failRead: false,
+    inserts: [], insertError: null,
     hold: { session: null, answers: null },
   });
 });
@@ -355,5 +365,121 @@ describe("the fields that are not numbers", () => {
     slow.release();
     await pass(50);
     expect(server.session.task_results[0].task_question_answers[0].answer_text).toBe("3");
+  });
+});
+
+describe("the questionnaires the evaluator wrote", () => {
+  /** A session of a study with these versions, and what it answered. */
+  const give = (custom_instruments: Row[], instrument_answers: unknown[] = [], join_code: string | null = null) => {
+    server.session = {
+      ...withoutNumbers(), join_code, instrument_answers,
+      templates: { name: "Ticket app", instruments: [], custom_instruments },
+    } as never;
+  };
+  const rows = (...versions: unknown[]) => versions as Row[];
+  const show = async () => {
+    render(<Page />, { wrapper });
+    await pass(50);
+  };
+  const name = () => screen.queryByRole("heading", { name: confidence.name });
+  const rate = (scores: number[]) =>
+    scores.forEach((score, i) => fireEvent.click(screen.getAllByRole("button", { name: `Rating ${score} of 5` })[i]));
+  const submit = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await pass(50);
+  };
+  const reread = async () => {
+    act(() => void client.invalidateQueries({ queryKey: ["sessions", "s"] }));
+    await pass(50);
+  };
+  beforeEach(() => {
+    vi.mocked(toast.error).mockClear();
+    vi.mocked(toast.success).mockClear();
+  });
+
+  it("offers an own questionnaire without answers, by name, and sends its revision", async () => {
+    give(rows(confidence, earlierConfidence), [], "abc");
+    await show();
+    // The participant can still answer, so filling it in is a choice.
+    expect(name()).toBeNull();
+    expect(screen.getByText(confidence.name).closest("p")!.textContent).toBe(
+      "Confidence with the ticket app has no answers yet. The participant can still give them on their own screen.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Enter them here instead" }));
+    expect(name()).toBeTruthy();
+    rate([5, 1, 4, 2]);
+    await submit();
+    expect(server.inserts).toEqual([
+      [5, 1, 4, 2].map((score, i) => ({
+        session_id: "s", instrument: "custom:c2", custom_instrument_id: "c2", custom_revision: 48213,
+        item_number: i + 1, score,
+      })),
+    ]);
+    expect(toast.success).toHaveBeenCalledWith("Answers saved");
+  });
+
+  it("does not offer a new version to a session that answered the earlier one", async () => {
+    give(rows(confidence, earlierConfidence), answersTo(earlierConfidence, [4, 2, 4, 3]));
+    await show();
+    expect(screen.getByText("SUS Questionnaire")).toBeTruthy();
+    expect(screen.queryByText(confidence.name)).toBeNull();
+  });
+
+  it("offers nothing for a questionnaire taken out of the template", async () => {
+    give(rows({ ...earlierConfidence, superseded_by: null }));
+    await show();
+    expect(screen.queryByText(confidence.name)).toBeNull();
+  });
+
+  it.each([
+    ["changed", { code: "P0001", message: "questionnaire changed" }, "Not saved. This questionnaire was changed while you had it open. Reload the page to see its new wording."],
+    ["removed", { code: "P0001", message: "questionnaire removed" }, "Not saved. This questionnaire was removed from the template, so it takes no more answers."],
+    ["answered meanwhile", { code: "23505", message: "duplicate key" }, "Not saved. Reload the page: the participant may have answered meanwhile."],
+    ["not reached", { message: "Failed to fetch" }, "Not saved. Reload the page: the participant may have answered meanwhile."],
+  ])("says why the answers were not saved: %s", async (_name, error, message) => {
+    give(rows(confidence));
+    await show();
+    rate([5, 1, 4, 2]);
+    server.insertError = error;
+    await submit();
+    expect(toast.error).toHaveBeenCalledWith(message);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  const reworded = {
+    ...confidence, revision: 5,
+    items: confidence.items.map((i) => (i.number === 1 ? { ...i, text: "I found my ticket at once." } : i)),
+  };
+  const replaced = [
+    { ...confidence, archived_at: "2026-02-01T00:00:00Z", superseded_by: "c3" },
+    { ...reworded, id: "c3" },
+  ];
+  it.each([
+    ["reworded", [reworded]],
+    ["replaced by a new version", replaced],
+  ])("never sends answers under words read after them: %s", async (_name, after) => {
+    give(rows(confidence), [], "abc");
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "Enter them here instead" }));
+    rate([5, 1, 4, 2]);
+    server.session.templates = { name: "Ticket app", instruments: [], custom_instruments: after };
+    await reread();
+    expect(screen.getByText("I found my ticket at once.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("alert").textContent).toBe(
+      "This questionnaire was changed while you had it open. Enter the answers again.",
+    );
+    rate([5]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the answers when the session is read again and nothing changed", async () => {
+    give(rows(confidence));
+    await show();
+    rate([5, 1, 4, 2]);
+    await reread();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await submit();
+    expect(server.inserts).toHaveLength(1);
   });
 });

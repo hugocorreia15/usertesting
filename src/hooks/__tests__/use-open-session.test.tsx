@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
  * it in, and that correction locks the participant's number out for good.
  */
 const server = vi.hoisted(() => ({
-  session: { reads: 0, value: null as unknown, failNext: 0 },
+  session: { reads: 0, columns: "", value: null as unknown, failNext: 0 },
   answers: { reads: 0, columns: "", ids: [] as unknown[] },
 }));
 
@@ -30,6 +30,7 @@ vi.mock("@/lib/supabase", () => ({
               eq: () => ({
                 single: async () => {
                   server.session.reads++;
+                  server.session.columns = columns;
                   if (server.session.failNext > 0) {
                     server.session.failNext--;
                     return { data: null, error: new Error("down") };
@@ -93,6 +94,12 @@ describe("a session page", () => {
     await pass(50);
     expect(server.session.reads).toBe(2);
     expect(second.result.current.data?.task_results[0].task_question_answers).toHaveLength(1);
+  });
+
+  it("reads every version of the template's own questionnaires", async () => {
+    await open();
+    // Unfiltered: a session is shown in the words of the version it answered.
+    expect(server.session.columns.replace(/\s/g, "")).toContain("templates(*,custom_instruments(*))");
   });
 
   it("asks only for ids and arrival times every 10 s, and never repeats the session itself", async () => {

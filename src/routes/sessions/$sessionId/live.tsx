@@ -155,6 +155,9 @@ function LiveSessionPage() {
   const susCompleted = closingStepsComplete({
     hasPendingTask: participantStillAnswering(session),
     instruments: template?.instruments,
+    // Not the template's: that has only the versions in force, and a session
+    // that answered an earlier one would be waited for.
+    customInstruments: session?.templates?.custom_instruments,
     interviewQuestions: template?.template_questions ?? [],
     interviewAnswers: session?.interview_answers ?? [],
     susAnswerCount: session?.sus_answers?.length ?? 0,

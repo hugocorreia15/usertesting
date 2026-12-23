@@ -74,9 +74,14 @@ export function susShown(input: {
   return administersSus(input.instruments) || input.susAnswers > 0;
 }
 
-/** The Questionnaires tab: shown when any questionnaire is given or answered. */
+/**
+ * The Questionnaires tab: shown when any questionnaire is given or answered. An
+ * own questionnaire is given while it is active; an archived one shows only
+ * through its answers.
+ */
 export function questionnairesShown(input: {
   instruments: string[] | null | undefined;
+  customInstruments?: readonly { archived_at: string | null }[] | null;
   susAnswers: number;
   instrumentAnswers: number;
 }): boolean {
@@ -84,6 +89,7 @@ export function questionnairesShown(input: {
   return (
     susShown(input) ||
     (input.instruments ?? []).some((k) => others.includes(k)) ||
+    (input.customInstruments ?? []).some((c) => !c.archived_at) ||
     input.instrumentAnswers > 0
   );
 }

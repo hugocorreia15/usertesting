@@ -35,7 +35,8 @@ import type { TaskQuestion, TaskQuestionAnswer } from "@/types";
 import { participantName } from "@/lib/participant-name";
 import { useSubmitInstrumentAnswers } from "@/hooks/use-participant-sessions";
 import { InstrumentForm } from "@/components/live/instrument-form";
-import { INSTRUMENTS, INSTRUMENT_KEYS, instrumentsComplete } from "@/lib/instruments";
+import type { InstrumentDef } from "@/lib/instruments";
+import { administeredDefs, defAnswered, submitFailure, type SubmitFailure } from "@/lib/questionnaires";
 
 export const Route = createFileRoute("/sessions/$sessionId/edit")({
   component: SessionEditPage,
@@ -51,7 +52,8 @@ function SessionEditPage() {
   const upsertTaskQuestionAnswer = useUpsertTaskQuestionAnswer();
 
   const submitInstrument = useSubmitInstrumentAnswers();
-  // Questionnaires the evaluator chose to fill in for the participant.
+  // Questionnaires the evaluator chose to fill in for the participant, by the
+  // key of their first version.
   const [byHand, setByHand] = useState<string[]>([]);
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -64,11 +66,28 @@ function SessionEditPage() {
     (a, b) => a.sort_order - b.sort_order,
   ) ?? [];
 
-  const missingInstruments = INSTRUMENT_KEYS.filter(
-    (key) =>
-      session.templates.instruments?.includes(key) &&
-      !instrumentsComplete([key], session.instrument_answers ?? []),
-  );
+  // From every version of the own ones: a session that answered an earlier
+  // version is not asked the new one.
+  const missingDefs = administeredDefs(
+    session.templates.instruments,
+    session.templates.custom_instruments,
+  )
+    .filter((def) => !defAnswered(def, session.instrument_answers ?? []))
+    .map((def) => ({ def, key: firstKey(def) }));
+
+  const submitAnswers = async (def: InstrumentDef, answers: { item_number: number; score: number }[]) => {
+    try {
+      await submitInstrument.mutateAsync({
+        session_id: sessionId,
+        instrument: def.key,
+        revision: def.revision,
+        answers,
+      });
+      toast.success("Answers saved");
+    } catch (e) {
+      toast.error(NOT_SAVED[submitFailure(e)]);
+    }
+  };
 
   const toggle = (id: string) =>
     setExpanded((e) => ({ ...e, [id]: !e[id] }));
@@ -195,15 +214,15 @@ function SessionEditPage() {
         </CardContent>
       </Card>
 
-      {missingInstruments.map((key) => (
+      {missingDefs.map(({ def, key }) => (
         <section key={key} className="rounded-xl border bg-card p-4 md:p-6">
           {/* With a join code the participant answers on their own screen, also
               after the last task has closed the session, and only the first
               answers are kept. So filling it in here is a choice, not an offer. */}
           {session.join_code && !byHand.includes(key) ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm">
-                <b>{INSTRUMENTS[key].name}</b> has no answers yet. The participant can still give them on
+              <p className="min-w-0 break-words text-sm">
+                <b lang={def.textLang}>{def.name}</b> has no answers yet. The participant can still give them on
                 their own screen.
               </p>
               <Button variant="outline" size="sm" onClick={() => setByHand((keys) => [...keys, key])}>
@@ -211,22 +230,63 @@ function SessionEditPage() {
               </Button>
             </div>
           ) : (
-            <InstrumentForm
-              def={INSTRUMENTS[key]}
+            <EnterAnswers
+              def={def}
               submitting={submitInstrument.isPending}
-              onSubmit={async (answers) => {
-                try {
-                  await submitInstrument.mutateAsync({ session_id: sessionId, instrument: key, answers });
-                  toast.success("Answers saved");
-                } catch {
-                  toast.error("Not saved. Reload the page: the participant may have answered meanwhile.");
-                }
-              }}
+              onSubmit={(answers) => submitAnswers(def, answers)}
             />
           )}
         </section>
       ))}
     </PageWrapper>
+  );
+}
+
+const ANSWERED_MEANWHILE = "Not saved. Reload the page: the participant may have answered meanwhile.";
+const NOT_SAVED: Record<SubmitFailure, string> = {
+  "already-answered": ANSWERED_MEANWHILE,
+  failed: ANSWERED_MEANWHILE,
+  changed:
+    "Not saved. This questionnaire was changed while you had it open. Reload the page to see its new wording.",
+  gone: "Not saved. This questionnaire was removed from the template, so it takes no more answers.",
+};
+
+/** The same for every version of a questionnaire, so that a new one takes the old one's place. */
+const firstKey = (def: InstrumentDef): string => def.earlierKeys?.slice(-1)[0] ?? def.key;
+
+/**
+ * A questionnaire's form. Saving anything on the page reads the session again,
+ * and with it the wording. Answers chosen under other words are dropped, and the
+ * evaluator is told, because the database would take them for the new ones.
+ */
+function EnterAnswers({
+  def,
+  submitting,
+  onSubmit,
+}: {
+  def: InstrumentDef;
+  submitting: boolean;
+  onSubmit: (answers: { item_number: number; score: number }[]) => void;
+}) {
+  const wording = `${def.key}:${def.revision ?? 0}`;
+  /** The wording the last answer was chosen under. */
+  const [answeredUnder, setAnsweredUnder] = useState<string | null>(null);
+
+  return (
+    <>
+      {answeredUnder !== null && answeredUnder !== wording && (
+        <p role="alert" className="mx-auto mb-4 max-w-2xl text-sm font-medium">
+          This questionnaire was changed while you had it open. Enter the answers again.
+        </p>
+      )}
+      <InstrumentForm
+        key={wording}
+        def={def}
+        submitting={submitting}
+        onSubmit={onSubmit}
+        onValuesChange={() => setAnsweredUnder(wording)}
+      />
+    </>
   );
 }
 

@@ -10,6 +10,7 @@ import type {
   TestSessionWithRelations,
 } from "@/types";
 import type { ModerationEvent, ModerationKind } from "@/lib/moderation";
+import { answersTo, confidence, earlierConfidence } from "./own-questionnaire";
 
 /**
  * The session page: what it shows, and where. Every hook it reads answers from
@@ -503,6 +504,59 @@ describe("the session page", () => {
     const panel = openPanel();
     expect(panel.getByText("No questionnaire answered yet.")).toBeTruthy();
     expect(panel.queryByText("No SUS questionnaire completed.")).toBeNull();
+  });
+
+  it("shows an own questionnaire between NASA-TLX and SUS", () => {
+    world.session.templates.custom_instruments = [confidence, earlierConfidence];
+    world.session.instrument_answers = [
+      ...answersTo(confidence, [5, 1, 4, 2]),
+      ...(tlxAnswers as TestSessionWithRelations["instrument_answers"]),
+    ];
+    renderPage();
+    openTab("Questionnaires");
+    const text = screen.getByRole("tabpanel").textContent!;
+    const places = ["NASA-TLX (Raw)", "Confidence with the ticket app", "4.50", "SUS Score"].map((t) => text.indexOf(t));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    // One result for what was answered, none for the version that was not.
+    expect(openPanel().getAllByText("Your own questionnaire")).toHaveLength(1);
+  });
+
+  it("shows the earlier version a session answered, in the words it was asked in", () => {
+    world.session.templates.custom_instruments = [confidence, earlierConfidence];
+    world.session.instrument_answers = answersTo(earlierConfidence, [4, 2, 4, 3]);
+    renderPage();
+    openTab("Questionnaires");
+    expect(openPanel().getByText("Earlier version")).toBeTruthy();
+    expect(openPanel().getByText("Finding the ticket was slow.")).toBeTruthy();
+  });
+
+  it("lists the answers when no definition of the questionnaire can be read", () => {
+    world.session.templates.instruments = [];
+    world.session.sus_answers = [];
+    world.session.instrument_answers = answersTo(confidence, [5, 1, 4, 2]);
+    renderPage();
+    openTab("Questionnaires");
+    expect(openPanel().getByText(/wording could not be read/)).toBeTruthy();
+    expect(openPanel().getAllByRole("listitem")).toHaveLength(4);
+  });
+
+  it("says when an own questionnaire has no answers yet", () => {
+    world.session.templates.instruments = [];
+    world.session.templates.custom_instruments = [confidence];
+    world.session.sus_answers = [];
+    renderPage();
+    openTab("Questionnaires");
+    expect(openPanel().getByText("No questionnaire answered yet.")).toBeTruthy();
+    expect(openPanel().queryByText("Your own questionnaire")).toBeNull();
+  });
+
+  it("opens a session whose template has no such field", () => {
+    expect("custom_instruments" in world.session.templates).toBe(false);
+    renderPage();
+    openTab("Questionnaires");
+    expect(openPanel().getByText("65.0")).toBeTruthy();
+    expect(openPanel().queryByText("Your own questionnaire")).toBeNull();
   });
 
   it("hides Questionnaires when the study gives none and nothing was answered", () => {

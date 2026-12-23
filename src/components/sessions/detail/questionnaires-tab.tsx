@@ -1,25 +1,29 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { CustomInstrumentResult } from "@/components/sessions/detail/custom-instrument-result";
 import { cn } from "@/lib/utils";
+import { customIdOf } from "@/lib/custom-instruments";
 import { scoreTlx, scoreUeqS, type TlxScore, type UeqScore } from "@/lib/instruments";
 import { susShown } from "@/lib/session-page";
 import { SUS_QUESTIONS, calculateSusScore, getSusLabel } from "@/lib/sus";
-import type { InstrumentAnswer, TestSessionWithRelations } from "@/types";
+import type { CustomInstrument, InstrumentAnswer, TestSessionWithRelations } from "@/types";
 
 /**
- * The NASA-TLX and UEQ-S scores when there are any, then the SUS score and its
- * answers when the study gives SUS or SUS was answered.
+ * The NASA-TLX and UEQ-S scores when there are any, then what was answered to
+ * the questionnaires the evaluator wrote, then the SUS score and its answers when
+ * the study gives SUS or SUS was answered.
  */
 export function QuestionnairesTab({ session }: { session: TestSessionWithRelations }) {
   const answers: InstrumentAnswer[] = session.instrument_answers ?? [];
   const tlx = scoreTlx(answers);
   const ueq = scoreUeqS(answers);
+  const own = ownResults(answers, session.templates?.custom_instruments ?? []);
   const sus = susShown({
     instruments: session.templates?.instruments,
     susAnswers: session.sus_answers?.length ?? 0,
   });
 
-  if (!tlx && !ueq && !sus) {
+  if (!tlx && !ueq && own.length === 0 && !sus) {
     return (
       <Card>
         <CardContent>
@@ -32,9 +36,31 @@ export function QuestionnairesTab({ session }: { session: TestSessionWithRelatio
   return (
     <>
       <InstrumentScores tlx={tlx} ueq={ueq} />
+      {own.length > 0 && (
+        <div className="mb-4 space-y-4">
+          {own.map(({ id, definition, rows }) => (
+            <CustomInstrumentResult key={id} definition={definition} rows={rows} />
+          ))}
+        </div>
+      )}
       {sus && <SusCard session={session} />}
     </>
   );
+}
+
+/**
+ * The own questionnaires among the answers, each version by itself, in the
+ * template's order. One whose definition could not be read comes last.
+ */
+function ownResults(answers: InstrumentAnswer[], versions: readonly CustomInstrument[]) {
+  const byId = new Map<string, InstrumentAnswer[]>();
+  for (const row of answers) {
+    const id = customIdOf(row.instrument);
+    if (id) byId.set(id, [...(byId.get(id) ?? []), row]);
+  }
+  return [...byId]
+    .map(([id, rows]) => ({ id, rows, definition: versions.find((v) => v.id === id) }))
+    .sort((a, b) => (a.definition?.sort_order ?? Infinity) - (b.definition?.sort_order ?? Infinity) || 0);
 }
 
 function SusCard({ session }: { session: TestSessionWithRelations }) {

@@ -154,6 +154,19 @@ describe("questionnairesShown and susShown", () => {
     expect(questionnairesShown({ instruments: [], susAnswers: 0, instrumentAnswers: 6 })).toBe(true);
   });
 
+  it("shows Questionnaires for an own questionnaire in force, not for an archived one alone", () => {
+    const none = { instruments: [], susAnswers: 0, instrumentAnswers: 0 };
+    const active = { archived_at: null };
+    const archived = { archived_at: AT };
+    expect(questionnairesShown({ ...none, customInstruments: [archived, active] })).toBe(true);
+    expect(questionnairesShown({ ...none, customInstruments: [archived] })).toBe(false);
+    expect(questionnairesShown({ ...none, customInstruments: [archived], instrumentAnswers: 4 })).toBe(true);
+    // Read before migration 072, or a template nobody may read any more.
+    expect(questionnairesShown({ ...none, customInstruments: undefined })).toBe(false);
+    expect(questionnairesShown({ ...none, customInstruments: null })).toBe(false);
+    expect(questionnairesShown({ ...none, customInstruments: undefined, susAnswers: 10 })).toBe(true);
+  });
+
   it("shows SUS only when it is given or answered", () => {
     expect(susShown({ instruments: ["nasa_tlx"], susAnswers: 0 })).toBe(false);
     expect(susShown({ instruments: ["sus"], susAnswers: 0 })).toBe(true);
