@@ -70,7 +70,7 @@ function MyTemplatesPage() {
               <p className="line-clamp-2 text-sm text-muted-foreground">
                 {t.description || "No description"}
               </p>
-              <div className="mt-3 flex items-center justify-between gap-2">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-3">
                 <div className="flex min-w-0 flex-wrap gap-2">
                   <Badge variant="secondary">
                     {new Date(t.created_at).toLocaleDateString()}
@@ -79,7 +79,7 @@ function MyTemplatesPage() {
                     {t.is_public ? "Public" : "Private"}
                   </Badge>
                 </div>
-                <div className="-my-2 -mr-2 flex shrink-0 gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+                <div className="-my-2 -mr-2 ml-auto flex shrink-0 gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
                   <Button tooltip="Open template"
                     variant="ghost"
                     size="icon"

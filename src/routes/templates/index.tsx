@@ -117,7 +117,7 @@ function TemplatesPage() {
 
               <TemplateCardFacts facts={factsFor(t, templateCounts(t))} />
 
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span title={`Created ${new Date(t.created_at).toLocaleString()}`}>
                     Created {new Date(t.created_at).toLocaleDateString()}
@@ -131,7 +131,7 @@ function TemplatesPage() {
                     </>
                   )}
                 </div>
-                <div className="-my-2 -mr-2 flex shrink-0 gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+                <div className="-my-2 -mr-2 ml-auto flex shrink-0 gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
                   <Button tooltip="Open template"
                     variant="ghost"
                     size="icon"
