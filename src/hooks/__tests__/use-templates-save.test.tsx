@@ -253,15 +253,17 @@ describe("saving questionnaires", () => {
     const v1 = stored(uuid(1), "Confidence", { archived_at: OLD, superseded_by: uuid(2) });
     const removed = stored(uuid(3), "Trust", { archived_at: OLD });
     put(TABLE, v1, stored(uuid(2), "Confidence, second"), removed);
-    const before = structuredClone([byId(uuid(1)), byId(uuid(3))]);
+    const before = structuredClone([byId(uuid(1)), byId(uuid(3))]) as Row[];
     await save({
       custom_instruments: [
         form(uuid(2), "Confidence, second"), form(uuid(1), "Confidence, again", 1), form(uuid(3), "Trust, again", 2),
       ],
     });
-    expect([byId(uuid(1)), byId(uuid(3))]).toEqual(before);
     expect(active(TABLE).map((r) => r.name)).toEqual(["Confidence, second", "Confidence, again", "Trust, again"]);
     const [kept, ...added] = active(TABLE).map((r) => r.id as string);
+    // Only the one without a successor changes: it now has one.
+    expect(byId(uuid(1))).toEqual(before[0]);
+    expect(byId(uuid(3))).toEqual({ ...before[1], superseded_by: added[1] });
     expect(kept).toBe(uuid(2));
     for (const id of added) {
       expect(id).toMatch(UUID);
@@ -279,6 +281,93 @@ describe("saving questionnaires", () => {
     holder.fake.counts.set(uuid(1), 1);
     await save({ custom_instruments: [] });
     expect(byId(uuid(1))?.archived_at).toBeTruthy();
+  });
+
+  const RELOAD = 'Somebody else changed "Confidence" while you had it open. Reload the page to see their version.';
+
+  it("takes the new version back when the old one cannot be archived, and a second save repairs it", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.counts.set(uuid(1), 3);
+    holder.fake.refuse.set(`update ${TABLE}`, { code: "57014", message: "canceling statement due to timeout" });
+    const changed = { custom_instruments: [form(uuid(1), "Confidence, second")] };
+    await expect(save(changed)).rejects.toMatchObject({ message: "canceling statement due to timeout" });
+    expect(rowsIn(TABLE)).toEqual([expect.objectContaining({ id: uuid(1), name: "Confidence", archived_at: null })]);
+
+    holder.fake.refuse.clear();
+    await save(changed);
+    expect(rowsIn(TABLE)).toHaveLength(2);
+    expect(active(TABLE)).toEqual([
+      expect.objectContaining({ id: byId(uuid(1))?.superseded_by, name: "Confidence, second" }),
+    ]);
+  });
+
+  it("gives the first reason when the new version cannot be taken back either", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.counts.set(uuid(1), 3);
+    holder.fake.refuse.set(`update ${TABLE}`, { code: "57014", message: "canceling statement due to timeout" });
+    holder.fake.refuse.set(`delete ${TABLE}`, { code: "42501", message: "permission denied" });
+    await expect(save({ custom_instruments: [form(uuid(1), "Confidence, second")] })).rejects.toMatchObject({
+      message: "canceling statement due to timeout",
+    });
+    expect(holder.fake.log).toContain(`delete ${TABLE}`);
+  });
+
+  /** Somebody else's save, which archives uuid(1) in favour of uuid(2). */
+  const theirs = () => {
+    Object.assign(byId(uuid(1))!, { archived_at: OLD, superseded_by: uuid(2) });
+    rowsIn(TABLE).push(stored(uuid(2), "Confidence, theirs", { archived_at: null, superseded_by: null }));
+  };
+
+  it("keeps somebody else's new version when both changed the same questionnaire", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.counts.set(uuid(1), 3);
+    holder.fake.before.set(`update ${TABLE}`, theirs);
+    await expect(save({ custom_instruments: [form(uuid(1), "Confidence, mine")] })).rejects.toThrow(RELOAD);
+    expect(rowsIn(TABLE).map((r) => r.id)).toEqual([uuid(1), uuid(2)]);
+    expect(byId(uuid(1))).toMatchObject({ name: "Confidence", archived_at: OLD, superseded_by: uuid(2) });
+    expect(active(TABLE)).toEqual([expect.objectContaining({ id: uuid(2), name: "Confidence, theirs" })]);
+  });
+
+  it("removing one that somebody else has just archived is no error, and keeps their date", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.counts.set(uuid(1), 3);
+    holder.fake.before.set(`update ${TABLE}`, () => Object.assign(byId(uuid(1))!, { archived_at: OLD }));
+    await save({ custom_instruments: [] });
+    expect(rowsIn(TABLE)).toEqual([expect.objectContaining({ id: uuid(1), archived_at: OLD })]);
+  });
+
+  it.each([
+    ["removed", () => void (holder.fake.tables[TABLE] = [])],
+    ["replaced", theirs],
+  ])("does not report a change as saved when somebody else has just %s the questionnaire", async (_what, elsewhere) => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.before.set(`update ${TABLE}`, elsewhere);
+    await expect(save({ custom_instruments: [form(uuid(1), "Confidence, mine")] })).rejects.toThrow(RELOAD);
+    expect(rowsIn(TABLE).map((r) => r.name)).not.toContain("Confidence, mine");
+  });
+
+  it("two saves from a form that still holds a removed questionnaire make one new one, linked", async () => {
+    put(TABLE, stored(uuid(1), "Confidence", { archived_at: OLD }));
+    await save({ custom_instruments: [form(uuid(1), "Confidence, back")] });
+    const next = active(TABLE)[0].id;
+    await save({ custom_instruments: [form(uuid(1), "Confidence, back again")] });
+    expect(rowsIn(TABLE)).toHaveLength(2);
+    expect(active(TABLE)).toEqual([expect.objectContaining({ id: next, name: "Confidence, back again" })]);
+    expect(byId(uuid(1))).toMatchObject({ name: "Confidence", archived_at: OLD, superseded_by: next });
+  });
+
+  it("links the last version when an earlier one of a removed questionnaire comes back", async () => {
+    put(
+      TABLE,
+      stored(uuid(1), "Confidence", { archived_at: OLD, superseded_by: uuid(2) }),
+      stored(uuid(2), "Confidence, second", { archived_at: OLD }),
+    );
+    const form1 = { custom_instruments: [form(uuid(1), "Confidence, back")] };
+    await save(form1);
+    await save(form1);
+    expect(rowsIn(TABLE)).toHaveLength(3);
+    expect(byId(uuid(1))?.superseded_by).toBe(uuid(2));
+    expect(active(TABLE)).toEqual([expect.objectContaining({ id: byId(uuid(2))?.superseded_by })]);
   });
 
   it("passes on any other reason a questionnaire was not removed", async () => {

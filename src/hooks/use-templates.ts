@@ -488,12 +488,12 @@ async function idsForInsert(
 /**
  * Apply an archive plan to one child table.
  *
- * Shared by the four tables whose rows participants answer, so the rule that
+ * Shared by three of the tables whose rows participants answer, so the rule that
  * an answered row is never rewritten or deleted lives in one place rather than
- * four times over.
+ * three times over. Questionnaires have applyQuestionnairePlan.
  */
 async function applyArchivePlan<T extends { id?: string | null }>(
-  table: AnsweredTable,
+  table: Exclude<AnsweredTable, "custom_instruments">,
   plan: ArchivePlan<T>,
   parent: Record<string, string>,
 ) {
@@ -542,13 +542,6 @@ async function applyArchivePlan<T extends { id?: string | null }>(
   // Only rows holding nothing are actually removed.
   if (plan.toDeleteIds.length > 0) {
     const { error } = await supabase.from(table).delete().in("id", plan.toDeleteIds);
-    // The other three tables cascade to their answers. This one refuses, when
-    // an answer arrived after the counts were read.
-    if (error && table === "custom_instruments" && error.code === "23503") {
-      throw new Error(
-        "Somebody has just answered a questionnaire you removed. Save again to archive it.",
-      );
-    }
     if (error) throw error;
   }
 }
@@ -659,6 +652,125 @@ async function syncQuestions(
   await applyArchivePlan("template_questions", plan, { template_id: templateId });
 }
 
+type StoredQuestionnaire = Omit<
+  CustomInstrument,
+  "template_id" | "sort_order" | "revision" | "created_at"
+>;
+type QuestionnaireRow = { id?: string; sort_order: number } & Partial<CustomInstrumentDefinition>;
+
+/**
+ * applyArchivePlan for questionnaires, which two people may be editing at once.
+ *
+ * Every write to a row that was active when it was read checks that it still
+ * is. Otherwise the second of two people to reword an answered questionnaire
+ * would leave two versions of it being asked, one of them linked to nothing.
+ */
+async function applyQuestionnairePlan(
+  templateId: string,
+  plan: ArchivePlan<QuestionnaireRow>,
+  stored: ReadonlyMap<string, StoredQuestionnaire>,
+) {
+  const parent = { template_id: templateId };
+  const changedElsewhere = (id: string) =>
+    new Error(
+      `Somebody else changed "${stored.get(id)?.name.trim()}" while you had it open. Reload the page to see their version.`,
+    );
+
+  for (const { id, ...fields } of plan.toUpdate) {
+    const { data, error } = await supabase
+      .from("custom_instruments")
+      .update({ ...fields, ...parent })
+      .eq("id", id!)
+      .is("archived_at", null)
+      .select("id");
+    if (error) throw error;
+    if (!data?.length) throw changedElsewhere(id!);
+  }
+
+  if (plan.toInsert.length > 0) {
+    const ids = await idsForInsert("custom_instruments", plan.toInsert);
+    const { error } = await supabase
+      .from("custom_instruments")
+      .insert(plan.toInsert.map((r, i) => ({ ...r, ...parent, id: ids[i] })));
+    if (error) throw error;
+
+    // A row that came with an archived id continues that questionnaire. Linked
+    // to it, the next save from the same form finds this row again.
+    for (const [i, { id }] of plan.toInsert.entries()) {
+      const last = id ? lastVersion(id, stored) : null;
+      if (!last?.archived_at) continue;
+      const { error: linkErr } = await supabase
+        .from("custom_instruments")
+        .update({ superseded_by: ids[i] })
+        .eq("id", last.id)
+        .is("superseded_by", null);
+      if (linkErr) throw linkErr;
+    }
+  }
+
+  // The successor is written first so the archived row can point at it.
+  for (const { id, replacement } of plan.toSupersede) {
+    const { id: _drop, ...fields } = replacement;
+    const { data: successor, error } = await supabase
+      .from("custom_instruments")
+      .insert({ ...fields, ...parent })
+      .select("id")
+      .single();
+    if (error) throw error;
+
+    const { data: archived, error: archErr } = await supabase
+      .from("custom_instruments")
+      .update({ archived_at: new Date().toISOString(), superseded_by: successor.id })
+      .eq("id", id)
+      .is("archived_at", null)
+      .select("id");
+    if (archErr || !archived?.length) {
+      // Left behind, the successor would be asked next to the version in force.
+      // If it cannot be removed either, the first reason is the one to show.
+      await supabase.from("custom_instruments").delete().eq("id", successor.id);
+      throw archErr ?? changedElsewhere(id);
+    }
+  }
+
+  if (plan.toArchiveIds.length > 0) {
+    // One that somebody else has already archived keeps its date.
+    const { error } = await supabase
+      .from("custom_instruments")
+      .update({ archived_at: new Date().toISOString() })
+      .in("id", plan.toArchiveIds)
+      .is("archived_at", null);
+    if (error) throw error;
+  }
+
+  if (plan.toDeleteIds.length > 0) {
+    const { error } = await supabase
+      .from("custom_instruments")
+      .delete()
+      .in("id", plan.toDeleteIds);
+    // The database keeps an answered one. The answer came after the counts.
+    if (error?.code === "23503") {
+      throw new Error(
+        "Somebody has just answered a questionnaire you removed. Save again to archive it.",
+      );
+    }
+    if (error) throw error;
+  }
+}
+
+/** Where the superseded_by chain from `id` ends. Null for a loop or a missing row. */
+function lastVersion(
+  id: string,
+  stored: ReadonlyMap<string, StoredQuestionnaire>,
+): StoredQuestionnaire | null {
+  const seen = new Set<string>();
+  let current = stored.get(id);
+  while (current?.superseded_by && !seen.has(current.id)) {
+    seen.add(current.id);
+    current = stored.get(current.superseded_by);
+  }
+  return current && !current.superseded_by ? current : null;
+}
+
 /**
  * An answered questionnaire is replaced by a new version, never reworded.
  *
@@ -680,17 +792,14 @@ async function syncCustomInstruments(
     .eq("template_id", templateId);
   if (error) throw error;
 
-  const stored = (data ?? []) as Omit<
-    CustomInstrument,
-    "template_id" | "sort_order" | "revision" | "created_at"
-  >[];
+  const stored = (data ?? []) as StoredQuestionnaire[];
   const inForce = new Map(activeOnly(stored).map((q) => [q.id, q]));
 
   // Unchanged wording is not sent at all. The database compares it letter by
   // letter, so trimming what was stored with a stray space would count as a
   // change, and be refused once the questionnaire is answered.
   const unchanged = new Set<string>();
-  const incoming = followVersions(rows, stored).map((row) => {
+  const incoming = followVersions(rows, stored).map((row): QuestionnaireRow => {
     const place = { id: row.id, sort_order: row.sort_order };
     const before = row.id ? inForce.get(row.id) : undefined;
     if (before && !definitionChanged(before, row)) {
@@ -707,7 +816,7 @@ async function syncCustomInstruments(
     (_row, id) => !unchanged.has(id),
   );
 
-  await applyArchivePlan("custom_instruments", plan, { template_id: templateId });
+  await applyQuestionnairePlan(templateId, plan, new Map(stored.map((q) => [q.id, q])));
 }
 
 async function syncParticipantFields(

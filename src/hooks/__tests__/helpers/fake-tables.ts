@@ -19,6 +19,8 @@ export interface FakeTables {
   failWrites: Set<string>;
   /** Calls the database refuses with a reason of its own, by their name in the log. */
   refuse: Map<string, { code: string; message: string }>;
+  /** What somebody else does just before a call reaches the table, once. */
+  before: Map<string, () => void>;
   /** What each insert and update sent, under the same name as in the log. */
   sent: { call: string; values: Row[] }[];
   /** Every call that reached a table, such as "insert task_questions". */
@@ -33,6 +35,7 @@ export function fakeTables(): FakeTables {
     failReads: new Set(),
     failWrites: new Set(),
     refuse: new Map(),
+    before: new Map(),
     sent: [],
     log: [],
     client: null,
@@ -61,14 +64,16 @@ export function fakeTables(): FakeTables {
     const filters: ((r: Row) => boolean)[] = [];
     let run: () => Reply = () => ({ data: null, error: null });
     let one = false;
+    let name = "";
     const matching = () => rowsOf(table).filter((r) => filters.every((f) => f(r)));
-    const act = (name: string, what: () => Reply) => {
-      const call = `${name} ${table}`;
+    const act = (verb: string, what: () => Reply) => {
+      const call = `${verb} ${table}`;
+      name = call;
       state.log.push(call);
       const refusal = state.refuse.get(call);
       run = refusal
         ? () => ({ data: null, error: refusal })
-        : name !== "select" && state.failWrites.has(table)
+        : verb !== "select" && state.failWrites.has(table)
           ? () => ({ data: null, error: { message: `could not write ${table}` } })
           : what;
       return chain;
@@ -128,6 +133,9 @@ export function fakeTables(): FakeTables {
       single: () => ((one = true), chain),
       maybeSingle: () => ((one = true), chain),
       then: (resolve: (r: Reply) => unknown, reject?: (e: unknown) => unknown) => {
+        const elsewhere = state.before.get(name);
+        state.before.delete(name);
+        elsewhere?.();
         const reply = run();
         const data = one && Array.isArray(reply.data) ? (reply.data[0] ?? null) : reply.data;
         return Promise.resolve({ ...reply, data }).then(resolve, reject);
