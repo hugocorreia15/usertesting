@@ -87,6 +87,7 @@ const TEMPLATE_CHILDREN = [
   "template_questions",
   "template_participant_fields",
   "template_error_types",
+  "custom_instruments",
 ];
 
 let failures = 0;
