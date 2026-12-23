@@ -312,7 +312,7 @@ export const copy = {
           },
           {
             heading: "The instructor answers a session",
-            body: "An owner comments on a finished session and can give a decision. The team reads it once they submit their own notes on the session.",
+            body: "Owners comment on a finished session and can give a decision. The team reads it once they submit their own reflection, shown in the next chapter.",
           },
         ],
       },
