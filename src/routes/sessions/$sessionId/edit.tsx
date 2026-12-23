@@ -35,6 +35,7 @@ import type { TaskQuestion, TaskQuestionAnswer } from "@/types";
 import { participantName } from "@/lib/participant-name";
 import { useSubmitInstrumentAnswers } from "@/hooks/use-participant-sessions";
 import { InstrumentForm } from "@/components/live/instrument-form";
+import { customIdOf } from "@/lib/custom-instruments";
 import type { InstrumentDef } from "@/lib/instruments";
 import { administeredDefs, defAnswered, submitFailure, type SubmitFailure } from "@/lib/questionnaires";
 
@@ -85,7 +86,8 @@ function SessionEditPage() {
       });
       toast.success("Answers saved");
     } catch (e) {
-      toast.error(NOT_SAVED[submitFailure(e)]);
+      // Only an own questionnaire can be changed or removed.
+      toast.error(NOT_SAVED[customIdOf(def.key) ? submitFailure(e) : "failed"]);
     }
   };
 

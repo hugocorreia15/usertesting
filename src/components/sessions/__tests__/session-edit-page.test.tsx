@@ -446,6 +446,17 @@ describe("the questionnaires the evaluator wrote", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it("says of UEQ-S what it always said, whatever the reason", async () => {
+    give([]);
+    server.session.templates = { name: "Ticket app", instruments: ["ueq_s"] };
+    await show();
+    screen.getAllByRole("button", { name: "Rating 4 of 7" }).forEach((b) => fireEvent.click(b));
+    server.insertError = { code: "23503", message: "violates foreign key constraint" };
+    await submit();
+    expect(server.inserts[0][0]).toEqual({ session_id: "s", instrument: "ueq_s", item_number: 1, score: 4 });
+    expect(toast.error).toHaveBeenCalledWith("Not saved. Reload the page: the participant may have answered meanwhile.");
+  });
+
   const reworded = {
     ...confidence, revision: 5,
     items: confidence.items.map((i) => (i.number === 1 ? { ...i, text: "I found my ticket at once." } : i)),

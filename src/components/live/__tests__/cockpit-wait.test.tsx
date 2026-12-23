@@ -125,7 +125,7 @@ describe("the cockpit after the last task", () => {
     expect(waiting()).toBe(true);
     // Written while the participant, who is never asked it, answers SUS.
     (world.session.templates as Record<string, unknown>).custom_instruments = [confidence];
-    world.session.sus_answers = [{ question_number: 1, score: 4 }];
+    world.session.sus_answers = Array.from({ length: 10 }, (_, i) => ({ question_number: i + 1, score: 4 }));
     await pass(10_000);
     expect(waiting()).toBe(true);
     expect(navigate).not.toHaveBeenCalled();
