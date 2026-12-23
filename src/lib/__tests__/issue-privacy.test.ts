@@ -345,43 +345,74 @@ describe("redactPersonal", () => {
     expect(redactPersonal(`${written} left`, [person])).toEqual({ text: "[name removed] left", removed: 1 });
   });
 
-  it("stays fast on long input", () => {
-    const n = 100_000;
-    const inputs = [
-      "a".repeat(n),
-      "a@".repeat(n / 2),
-      `a@${"a".repeat(n)}`,
-      `a@${".".repeat(n)} `,
-      "1-".repeat(n / 2),
-      "12345678 x ".repeat(n / 10),
-      "http".repeat(n / 4),
-      "Inês Duart ".repeat(n / 10),
-      "1".repeat(n),
-      "1   ".repeat(n / 4),
-      "(".repeat(n),
-      "www.".repeat(n / 4),
-      `https://${")".repeat(n)}`,
-      `a@b.c${".)".repeat(n / 2)}`,
-      "2026-12-22 ".repeat(n / 10),
-      "é\u0301".repeat(n / 2),
-      "a.".repeat(n / 2),
-      "a-".repeat(n / 2),
-      `${"ab.".repeat(n / 3)}/`,
-      "a@b,".repeat(n / 4),
-      "ß æ ".repeat(n / 4),
-      "a1".repeat(n / 2),
-      "a+".repeat(n / 2),
-      "a:/".repeat(n / 3),
-      "22/12/26 ".repeat(n / 9),
-      "22/12/26 - ".repeat(n / 11),
-      "1 / ".repeat(n / 4),
-      "\u200b".repeat(n),
-      " ".repeat(n),
-    ];
+  // Linear work grows with the input, quadratic work with its square. Seconds say
+  // more about how busy the machine is, so only the growth is held to a limit.
+  const SHORT = 4_000;
+  const TIMES = 8;
+  const LIMIT = 24; // Linear is about 8, quadratic about 64.
+
+  const milliseconds = (run: () => void) => {
     const started = performance.now();
-    for (const input of inputs) redactPersonal(input, people);
-    noMentions("@".repeat(n));
-    expect(performance.now() - started).toBeLessThan(2000);
+    run();
+    return performance.now() - started;
+  };
+
+  /** How many times longer `work` takes on an input 8 times as long: the best of a few tries, since a pause only adds. */
+  const growth = (work: (input: string) => void, make: (n: number) => string) => {
+    const [short, long] = [make(SHORT), make(SHORT * TIMES)];
+    // Under a quarter of a millisecond the clock and the first run weigh more than the work.
+    let base = Infinity;
+    for (let i = 0; i < 5; i++) base = Math.min(base, milliseconds(() => work(short)));
+    base = Math.max(base, 0.25);
+    let best = Infinity;
+    for (let i = 0; i < 6 && best / base >= LIMIT; i++) best = Math.min(best, milliseconds(() => work(long)));
+    return best / base;
+  };
+
+  const redact = (input: string) => void redactPersonal(input, people);
+
+  it.each<[string, (n: number) => string]>([
+    [String.raw`"a".repeat(n)`, (n) => "a".repeat(n)],
+    [String.raw`"a@".repeat(n / 2)`, (n) => "a@".repeat(n / 2)],
+    [String.raw`'a@{"a".repeat(n)}'`, (n) => `a@${"a".repeat(n)}`],
+    [String.raw`'a@{".".repeat(n)} '`, (n) => `a@${".".repeat(n)} `],
+    [String.raw`"1-".repeat(n / 2)`, (n) => "1-".repeat(n / 2)],
+    [String.raw`"12345678 x ".repeat(n / 10)`, (n) => "12345678 x ".repeat(n / 10)],
+    [String.raw`"http".repeat(n / 4)`, (n) => "http".repeat(n / 4)],
+    [String.raw`"Inês Duart ".repeat(n / 10)`, (n) => "Inês Duart ".repeat(n / 10)],
+    [String.raw`"1".repeat(n)`, (n) => "1".repeat(n)],
+    [String.raw`"1   ".repeat(n / 4)`, (n) => "1   ".repeat(n / 4)],
+    [String.raw`"(".repeat(n)`, (n) => "(".repeat(n)],
+    [String.raw`"www.".repeat(n / 4)`, (n) => "www.".repeat(n / 4)],
+    [String.raw`'https://{")".repeat(n)}'`, (n) => `https://${")".repeat(n)}`],
+    [String.raw`'a@b.c{".)".repeat(n / 2)}'`, (n) => `a@b.c${".)".repeat(n / 2)}`],
+    [String.raw`"2026-12-22 ".repeat(n / 10)`, (n) => "2026-12-22 ".repeat(n / 10)],
+    [String.raw`"é\u0301".repeat(n / 2)`, (n) => "é\u0301".repeat(n / 2)],
+    [String.raw`"a.".repeat(n / 2)`, (n) => "a.".repeat(n / 2)],
+    [String.raw`"a-".repeat(n / 2)`, (n) => "a-".repeat(n / 2)],
+    [String.raw`'{"ab.".repeat(n / 3)}/'`, (n) => `${"ab.".repeat(n / 3)}/`],
+    [String.raw`"a@b,".repeat(n / 4)`, (n) => "a@b,".repeat(n / 4)],
+    [String.raw`"ß æ ".repeat(n / 4)`, (n) => "ß æ ".repeat(n / 4)],
+    [String.raw`"a1".repeat(n / 2)`, (n) => "a1".repeat(n / 2)],
+    [String.raw`"a+".repeat(n / 2)`, (n) => "a+".repeat(n / 2)],
+    [String.raw`"a:/".repeat(n / 3)`, (n) => "a:/".repeat(n / 3)],
+    [String.raw`"22/12/26 ".repeat(n / 9)`, (n) => "22/12/26 ".repeat(n / 9)],
+    [String.raw`"22/12/26 - ".repeat(n / 11)`, (n) => "22/12/26 - ".repeat(n / 11)],
+    [String.raw`"1 / ".repeat(n / 4)`, (n) => "1 / ".repeat(n / 4)],
+    [String.raw`"\u200b".repeat(n)`, (n) => "\u200b".repeat(n)],
+    [String.raw`" ".repeat(n)`, (n) => " ".repeat(n)],
+  ])("takes time in step with the length of %s", (_, make) => {
+    expect(growth(redact, make)).toBeLessThan(LIMIT);
+  }, 60_000);
+
+  it("takes time in step with the length of a run of handles", () => {
+    expect(growth(noMentions, (n) => "@".repeat(n))).toBeLessThan(LIMIT);
+  }, 60_000);
+
+  // The search for an address without the check that keeps it from starting again at every letter.
+  it("would notice a search that is quadratic", () => {
+    const slow = (input: string) => void input.replace(/[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+/gu, "");
+    expect(growth(slow, (n) => "a".repeat(n))).toBeGreaterThan(LIMIT);
   }, 60_000);
 });
 
