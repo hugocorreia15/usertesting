@@ -9,6 +9,7 @@ import {
   beatStart,
   CHAPTER_PART,
   chapterStartSeconds,
+  youtubeTimestamps,
 } from "../../../video/src/chapters";
 import { checkFrames } from "../../../video/src/checks";
 import {
@@ -107,5 +108,42 @@ describe("walkthrough timing", () => {
       expect(f.frame).toBeLessThan(TUTORIAL_DURATION);
     }
     expect(frames.map((f) => f.frame)).toEqual([...frames.map((f) => f.frame)].sort((a, b) => a - b));
+  });
+});
+
+describe("walkthrough publishing text", () => {
+  const read = (file: string) => readFileSync(resolve(__dirname, "../../..", file), "utf8");
+
+  it("gives YouTube chapters of at least ten seconds, from 0:00", () => {
+    const lines = youtubeTimestamps().split("\n");
+    expect(lines[0]).toBe("0:00 Introduction");
+    expect(lines).toHaveLength(TUTORIAL_CHAPTERS.length + 1);
+    const at = lines.map((line) => {
+      const [, m, s] = line.match(/^(\d+):([0-5]\d) \S/) ?? [];
+      return Number(m) * 60 + Number(s);
+    });
+    const ends = [...at.slice(1), TUTORIAL_DURATION / FPS];
+    ends.forEach((end, i) => expect(end - at[i], lines[i]).toBeGreaterThanOrEqual(10));
+  });
+
+  it("prints in UPLOAD.md exactly the chapters the timeline has", () => {
+    expect(read("video/UPLOAD.md")).toContain(`\n\n${youtubeTimestamps()}\n\n`);
+  });
+
+  it("keeps colons and dashes out of the description's sentences", () => {
+    const blocks = read("video/UPLOAD.md").split(/^```.*$/m);
+    const description = blocks.find((block) => block.includes("0:00 Introduction")) ?? "";
+    const sentences = description
+      .split("\n")
+      .filter((line) => line && !/^\d+:\d\d /.test(line) && !line.includes("https://"));
+    expect(sentences).not.toHaveLength(0);
+    for (const line of sentences) expect(line).not.toMatch(/[\u2014\u2013:]/);
+  });
+
+  it("says on the help page how long the video is", () => {
+    const MINUTES: Record<number, string> = { 8: "eight", 9: "nine", 10: "ten" };
+    expect(read("src/routes/help/index.tsx")).toContain(
+      `${MINUTES[Math.round(TUTORIAL_DURATION / FPS / 60)]}-minute`,
+    );
   });
 });

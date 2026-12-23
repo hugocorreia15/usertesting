@@ -56,3 +56,18 @@ export function chapterStartSeconds(): { key: ChapterKey; at: number }[] {
   const starts = tutorialStarts();
   return TUTORIAL_CHAPTERS.map(({ key }) => ({ key, at: Math.floor(starts[key] / FPS) }));
 }
+
+const timestamp = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+/**
+ * The chapter list of the video's YouTube description, one `m:ss Title` a line.
+ * YouTube wants the first at 0:00 and each at least ten seconds long, so the
+ * short outro has no line of its own.
+ */
+export function youtubeTimestamps(): string {
+  const chapters = chapterStartSeconds().map(
+    ({ key, at }) => `${timestamp(at)} ${copy.tutorial.chapters[key].title}`,
+  );
+  return [`${timestamp(0)} Introduction`, ...chapters].join("\n");
+}
