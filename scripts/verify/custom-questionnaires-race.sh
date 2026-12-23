@@ -52,10 +52,12 @@ questionnaire() {
              'subscale', NULL, 'low_anchor', NULL, 'high_anchor', NULL) ORDER BY i)
       FROM generate_series(1, 4) AS i RETURNING id"
 }
+# Where a questionnaire's revision starts is chance.
+revision() { sql -c "SELECT revision FROM custom_instruments WHERE id = '$1'"; }
 answers() {
   echo "INSERT INTO instrument_answers
       (session_id, instrument, item_number, score, custom_instrument_id, custom_revision)
-    SELECT '$SESSION', 'custom:$1', i, 3, '$1', 1 FROM generate_series(1, 4) AS i"
+    SELECT '$SESSION', 'custom:$1', i, 3, '$1', $START FROM generate_series(1, 4) AS i"
 }
 rewording() { echo "UPDATE custom_instruments SET name = 'ZZ race, reworded' WHERE id = '$1'"; }
 
@@ -94,21 +96,23 @@ verdict() {
     failed=1
   fi
   echo "$outcome  $1"
-  echo "      waited ${WAITED} ms; answers|revision $3, wanted $4; said: ${SAID%%$'\n'*}"
+  echo "      waited ${WAITED} ms; answers|edits $3, wanted $4; said: ${SAID%%$'\n'*}"
 }
 state() {
-  sql -c "SELECT (SELECT count(*) FROM instrument_answers WHERE custom_instrument_id = c.id), c.revision
+  sql -c "SELECT (SELECT count(*) FROM instrument_answers WHERE custom_instrument_id = c.id), c.revision - $START
             FROM custom_instruments c WHERE c.id = '$1'"
 }
 
 Q=$(questionnaire)
+START=$(revision "$Q")
 race "$(answers "$Q")" "$(rewording "$Q")"
 verdict "a change waits for the answers under way, and is refused" \
-  'Somebody has just answered "ZZ race"' "$(state "$Q")" "4|1"
+  'Somebody has just answered "ZZ race"' "$(state "$Q")" "4|0"
 
 Q=$(questionnaire)
+START=$(revision "$Q")
 race "$(rewording "$Q")" "$(answers "$Q")"
 verdict "answers wait for the change under way, and are refused" \
-  'questionnaire changed' "$(state "$Q")" "0|2"
+  'questionnaire changed' "$(state "$Q")" "0|1"
 
 exit "$failed"

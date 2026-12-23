@@ -69,6 +69,11 @@ BEGIN
             p_item, p_score, p_questionnaire, p_revision);
 END $fn$;
 
+-- The revision as it is stored. Where it starts is chance, so no check names it.
+CREATE FUNCTION pg_temp.rev(p_id uuid) RETURNS int LANGUAGE sql AS $fn$
+  SELECT revision FROM custom_instruments WHERE id = p_id;
+$fn$;
+
 -- What became of a statement: 'rows=n', the constraint that refused it, or the
 -- message.
 CREATE FUNCTION pg_temp.attempt(p_sql text) RETURNS text LANGUAGE plpgsql AS $fn$
@@ -133,6 +138,11 @@ BEGIN
   END LOOP;
   INSERT INTO _fx SELECT 'code', join_code FROM test_sessions WHERE id = pg_temp.fx('s3')::uuid;
 
+  -- And an open invitation to it.
+  INSERT INTO _fx VALUES ('invite', 'zzcq' || substr(md5(random()::text), 1, 10));
+  INSERT INTO session_invitations (template_id, user_id, code, evaluator_name, selected_task_ids)
+    VALUES (v_tpl, v_a, pg_temp.fx('invite'), 'ZZ evaluator', '{}');
+
   -- Sent with revision 7, which is not for a client to choose.
   INSERT INTO _fx VALUES
     ('main',  pg_temp.make(gen_random_uuid(), v_tpl, pg_temp.items(4), p_revision => 7)::text),
@@ -146,13 +156,15 @@ DO $checks$
 DECLARE
   v_tpl uuid; v_class uuid; v_main uuid; v_draft uuid; v_gone uuid; v_other uuid; v_new uuid;
   v_s1 uuid; v_s2 uuid; two jsonb := pg_temp.items(2);
-  got text[]; r record; v_items jsonb; v_set text; v_n bigint; v_rows int; v_txt text;
+  got text[]; r record; v_items jsonb; v_set text; v_n bigint; v_rows int;
+  v_rev int; v_draft_rev int; v_new_rev int; v_back uuid := gen_random_uuid();
 BEGIN
   IF pg_temp.fx('B') IS NULL THEN RETURN; END IF;
   v_tpl := pg_temp.fx('tpl');     v_class := pg_temp.fx('class');
   v_main := pg_temp.fx('main');   v_draft := pg_temp.fx('draft');
   v_gone := pg_temp.fx('gone');   v_other := pg_temp.fx('other');
   v_s1 := pg_temp.fx('s1');       v_s2 := pg_temp.fx('s2');
+  v_rev := pg_temp.rev(v_main);
 
   -- ── 1 to 3. what is not a questionnaire ───────────────────
   got := '{}';
@@ -193,7 +205,7 @@ BEGIN
     array_fill('custom_instruments_items_valid'::text, ARRAY[15]));
 
   -- ── 4. what is one ────────────────────────────────────────
-  SELECT ARRAY[(archived_at IS NULL)::text, revision::text] INTO got
+  SELECT ARRAY[(archived_at IS NULL)::text, (revision <> 7 AND revision BETWEEN 1 AND 2000000000)::text] INTO got
     FROM custom_instruments WHERE id = v_main;
   -- The limits themselves, taken away again.
   v_items := jsonb_set(jsonb_set(pg_temp.items(50), '{0,text}', to_jsonb(repeat('x', 300))),
@@ -204,37 +216,37 @@ BEGIN
   END LOOP;
   DELETE FROM custom_instruments WHERE template_id = v_class AND id <> v_other;
   GET DIAGNOSTICS v_rows = ROW_COUNT;
-  PERFORM pg_temp.expect(4, 'a valid one is stored, active and at revision 1; so are the limits',
-    got || v_rows::text, ARRAY['true', '1', 'rows=1', 'rows=1', 'rows=1', '3']);
+  PERFORM pg_temp.expect(4, 'a valid one is stored, active and with a revision of its own; so are the limits',
+    got || v_rows::text, ARRAY['true', 'true', 'rows=1', 'rows=1', 'rows=1', '3']);
 
   -- ── 5 to 8. answers ───────────────────────────────────────
   got := '{}';
   FOR i IN 1..4 LOOP
-    got := got || pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, %s, %s, 1)', v_s1, v_main, i, i + 1));
+    got := got || pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, %s, %s, %s)', v_s1, v_main, i, i + 1, v_rev));
   END LOOP;
-  got := got || pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 1, 1)', v_s2, v_main));
+  got := got || pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 1, %s)', v_s2, v_main, v_rev));
   SELECT count(*) INTO v_n FROM instrument_answers
-   WHERE custom_instrument_id = v_main AND instrument = 'custom:' || v_main AND custom_revision = 1;
+   WHERE custom_instrument_id = v_main AND instrument = 'custom:' || v_main AND custom_revision = v_rev;
   PERFORM pg_temp.expect(5, 'answers to it are stored', got || v_n::text,
     ARRAY['rows=1', 'rows=1', 'rows=1', 'rows=1', 'rows=1', '5']);
 
   PERFORM pg_temp.expect(6, 'the key has to name the same questionnaire, and the revision has to be there', ARRAY[
-      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 3, 1, %L)', v_s2, v_main, 'custom:' || v_draft)),
+      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 3, %s, %L)', v_s2, v_main, v_rev, 'custom:' || v_draft)),
       pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 3, NULL)', v_s2, v_main))],
     array_fill('instrument_answers_instrument_kind'::text, ARRAY[2]));
 
   PERFORM pg_temp.expect(7, 'a score off the scale or not whole, and an item that is not there', ARRAY[
-      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 6, 1)', v_s2, v_main)),
-      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 0, 1)', v_s2, v_main)),
-      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 2.5, 1)', v_s2, v_main)),
-      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, ''NaN'', 1)', v_s2, v_main)),
-      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 5, 3, 1)', v_s2, v_main)),
-      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 0, 3, 1)', v_s2, v_main))],
+      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 6, %s)', v_s2, v_main, v_rev)),
+      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 0, %s)', v_s2, v_main, v_rev)),
+      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 2.5, %s)', v_s2, v_main, v_rev)),
+      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, ''NaN'', %s)', v_s2, v_main, v_rev)),
+      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 5, 3, %s)', v_s2, v_main, v_rev)),
+      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 0, 3, %s)', v_s2, v_main, v_rev))],
     array_fill('score not on the scale'::text, ARRAY[4])
       || array_fill('no such item'::text, ARRAY[2]));
 
   PERFORM pg_temp.expect(8, 'the questionnaire of another template is refused',
-    ARRAY[pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 3, 1)', v_s2, v_other))],
+    ARRAY[pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 3, %s)', v_s2, v_other, pg_temp.rev(v_other)))],
     ARRAY['questionnaire of another template']);
 
   -- ── 9 to 13. frozen once answered ─────────────────────────
@@ -242,30 +254,30 @@ BEGIN
   FOREACH v_set IN ARRAY ARRAY[
     'items = pg_temp.items(3)', 'name = ''ZZ reworded''', 'instructions = ''ZZ''',
     'source = ''ZZ''', 'language = ''pt''', 'scale_min = 0', 'scale_max = 6',
-    'low_anchor = ''ZZ''', 'high_anchor = ''ZZ''', 'scoring = ''sum''',
-    format('template_id = %L', v_class)
+    'low_anchor = ''ZZ''', 'high_anchor = ''ZZ''', 'scoring = ''sum'''
   ] LOOP
     got := got || pg_temp.attempt(format('UPDATE custom_instruments SET %s WHERE id = %L', v_set, v_main));
   END LOOP;
-  PERFORM pg_temp.expect(9, 'an answered one keeps its wording and scoring, all 11 columns', got,
-    array_fill('Somebody has just answered "ZZ paying for a ticket". Save again to keep your change as a new version.'::text, ARRAY[11]));
+  PERFORM pg_temp.expect(9, 'an answered one keeps its wording and scoring, all 10 columns', got,
+    array_fill('Somebody has just answered "ZZ paying for a ticket". Save again to keep your change as a new version.'::text, ARRAY[10]));
 
   v_new := pg_temp.make(gen_random_uuid(), v_tpl, pg_temp.items(4), p_sort => 1);
-  INSERT INTO _fx VALUES ('new', v_new::text);
+  v_new_rev := pg_temp.rev(v_new);
+  INSERT INTO _fx VALUES ('new', v_new::text), ('new_rev', v_new_rev::text);
   got := ARRAY[
     pg_temp.attempt(format('UPDATE custom_instruments SET sort_order = 5 WHERE id = %L', v_main)),
     pg_temp.attempt(format('UPDATE custom_instruments SET archived_at = now(), superseded_by = %L WHERE id = %L', v_new, v_main))];
-  SELECT got || ARRAY[sort_order::text, (archived_at IS NOT NULL AND superseded_by = v_new)::text, revision::text]
+  SELECT got || ARRAY[sort_order::text, (archived_at IS NOT NULL AND superseded_by = v_new)::text, (revision = v_rev)::text]
     INTO got FROM custom_instruments WHERE id = v_main;
   PERFORM pg_temp.expect(10, 'it can still be moved, and archived for a new version', got,
-    ARRAY['rows=1', 'rows=1', '5', 'true', '1']);
+    ARRAY['rows=1', 'rows=1', '5', 'true', 'true']);
 
   got := ARRAY[pg_temp.attempt(format(
     'UPDATE custom_instruments SET template_id = template_id, name = name || '''', instructions = NULL,
             source = NULL, language = ''en'', scale_min = 1, scale_max = 5, low_anchor = ''Strongly disagree'',
             high_anchor = ''Strongly agree'', scoring = ''mean'', items = pg_temp.items(4) WHERE id = %L', v_main))];
-  SELECT got || revision::text INTO got FROM custom_instruments WHERE id = v_main;
-  PERFORM pg_temp.expect(11, 'saving it as it is changes nothing', got, ARRAY['rows=1', '1']);
+  SELECT got || (revision = v_rev)::text INTO got FROM custom_instruments WHERE id = v_main;
+  PERFORM pg_temp.expect(11, 'saving it as it is changes nothing', got, ARRAY['rows=1', 'true']);
 
   got := ARRAY[pg_temp.attempt(format('UPDATE custom_instruments SET items = pg_temp.items(3) WHERE id = %L', v_gone))];
   SELECT got || jsonb_array_length(items)::text INTO got FROM custom_instruments WHERE id = v_gone;
@@ -296,10 +308,20 @@ BEGIN
   SELECT ARRAY[review_status] INTO got FROM templates WHERE id = v_class;
   PERFORM pg_temp.make(gen_random_uuid(), v_class, pg_temp.items(2));
   SELECT got || review_status INTO got FROM templates WHERE id = v_class;
-  PERFORM pg_temp.expect(16, 'adding one takes the approval away', got, ARRAY['approved', 'draft']);
+  FOREACH v_set IN ARRAY ARRAY[
+    'UPDATE custom_instruments SET name = ''ZZ reworded'' WHERE template_id = %L AND id <> %L',
+    'DELETE FROM custom_instruments WHERE template_id = %L AND id <> %L'
+  ] LOOP
+    PERFORM review_template(v_class, 'approved', 'ok');
+    SELECT got || review_status INTO got FROM templates WHERE id = v_class;
+    got := got || pg_temp.attempt(format(v_set, v_class, v_other));
+    SELECT got || review_status INTO got FROM templates WHERE id = v_class;
+  END LOOP;
+  PERFORM pg_temp.expect(16, 'adding, changing or removing one takes the approval away', got,
+    ARRAY['approved', 'draft', 'approved', 'rows=1', 'draft', 'approved', 'rows=1', 'draft']);
 
   -- ── 22. twice ─────────────────────────────────────────────
-  got := ARRAY[pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 5, 1)', v_s1, v_main))];
+  got := ARRAY[pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 5, %s)', v_s1, v_main, v_rev))];
   SELECT got || score::text INTO got FROM instrument_answers
    WHERE session_id = v_s1 AND custom_instrument_id = v_main AND item_number = 1;
   -- The unique constraint: SQLSTATE 23505.
@@ -307,15 +329,16 @@ BEGIN
     ARRAY['instrument_answers_session_id_instrument_item_number_key', '2']);
 
   -- ── 23 and 24. the revision ───────────────────────────────
+  v_draft_rev := pg_temp.rev(v_draft);
   UPDATE custom_instruments SET name = 'ZZ paying, reworded' WHERE id = v_draft;
-  SELECT ARRAY[revision::text] INTO got FROM custom_instruments WHERE id = v_draft;
+  SELECT ARRAY[(revision - v_draft_rev)::text] INTO got FROM custom_instruments WHERE id = v_draft;
   UPDATE custom_instruments SET revision = 9 WHERE id = v_draft;
-  SELECT got || revision::text INTO got FROM custom_instruments WHERE id = v_draft;
-  PERFORM pg_temp.expect(23, 'new wording raises the revision, and nobody writes it', got, ARRAY['2', '2']);
+  SELECT got || (revision - v_draft_rev)::text INTO got FROM custom_instruments WHERE id = v_draft;
+  PERFORM pg_temp.expect(23, 'new wording raises the revision by one, and nobody writes it', got, ARRAY['1', '1']);
 
   PERFORM pg_temp.expect(24, 'an answer to the wording before is refused', ARRAY[
-      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 3, 1)', v_s1, v_draft)),
-      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 3, 2)', v_s1, v_draft))],
+      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 3, %s)', v_s1, v_draft, v_draft_rev)),
+      pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 3, %s)', v_s1, v_draft, v_draft_rev + 1))],
     ARRAY['questionnaire changed', 'rows=1']);
 
   -- ── 25 and 26. removed, and archived ──────────────────────
@@ -325,7 +348,7 @@ BEGIN
     ARRAY['rows=1', 'questionnaire removed']);
 
   PERFORM pg_temp.expect(26, 'an archived one takes the answer of whoever was reading it',
-    ARRAY[pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 4, 1)', v_s2, v_main))],
+    ARRAY[pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 4, %s)', v_s2, v_main, v_rev))],
     ARRAY['rows=1']);
 
   -- ── 17. what a reviewer gets, after all of the above ──────
@@ -335,6 +358,86 @@ BEGIN
   INSERT INTO _result VALUES (17, 'the protocol holds the active ones, in their order',
     CASE WHEN got = ARRAY[v_new::text, v_draft::text] THEN 'PASS' ELSE 'FAIL' END,
     'ids=' || COALESCE(array_length(got, 1), 0));
+
+  -- ── 28. deleted, and put back under its old id ────────────
+  -- Somebody may still have the first wording on the screen.
+  PERFORM pg_temp.make(v_back, v_tpl, pg_temp.items(2));
+  v_n := pg_temp.rev(v_back);
+  DELETE FROM custom_instruments WHERE id = v_back;
+  PERFORM pg_temp.make(v_back, v_tpl, pg_temp.items(3));
+  PERFORM pg_temp.expect(28, 'put back under its old id, it takes no answer to the wording before',
+    ARRAY[pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 3, %s)', v_s1, v_back, v_n))],
+    ARRAY['questionnaire changed']);
+
+  -- ── 29. its id and its template are for good ──────────────
+  -- The first four on one without answers, the next two on one with answers.
+  -- The last deletes an answered one and puts another under its id in a single
+  -- statement, which the foreign key allows: at the end of it the id is there.
+  v_back := pg_temp.make(gen_random_uuid(), v_tpl, pg_temp.items(2));
+  got := '{}';
+  FOREACH v_set IN ARRAY ARRAY[
+    format('id = id, template_id = %L WHERE id = %L', v_tpl, v_back),
+    format('name = ''ZZ reworded'', template_id = %L WHERE id = %L', v_tpl, v_back),
+    format('id = gen_random_uuid() WHERE id = %L', v_back),
+    format('template_id = %L WHERE id = %L', v_class, v_back),
+    format('id = gen_random_uuid() WHERE id = %L', v_main),
+    format('template_id = %L WHERE id = %L', v_class, v_main)
+  ] LOOP
+    got := got || pg_temp.attempt('UPDATE custom_instruments SET ' || v_set);
+  END LOOP;
+  got := got || pg_temp.attempt(format(
+    'WITH gone AS (DELETE FROM custom_instruments WHERE id = %L RETURNING id)
+     SELECT pg_temp.make(id, %L, pg_temp.items(4)) FROM gone', v_main, v_tpl));
+  PERFORM pg_temp.expect(29, 'its id and its template cannot change, nor its id be given to another', got,
+    ARRAY['rows=1', 'rows=1']
+      || array_fill('a questionnaire keeps its id and its template'::text, ARRAY[4])
+      || ARRAY['this questionnaire id already has answers']);
+
+  -- ── 30. an answer stays where it was given ────────────────
+  got := ARRAY[pg_temp.attempt(format(
+    'INSERT INTO instrument_answers (session_id, instrument, item_number, score) VALUES (%L, ''ueq_s'', 1, 3)', v_s2))];
+  FOREACH v_set IN ARRAY ARRAY[
+    format('custom_instrument_id = %L, instrument = %L, custom_revision = %s WHERE session_id = %L AND custom_instrument_id = %L',
+           v_new, 'custom:' || v_new, v_new_rev, v_s1, v_draft),
+    format('custom_instrument_id = NULL, instrument = ''ueq_s'', custom_revision = NULL WHERE session_id = %L AND custom_instrument_id = %L',
+           v_s1, v_draft),
+    format('custom_instrument_id = %L, instrument = %L, custom_revision = %s WHERE session_id = %L AND instrument = ''ueq_s''',
+           v_new, 'custom:' || v_new, v_new_rev, v_s2),
+    format('score = 4 WHERE session_id = %L AND custom_instrument_id = %L', v_s1, v_draft),
+    format('score = 99 WHERE session_id = %L AND custom_instrument_id = %L', v_s1, v_draft)
+  ] LOOP
+    got := got || pg_temp.attempt('UPDATE instrument_answers SET ' || v_set);
+  END LOOP;
+  PERFORM pg_temp.expect(30, 'an answer cannot move to another questionnaire; its score changes, on the scale', got,
+    ARRAY['rows=1'] || array_fill('an answer stays with its questionnaire'::text, ARRAY[3])
+      || ARRAY['rows=1', 'score not on the scale']);
+
+  -- ── 31 and 32. rights nothing above would show ────────────
+  SELECT array_agg(f.name || ' ' || f.who ORDER BY f.name, f.who) INTO got
+    FROM (SELECT p.oid::regproc::text AS name, w.who
+            FROM pg_proc p CROSS JOIN (VALUES ('anon'), ('authenticated')) AS w(who)
+           WHERE p.pronamespace = 'public'::regnamespace
+             AND p.proname IN ('template_protocol_snapshot', 'template_answer_counts',
+                               'custom_instrument_items_valid', 'guard_custom_instrument',
+                               'check_custom_instrument_answer')
+             AND has_function_privilege(w.who, p.oid, 'EXECUTE')) f;
+  PERFORM pg_temp.expect(31, 'nobody calls the snapshot, and without an account nobody calls the counts', got,
+    ARRAY['custom_instrument_items_valid authenticated', 'template_answer_counts authenticated']);
+
+  -- Read from the catalog, because two holes would not show in 20 and 34. A
+  -- looser WITH CHECK on the update: no questionnaire changes template (29). And
+  -- a looser USING on the update or the delete: a statement that names its rows
+  -- needs the right to read them too, and one that names none is not for a
+  -- script that runs next to real studies.
+  SELECT array_agg(concat_ws(' | ', cmd, array_to_string(roles, ','), qual, with_check)
+                   ORDER BY cmd, array_to_string(roles, ',')) INTO got
+    FROM pg_policies WHERE schemaname = 'public' AND tablename = 'custom_instruments';
+  PERFORM pg_temp.expect(32, 'the policies are these five and ask what they should', got, ARRAY[
+    'DELETE | authenticated | can_use_template(template_id)',
+    'INSERT | authenticated | can_use_template(template_id)',
+    'SELECT | anon,authenticated | anon_can_read_template(template_id)',
+    'SELECT | authenticated | can_run_template(template_id)',
+    'UPDATE | authenticated | can_use_template(template_id) | can_use_template(template_id)']);
 END $checks$;
 
 -- ── as a participant, with a join code ──────────────────────
@@ -353,10 +456,10 @@ BEGIN
   SELECT ARRAY[(count(*) FILTER (WHERE id IN (v_new, v_main)))::text,
                (count(*) FILTER (WHERE id = pg_temp.fx('other')::uuid))::text]
     INTO got FROM custom_instruments;
-  got := got || pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 3, 1)', v_s3, v_new));
+  got := got || pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 1, 3, %s)', v_s3, v_new, pg_temp.fx('new_rev')));
   PERFORM set_config('request.headers', '{"x-join-code": "zz-not-a-code"}', true);
   SELECT got || count(*)::text INTO got FROM custom_instruments;
-  got := got || pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 3, 1)', v_s3, v_new));
+  got := got || pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 3, %s)', v_s3, v_new, pg_temp.fx('new_rev')));
   PERFORM pg_temp.expect(18, 'the join code opens the questionnaires and the answers; a wrong one does not', got,
     ARRAY['2', '0', 'rows=1', '0',
           'new row violates row-level security policy for table "instrument_answers"']);
@@ -371,6 +474,15 @@ BEGIN
   PERFORM pg_temp.expect(19, 'a participant changes no answer and no questionnaire', got,
     ARRAY['rows=0', 'rows=0', 'permission denied for table custom_instruments',
           'permission denied for table custom_instruments']);
+
+  -- ── 33. somebody invited, who has no session yet ──────────
+  PERFORM set_config('request.headers', json_build_object('x-invite-code', pg_temp.fx('invite'))::text, true);
+  SELECT ARRAY[(count(*) FILTER (WHERE id IN (v_new, v_main)))::text,
+               (count(*) FILTER (WHERE id = pg_temp.fx('other')::uuid))::text]
+    INTO got FROM custom_instruments;
+  got := got || pg_temp.attempt(format('SELECT pg_temp.answer(%L, %L, 2, 3, %s)', v_s3, v_new, pg_temp.fx('new_rev')));
+  PERFORM pg_temp.expect(33, 'an invitation opens the questionnaires, and no answers', got,
+    ARRAY['2', '0', 'new row violates row-level security policy for table "instrument_answers"']);
 END $anon$;
 
 -- ── as B, a stranger to the private template ────────────────
@@ -385,6 +497,15 @@ BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', pg_temp.fx('B'))::text, true);
   SELECT ARRAY[count(*)::text] INTO got FROM custom_instruments WHERE template_id = pg_temp.fx('tpl')::uuid;
   INSERT INTO _fx VALUES ('seen_private', got[1]);
+
+  -- ── 34. and cannot write what is closed ───────────────────
+  got := ARRAY[
+    pg_temp.attempt(format('SELECT pg_temp.make(gen_random_uuid(), %L, pg_temp.items(2))', pg_temp.fx('tpl'))),
+    pg_temp.attempt(format('UPDATE custom_instruments SET sort_order = 9 WHERE id = %L', pg_temp.fx('new'))),
+    pg_temp.attempt(format('DELETE FROM custom_instruments WHERE id = %L', pg_temp.fx('new')))];
+  PERFORM pg_temp.expect(34, 'a stranger adds, changes and removes nothing in a private template', got,
+    ARRAY['new row violates row-level security policy for table "custom_instruments"',
+          'rows=0', 'rows=0']);
 END $private$;
 
 RESET ROLE;
@@ -444,9 +565,9 @@ BEGIN
     got := got
       || pg_temp.attempt(format('SELECT pg_temp.make(%L, %L, pg_temp.items(2))', v_id, v_class))
       || pg_temp.attempt(format('UPDATE custom_instruments SET items = pg_temp.items(3) WHERE id = %L', v_id));
-    SELECT got || revision::text INTO got FROM custom_instruments WHERE id = v_id;
+    SELECT got || jsonb_array_length(items)::text INTO got FROM custom_instruments WHERE id = v_id;
     got := got || pg_temp.attempt(format('DELETE FROM custom_instruments WHERE id = %L', v_id));
-    IF got IS DISTINCT FROM ARRAY['1', 'rows=1', 'rows=1', '2', 'rows=1'] THEN
+    IF got IS DISTINCT FROM ARRAY['1', 'rows=1', 'rows=1', '3', 'rows=1'] THEN
       v_ok := false;
       v_detail := v_detail || r.who || ' got ' || COALESCE(got::text, 'null') || '; ';
     ELSE
@@ -486,6 +607,7 @@ END $clean$;
 
 DROP FUNCTION pg_temp.expect(int, text, text[], text[]);
 DROP FUNCTION pg_temp.attempt(text);
+DROP FUNCTION pg_temp.rev(uuid);
 DROP FUNCTION pg_temp.answer(uuid, uuid, int, numeric, int, text);
 DROP FUNCTION pg_temp.make(uuid, uuid, jsonb, int, int, int, int);
 DROP FUNCTION pg_temp.items(int);

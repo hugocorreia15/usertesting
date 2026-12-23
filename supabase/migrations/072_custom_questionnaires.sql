@@ -32,6 +32,12 @@
 -- with 'questionnaire changed', or 'questionnaire removed' when the row is
 -- gone. The participant's page knows both messages by their exact words.
 --
+-- The first revision is a random number and not 1. The editor may put a deleted
+-- questionnaire back under its old id, and a participant who still had the old
+-- wording on the screen would otherwise answer the new one at revision 1. For
+-- the same reason a questionnaire keeps its id and its template, an id that has
+-- answers is not given to a new one, and an answer keeps its questionnaire.
+--
 -- An answer and an edit can also arrive in the same instant. The answer locks
 -- the questionnaire FOR SHARE, which an edit has to wait for, and the other way
 -- round. The lock a foreign key takes (FOR KEY SHARE) would let both through.
@@ -125,7 +131,7 @@ CREATE INDEX idx_custom_instruments_superseded_by ON custom_instruments(supersed
 COMMENT ON TABLE custom_instruments IS
   'Questionnaires an evaluator wrote for a template, asked after the session while archived_at is null. One with answers is archived and superseded, never reworded.';
 COMMENT ON COLUMN custom_instruments.revision IS
-  'Raised by a trigger on every change to the content. An answer names the revision it was given under. Not for a client to write.';
+  'Starts at a random number and is raised by one on every change to the content, by a trigger. An answer names the revision it was given under. Not for a client to write.';
 COMMENT ON COLUMN custom_instruments.source IS
   'Where the items come from, in the evaluator''s words. Shown in the report and the export.';
 
@@ -161,6 +167,12 @@ CREATE OR REPLACE FUNCTION check_custom_instrument_answer() RETURNS trigger
 DECLARE
   v_def custom_instruments%ROWTYPE;
 BEGIN
+  -- Before anything else, because moving to or from NASA-TLX or UEQ-S counts too.
+  IF TG_OP = 'UPDATE'
+     AND NEW.custom_instrument_id IS DISTINCT FROM OLD.custom_instrument_id THEN
+    RAISE EXCEPTION 'an answer stays with its questionnaire' USING ERRCODE = 'check_violation';
+  END IF;
+
   IF NEW.custom_instrument_id IS NULL THEN
     RETURN NEW;
   END IF;
@@ -205,21 +217,39 @@ CREATE TRIGGER trg_check_custom_instrument_answer
 -- ── 3. frozen once answered, numbered until then ─────────────
 
 -- VOLATILE, which is the default, is written out because it matters: an edit
--- that waited for an answer has to see that answer when it goes on.
+-- that waited for an answer has to see that answer when it goes on. That holds
+-- under read committed, which is the default and what the API uses: under
+-- repeatable read or serializable the whole transaction keeps the snapshot it
+-- began with, whatever the function is.
 CREATE OR REPLACE FUNCTION guard_custom_instrument() RETURNS trigger
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = public AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    NEW.revision := 1;
+    -- A statement that deletes an answered questionnaire and inserts another
+    -- under its id passes the foreign key, which looks when the statement ends.
+    -- RESTRICT would look at once, but it could also stop a deletion that
+    -- cascades through both tables.
+    IF EXISTS (SELECT 1 FROM instrument_answers WHERE custom_instrument_id = NEW.id) THEN
+      RAISE EXCEPTION 'this questionnaire id already has answers' USING ERRCODE = 'check_violation';
+    END IF;
+    -- Random, so that an id used again does not come with a revision that was on
+    -- somebody's screen before. The largest int is 147 million edits further.
+    NEW.revision := 1 + floor(random() * 2000000000)::int;
     RETURN NEW;
   END IF;
 
-  IF ROW(NEW.template_id, NEW.name, NEW.instructions, NEW.source, NEW.language,
+  -- Answered or not. The editor sends template_id on every save, and sending
+  -- the same one is not a change.
+  IF NEW.id IS DISTINCT FROM OLD.id OR NEW.template_id IS DISTINCT FROM OLD.template_id THEN
+    RAISE EXCEPTION 'a questionnaire keeps its id and its template' USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF ROW(NEW.name, NEW.instructions, NEW.source, NEW.language,
          NEW.scale_min, NEW.scale_max, NEW.low_anchor, NEW.high_anchor,
          NEW.scoring, NEW.items)
      IS NOT DISTINCT FROM
-     ROW(OLD.template_id, OLD.name, OLD.instructions, OLD.source, OLD.language,
+     ROW(OLD.name, OLD.instructions, OLD.source, OLD.language,
          OLD.scale_min, OLD.scale_max, OLD.low_anchor, OLD.high_anchor,
          OLD.scoring, OLD.items) THEN
     NEW.revision := OLD.revision;
