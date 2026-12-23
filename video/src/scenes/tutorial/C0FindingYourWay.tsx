@@ -3,7 +3,7 @@ import { Chapter } from "../../components/Chapter";
 import { Screenshot } from "../../components/Screenshot";
 import { LampReveal } from "../../components/ui/LampReveal";
 import { PageColours } from "../../components/ui/PageColours";
-import { SHOTS } from "../../shots";
+import { LAMP_REVEAL_AT, SHOTS } from "../../shots";
 
 export const C0FindingYourWay: React.FC = () => (
   <Chapter
@@ -18,7 +18,7 @@ export const C0FindingYourWay: React.FC = () => (
           { part: "analytics", shot: SHOTS.aroundAnalytics },
         ]}
       />,
-      <LampReveal shot={SHOTS.aroundLamp} width={990} revealAt={124} />,
+      <LampReveal shot={SHOTS.aroundLamp} width={990} revealAt={LAMP_REVEAL_AT} />,
     ]}
   />
 );

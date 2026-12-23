@@ -1,5 +1,6 @@
 import React from "react";
 import { Easing, interpolate, useCurrentFrame } from "remotion";
+import { RING_FADE } from "../shots";
 import { EASE_OUT, theme } from "../theme";
 
 const ease = Easing.bezier(...EASE_OUT);
@@ -48,16 +49,16 @@ export const Callout: React.FC<{
       : labelSide === "left"
         ? { right: "100%", top: "50%", translate: "-16px -50%" }
         : {
-          left: anchor === "center" ? "50%" : anchor === "left" ? 0 : undefined,
-          right: anchor === "right" ? 0 : undefined,
-          [labelSide === "bottom" ? "top" : "bottom"]: "100%",
-          translate: `${anchor === "center" ? "-50%" : "0"} ${labelSide === "bottom" ? 16 : -16}px`,
-        };
+            left: anchor === "center" ? "50%" : anchor === "left" ? 0 : undefined,
+            right: anchor === "right" ? 0 : undefined,
+            [labelSide === "bottom" ? "top" : "bottom"]: "100%",
+            translate: `${anchor === "center" ? "-50%" : "0"} ${labelSide === "bottom" ? 16 : -16}px`,
+          };
 
   const out =
     fadeOutAt === undefined
       ? 1
-      : interpolate(frame, [fadeOutAt, fadeOutAt + 14], [1, 0], {
+      : interpolate(frame, [fadeOutAt, fadeOutAt + RING_FADE], [1, 0], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
           easing: ease,

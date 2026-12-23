@@ -68,7 +68,7 @@ export const TUTORIAL_VIDEO: TutorialVideo = {
 
 **b.** `src/lib/tutorial-video.ts`, the jump links. Replace
 `TUTORIAL_VIDEO_CHAPTERS` wholesale with this, which is derived from
-`video/src/timeline.ts` and already checked against the render:
+`video/src/timeline.ts`. Check them against the render before you publish:
 
 ```ts
 export const TUTORIAL_VIDEO_CHAPTERS: { label: string; at: number }[] = [

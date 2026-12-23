@@ -52,6 +52,13 @@ export type ShotSpec = {
 /** The bulb of the lamp in the pictures of the dashboard, where the change of theme starts. */
 export const LAMP_BULB = { x: 1400 / 1440, y: 20 / 900 };
 
+/** Frames a ring takes to fade once its `fadeOutAt` comes. */
+export const RING_FADE = 14;
+
+const LAMP_RING_OUT = 110;
+/** The dark page starts to spread when the ring on the lamp is gone. */
+export const LAMP_REVEAL_AT = LAMP_RING_OUT + RING_FADE;
+
 const WHOLE_PAGE: Region = { x: 0, y: 0, w: 1 };
 
 const shots = {
@@ -106,7 +113,6 @@ const shots = {
     delay: 62,
     url: "avalux.pt/analytics",
   },
-  // The ring is gone when the dark page starts to spread, at frame 124.
   aroundLamp: {
     chapter: "around",
     beat: 2,
@@ -117,7 +123,7 @@ const shots = {
     delay: 8,
     url: "avalux.pt",
     annotations: [
-      { x: 0.956, y: 0, w: 0.032, h: 0.066, label: "The lamp", delay: 20, fadeOutAt: 110, labelSide: "left" },
+      { x: 0.956, y: 0, w: 0.032, h: 0.066, label: "The lamp", delay: 20, fadeOutAt: LAMP_RING_OUT, labelSide: "left" },
     ],
   },
   templatesTask: {
@@ -206,13 +212,13 @@ const shots = {
     delay: 8,
     url: "avalux.pt/sessions/detail",
   },
-  // Starts with whose session each row is, ends close enough to tell the marks apart.
+  // Close enough to tell the marks apart, with the name of each session still in view.
   resultsTape: {
     chapter: "results",
     beat: 1,
     file: "help/01-dashboard.png",
     from: { x: 0.15, y: 0.15, w: 0.85 },
-    to: { x: 0.36, y: 0.37, w: 0.62 },
+    to: { x: 0.19, y: 0.29, w: 0.71 },
     duration: 220,
     delay: 8,
     url: "avalux.pt",
@@ -241,8 +247,8 @@ const shots = {
     delay: 8,
     url: "avalux.pt/analytics/compare",
     annotations: [
-      { x: 0.717, y: 0.129, w: 0.26, h: 0.149, label: "Not a clear change", delay: 40, fadeOutAt: 130, labelAlign: "right" },
-      { x: 0.592, y: 0.923, w: 0.212, h: 0.056, label: "A clear change", delay: 140, labelSide: "right" },
+      { x: 0.717, y: 0.129, w: 0.26, h: 0.149, label: "Not clear", delay: 40, fadeOutAt: 130, labelAlign: "right" },
+      { x: 0.596, y: 0.923, w: 0.208, h: 0.056, label: "Clear", delay: 140, labelSide: "right" },
     ],
   },
   // No picture of a report itself exists, so the ring shows where it comes from.
@@ -278,7 +284,8 @@ const shots = {
     url: "avalux.pt/inspections",
     annotations: [
       { x: 0.339, y: 0.319, w: 0.322, h: 0.296, label: "Read the text first", delay: 40, fadeOutAt: 160, labelSide: "right" },
-      { x: 0.337, y: 0.669, w: 0.109, h: 0.047, label: "Opens GitHub", delay: 170, labelSide: "left" },
+      // Both buttons: they stand too close for a ring around one of them.
+      { x: 0.332, y: 0.663, w: 0.201, h: 0.058, label: "Open or copy it", delay: 170, labelSide: "left" },
     ],
   },
   reviewRecord: {

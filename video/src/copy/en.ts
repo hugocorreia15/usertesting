@@ -79,8 +79,8 @@ export const copy = {
             body: "If a session of yours is still open, the dashboard starts with it. Each number below opens its page.",
           },
           {
-            heading: "Each part has its color",
-            body: "Templates are indigo, sessions orange, participants teal and analytics violet. A page's buttons and shapes take its color.",
+            heading: "Each part has its colour",
+            body: "Templates are indigo, sessions orange, participants teal and analytics violet. A page's main buttons and shapes take its colour.",
           },
           {
             heading: "Light or dark, with the lamp",
@@ -198,7 +198,7 @@ export const copy = {
           },
           {
             heading: "The tape of a session",
-            body: "Each row has a line from start to end. Tall marks are errors, short ones hesitations.",
+            body: "Each session has a line from start to end. Tall marks are errors, short ones hesitations.",
           },
           {
             heading: "The SUS score",
@@ -312,7 +312,7 @@ export const copy = {
           },
           {
             heading: "The instructor answers a session",
-            body: "An owner comments on a finished session and can give a decision. Everyone else reads it once they submit their own reflection.",
+            body: "An owner comments on a finished session and can give a decision. The team reads it once they submit their own reflection.",
           },
         ],
       },
