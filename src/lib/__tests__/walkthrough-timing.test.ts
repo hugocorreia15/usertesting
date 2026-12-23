@@ -9,9 +9,11 @@ import {
   beatStart,
   CHAPTER_PART,
   chapterStartSeconds,
+  tutorialLength,
   youtubeTimestamps,
 } from "../../../video/src/chapters";
 import { checkFrames } from "../../../video/src/checks";
+import { copy } from "../../../video/src/copy/en";
 import {
   FPS,
   TUTORIAL,
@@ -130,20 +132,40 @@ describe("walkthrough publishing text", () => {
     expect(read("video/UPLOAD.md")).toContain(`\n\n${youtubeTimestamps()}\n\n`);
   });
 
-  it("keeps colons and dashes out of the description's sentences", () => {
-    const blocks = read("video/UPLOAD.md").split(/^```.*$/m);
-    const description = blocks.find((block) => block.includes("0:00 Introduction")) ?? "";
-    const sentences = description
+  it("prints in UPLOAD.md the length the player should show", () => {
+    expect(read("video/UPLOAD.md")).toContain(`a length of ${tutorialLength()},`);
+  });
+
+  /** What is pasted into YouTube: the fenced block that `holds` a text. */
+  const pasted = (holds: string) =>
+    read("video/UPLOAD.md").split(/^```.*$/m).find((block, i) => i % 2 === 1 && block.includes(holds)) ?? "";
+
+  it("gives the title the intro card has, and says what the card says", () => {
+    const { title, sub } = copy.tutorial.intro;
+    expect(pasted(title).trim()).toBe(title);
+    const rest = sub.replace(/^The/, "the");
+    expect(pasted("0:00 Introduction")).toContain(`This walkthrough shows ${rest}`);
+  });
+
+  it("keeps colons and dashes out of the title and the description's sentences", () => {
+    const sentences = pasted("0:00 Introduction")
       .split("\n")
       .filter((line) => line && !/^\d+:\d\d /.test(line) && !line.includes("https://"));
     expect(sentences).not.toHaveLength(0);
-    for (const line of sentences) expect(line).not.toMatch(/[\u2014\u2013:]/);
+    for (const line of [pasted(copy.tutorial.intro.title).trim(), ...sentences]) {
+      expect(line).not.toBe("");
+      expect(line).not.toMatch(/[\u2014\u2013:]|\s-\s/);
+    }
   });
 
-  it("says on the help page how long the video is", () => {
-    const MINUTES: Record<number, string> = { 8: "eight", 9: "nine", 10: "ten" };
-    expect(read("src/routes/help/index.tsx")).toContain(
-      `${MINUTES[Math.round(TUTORIAL_DURATION / FPS / 60)]}-minute`,
+  it("says how long the video is on the help page and in the README", () => {
+    const WORDS: Record<number, string> = { 8: "An eight", 9: "A nine", 10: "A ten" };
+    const minutes = Math.round(TUTORIAL_DURATION / FPS / 60);
+    const help = read("src/routes/help/index.tsx").replace(/\s+/g, " ");
+    expect(help).toContain(
+      `${WORDS[minutes]}-minute tour of the main features. Use the jump links to go straight to a chapter.`,
     );
+    const readme = read("video/README.md");
+    expect(readme).toMatch(new RegExp(`^\\| \`Tutorial\` \\| about ${minutes} min \\| .*the main features \\|$`, "m"));
   });
 });

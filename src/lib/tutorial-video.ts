@@ -20,8 +20,9 @@ export type TutorialVideo = {
 
 export const TUTORIAL_VIDEO: TutorialVideo = {
   provider: "youtube",
-  // Still the five-minute cut. Replace with the share link of the nine-minute
-  // one; see video/UPLOAD.md, which also carries the description timestamps.
+  // TUTORIAL_VIDEO_CHAPTERS below and the length in the Help sentence describe
+  // the new cut, not the older video linked here. Release them only together
+  // with the new link: see video/UPLOAD.md.
   source: "https://youtu.be/FIeoc_4YQao",
 };
 
@@ -62,18 +63,9 @@ const parsed = parseVideoSource(TUTORIAL_VIDEO.provider, TUTORIAL_VIDEO.source);
 export const hasTutorialVideo = parsed.id.length > 0;
 
 /**
- * Chapter offsets in seconds, taken from `video/src/timeline.ts`. If the video
- * is re-cut with different scene lengths, re-derive these from
- * `tutorialStarts()` in that file.
- */
-/**
  * Offsets into the walkthrough, derived from `video/src/timeline.ts`, which is
  * the source of truth. Re-derive with tutorialStarts() divided by 30 after any
  * re-cut, and keep the description timestamps in video/UPLOAD.md in step.
- *
- * These belong to the cut that is still to be uploaded. In the five-minute one
- * that `source` names, none lands on the start of its chapter, and the last ones
- * seek past the end, so publish these together with the new link.
  */
 export const TUTORIAL_VIDEO_CHAPTERS: { label: string; at: number }[] = [
   { label: "Finding your way around", at: 14 },
@@ -87,8 +79,8 @@ export const TUTORIAL_VIDEO_CHAPTERS: { label: string; at: number }[] = [
   { label: "Organizations", at: 350 },
   { label: "Heuristic inspection", at: 375 },
   { label: "Review and consent", at: 424 },
-  { label: "Observing and reflection", at: 474 },
-  { label: "Class overview and model help", at: 513 },
+  { label: "Observing and reflection", at: 479 },
+  { label: "Class overview and model help", at: 518 },
 ];
 
 /** Player URL for an optional start offset, on the privacy-preserving host. */

@@ -3,7 +3,6 @@ import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from "remotion";
 import { CHAPTER_PART } from "../chapters";
 import { EASE_OUT, theme } from "../theme";
 import {
-  TUTORIAL,
   TUTORIAL_CHAPTERS,
   TUTORIAL_DURATION,
   tutorialStarts,
@@ -135,5 +134,3 @@ export const ChapterRail: React.FC = () => {
     </AbsoluteFill>
   );
 };
-
-export const TUTORIAL_TOTAL = Object.values(TUTORIAL).reduce((a, b) => a + b, 0);

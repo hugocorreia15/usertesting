@@ -247,7 +247,7 @@ const shots = {
     delay: 8,
     url: "avalux.pt/analytics/compare",
     annotations: [
-      { x: 0.717, y: 0.129, w: 0.26, h: 0.149, label: "Not clear", delay: 40, fadeOutAt: 130, labelAlign: "right" },
+      { x: 0.717, y: 0.129, w: 0.26, h: 0.149, label: "Not a clear change", delay: 40, fadeOutAt: 130, labelAlign: "right" },
       { x: 0.596, y: 0.923, w: 0.208, h: 0.056, label: "Clear", delay: 140, labelSide: "right" },
     ],
   },

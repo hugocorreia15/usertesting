@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { CONSENT_CLAUSES } from "@/lib/consent-clauses";
 import { confidenceInterval95, mean } from "@/lib/stats";
+import { anyTwoAgreement } from "@/lib/inspection";
 import { calculateSusScore } from "@/lib/sus";
 import type { TemplateWithRelations, TestSessionWithRelations } from "@/types";
 
@@ -23,9 +24,9 @@ const organizations = DB.organizations as {
   organization_members: { user_id: string; role: string }[];
 }[];
 const observerNotes = DB.observer_notes as { session_id: string; note: string; task_index: number }[];
-const findings = DB.inspection_findings as { evaluator_id: string; description: string; problem_id: string | null }[];
-const evaluators = DB.inspection_evaluators as { id: string; user_id: string }[];
-const problems = DB.inspection_problems as { id: string; title: string; test_outcome: string }[];
+const findings = DB.inspection_findings as { inspection_id: string; evaluator_id: string; description: string; problem_id: string | null }[];
+const evaluators = DB.inspection_evaluators as { id: string; inspection_id: string; user_id: string }[];
+const problems = DB.inspection_problems as { id: string; inspection_id: string; title: string; test_outcome: string }[];
 const testProblems = DB.test_problems as { title: string }[];
 const suggestions = DB.ai_suggestions as { payload: { clusters: { title: string }[] } }[];
 
@@ -121,10 +122,29 @@ describe("the drawn parts of the walkthrough video", () => {
     expect(DEMO.consentPurpose).toBe(`${thermostat.consent_text!.split(". ")[0]}.`);
   });
 
+  // Not all of them: the note on task 1 is about the temperature unit, a problem the synthesis card calls not observed.
   it("shows observer notes a fixture session has", () => {
-    expect(DEMO.observerNotes).toEqual(
-      observerNotes.filter((n) => n.session_id === "s1").map((n) => ({ task: n.task_index + 1, text: n.note })),
-    );
+    const written = observerNotes
+      .filter((n) => n.session_id === "s1")
+      .map((n) => ({ task: n.task_index + 1, text: n.note }));
+    expect(DEMO.observerNotes).not.toHaveLength(0);
+    for (const note of DEMO.observerNotes) expect(written).toContainEqual(note);
+    expect(DEMO.observerNotes.map((n) => n.text).join(" ")).not.toMatch(/celsius|°|unit\b/i);
+  });
+
+  it("counts what the inspection of the merged problem found, as its page does", () => {
+    const { inspection_id: id } = problems.find((p) => p.title === DEMO.mergedProblem)!;
+    const of = <T extends { inspection_id: string }>(rows: T[]) => rows.filter((row) => row.inspection_id === id);
+    const passes = of(evaluators).map((e) => ({
+      evaluatorId: e.id,
+      problemIds: of(findings).flatMap((f) => (f.evaluator_id === e.id && f.problem_id ? [f.problem_id] : [])),
+    }));
+    expect(DEMO.inspection).toEqual({
+      evaluators: of(evaluators).length,
+      findings: of(findings).length,
+      problems: of(problems).length,
+      anyTwo: Math.round(anyTwoAgreement(passes).value! * 100),
+    });
   });
 
   it("merges findings the evaluators of the fixtures wrote", () => {

@@ -5,7 +5,7 @@ Two videos, built with [Remotion](https://remotion.dev) as React components:
 | Composition | Length | For |
 |---|---|---|
 | `Marketing` | 82 s | Slide decks and the project pitch |
-| `Tutorial` | about 9 min | The in-app `/help` page, chaptered walkthrough of every feature |
+| `Tutorial` | about 10 min | The in-app `/help` page, chaptered walkthrough of the main features |
 
 Both render 1920x1080 at 30 fps, silent, with on-screen text in English.
 
@@ -51,8 +51,8 @@ the Help page, in `../src/lib/tutorial-video.ts`.
 1. Change the lengths in `src/timeline.ts`, the words in `src/copy/en.ts` or the
    pictures and rings in `src/shots.ts`.
 2. From the root of the repository, run `npx vitest run walkthrough`. The tests
-   name what else must change: the jump links, the timestamps in `UPLOAD.md` and
-   the length in the Help paragraph.
+   name what else must change: the jump links, the timestamps and the length in
+   `UPLOAD.md`, and the length in the Help paragraph and in this file.
 3. Run `npm run stills` and look at the stills.
 4. Render, then follow `UPLOAD.md`. YouTube cannot replace the file of a video,
    so a new cut is a new upload and a new link.

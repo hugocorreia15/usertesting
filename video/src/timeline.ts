@@ -31,9 +31,9 @@ export const TUTORIAL = {
   coding: 750,
   orgs: 750,
   inspection: 1500,
-  review: 1500,
+  review: 1650,
   observing: 1200,
-  classAndModel: 1200,
+  classAndModel: 1500,
   outro: 300,
 } as const;
 

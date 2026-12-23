@@ -62,7 +62,7 @@ function HelpPage() {
               icon={<PlayCircle className="h-5 w-5 text-primary" />}
             >
               <p>
-                A nine-minute tour of every feature. Use the jump links to go
+                A ten-minute tour of the main features. Use the jump links to go
                 straight to a chapter.
               </p>
               <HelpVideo />

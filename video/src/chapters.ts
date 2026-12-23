@@ -1,5 +1,5 @@
 import { copy } from "./copy/en";
-import { FPS, TUTORIAL, TUTORIAL_CHAPTERS, tutorialStarts } from "./timeline";
+import { FPS, TUTORIAL, TUTORIAL_CHAPTERS, TUTORIAL_DURATION, tutorialStarts } from "./timeline";
 
 export type ChapterKey = (typeof TUTORIAL_CHAPTERS)[number]["key"];
 
@@ -59,6 +59,9 @@ export function chapterStartSeconds(): { key: ChapterKey; at: number }[] {
 
 const timestamp = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+/** The length of the walkthrough as a player shows it. */
+export const tutorialLength = () => timestamp(Math.floor(TUTORIAL_DURATION / FPS));
 
 /**
  * The chapter list of the video's YouTube description, one `m:ss Title` a line.

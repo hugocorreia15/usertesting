@@ -62,8 +62,8 @@ export const copy = {
 
   tutorial: {
     intro: {
-      title: "The complete walkthrough",
-      sub: "The main features, in the order you use them.",
+      title: "The Avalux walkthrough",
+      sub: "The main features, one part of the app at a time.",
     },
     outro: {
       title: "Read more in the app",
@@ -300,7 +300,7 @@ export const copy = {
         beats: [
           {
             heading: "Approval before recruiting",
-            body: "An owner can require approval before a team creates a join link. Changing the tasks afterwards sends the template back to draft.",
+            body: "The instructor, an owner of the organization, can require approval before a team creates a join link. Changing the tasks afterwards sends the template back to draft.",
           },
           {
             heading: "Build the consent text",
@@ -312,7 +312,7 @@ export const copy = {
           },
           {
             heading: "The instructor answers a session",
-            body: "An owner comments on a finished session and can give a decision. The team reads it once they submit their own reflection.",
+            body: "An owner comments on a finished session and can give a decision. The team reads it once they submit their own notes on the session.",
           },
         ],
       },
@@ -344,7 +344,7 @@ export const copy = {
           },
           {
             heading: "A model can suggest problems",
-            body: "It's off by default. It reads observer notes and the moderator's corrections, and participants' answers only if the study and their consent text allow it.",
+            body: "It's off by default. It reads what the team wrote, such as observer notes and the moderator's corrections, and participants' answers only if the study and their consent text allow it.",
           },
           {
             heading: "You decide what to keep",

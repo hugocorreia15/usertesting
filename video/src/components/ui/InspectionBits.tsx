@@ -101,9 +101,9 @@ export const InspectionStats: React.FC<{ delay?: number; width?: number }> = ({
   const frame = useCurrentFrame();
   const part = usePart();
   const stats = [
-    { value: "4", label: "evaluators", note: "each working alone" },
-    { value: "41", label: "findings", note: "23 problems once merged" },
-    { value: "31%", label: "any-two agreement", note: "studies report 5% to 65%" },
+    { value: `${DEMO.inspection.evaluators}`, label: "evaluators", note: "each working alone" },
+    { value: `${DEMO.inspection.findings}`, label: "findings", note: `${DEMO.inspection.problems} problems once merged` },
+    { value: `${DEMO.inspection.anyTwo}%`, label: "any-two agreement", note: "studies report 5% to 65%" },
   ];
 
   return (

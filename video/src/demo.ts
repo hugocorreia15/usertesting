@@ -25,9 +25,12 @@ export const DEMO: {
   classTeams: readonly [string, string, string];
   consentPurpose: string;
   consentClauses: readonly { label: string; sentence: string }[];
+  /** Some of the notes on the session: one would contradict what `synthesis` says was not observed. */
   observerNotes: readonly { task: number; text: string }[];
   findings: readonly { who: string; text: string }[];
   mergedProblem: string;
+  /** What the evaluators of that inspection found. `anyTwo` is a percentage. */
+  inspection: { evaluators: number; findings: number; problems: number; anyTwo: number };
   synthesis: { hit: readonly [string, string]; notObserved: string; onlyTesting: string };
   suggestions: readonly [string, string];
 } = {
@@ -85,7 +88,6 @@ export const DEMO: {
     },
   ],
   observerNotes: [
-    { task: 1, text: "Participant asked whether 21 was Celsius; Bruno said yes before she found the setting." },
     { task: 2, text: "Stalled on the schedule screen for a minute; Bruno pointed at the Save icon." },
     { task: 3, text: "Said away mode was easy, but only half turned it on." },
   ],
@@ -96,6 +98,7 @@ export const DEMO: {
     { who: "Eva", text: "Save has no visible result" },
   ],
   mergedProblem: "No feedback after saving a schedule",
+  inspection: { evaluators: 4, findings: 16, problems: 9, anyTwo: 27 },
   synthesis: {
     hit: ["No feedback after saving a schedule", "A deleted schedule cannot be restored"],
     notObserved: "Temperature unit is not shown",
