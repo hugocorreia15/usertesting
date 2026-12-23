@@ -88,7 +88,7 @@ const paying: CustomInstrument = {
   instructions: LANGUAGE_DEFAULTS.pt.instructions,
   scale_min: 0,
   scale_max: 10,
-  low_anchor: "Nada confiante: não sabia quanto ia pagar, nem porquê, aqui.",
+  low_anchor: "Nada confiante: não sabia quanto ia pagar, nem o que recebia",
   high_anchor: "Muito confiante: sabia bem o que ia pagar e o que ia receber",
   scoring: "sum",
   items: [
@@ -269,23 +269,26 @@ const session = (
 
 /** Items 2 and 4 are reversed, so 5, 1, 4, 2 scores 5, 5, 4, 4. */
 export const confidenceSessions: TestSessionWithRelations[] = [
-  session("cf-s1", 0, 424, [["success", 58.2, 6, 5], ["success", 24.6, 3, 6]],
+  session("cf-s1", 0, 432, [["success", 58.2, 6, 5], ["success", 24.6, 3, 6]],
     [4, 2, 4, 2, 4, 2, 3, 2, 4, 2], [earlier, [4, 2, 4, 3]]),
-  session("cf-s2", 1, 446, [["success", 71.5, 8, 5], ["success", 19.3, 2, 7]],
+  session("cf-s2", 1, 456, [["success", 71.5, 8, 5], ["success", 19.3, 2, 7]],
     [4, 1, 5, 2, 4, 2, 4, 1, 4, 2], [current, [5, 1, 4, 2]]),
-  session("cf-s3", 2, 470, [["success", 43.8, 5, 6], ["partial", 37.9, 5, 4]],
+  session("cf-s3", 2, 480, [["success", 43.8, 5, 6], ["partial", 37.9, 5, 4]],
     [4, 2, 3, 2, 4, 3, 4, 2, 3, 2], [current, [4, 2, 3, 3]]),
-  session("cf-s4", 3, 494, [["partial", 112.4, 13, 3], ["partial", 48.1, 6, 3]],
+  session("cf-s4", 3, 504, [["partial", 112.4, 13, 3], ["partial", 48.1, 6, 3]],
     [3, 3, 3, 3, 3, 2, 3, 4, 2, 3], [current, [3, 4, 4, 2]]),
-  session("cf-s5", 4, 518, [["success", 49.7, 5, 7], ["success", 16.2, 2, 7]],
+  session("cf-s5", 4, 528, [["success", 49.7, 5, 7], ["success", 16.2, 2, 7]],
     [5, 1, 5, 1, 4, 2, 5, 1, 4, 1], [current, [5, 2, 5, 1]]),
 ];
 
 /** Every task closed, SUS answered, and the two questionnaires still to ask. */
 export const confidencePhoneSession = session(
-  "cf-own", 5, 542, [["success", 62.0, 7, 5], ["success", 21.4, 3, 6]],
+  "cf-own", 5, 552, [["success", 62.0, 7, 5], ["success", 21.4, 3, 6]],
   [4, 2, 4, 2, 4, 2, 4, 2, 4, 2], null, "own00001",
 );
 
 /** What template_answer_counts() answers for this template. */
-export const confidenceAnswerCounts = [{ kind: "custom_instrument", ref_id: current.id, n: 4 }];
+export const confidenceAnswerCounts = [
+  { kind: "custom_instrument", ref_id: current.id, n: 4 },
+  { kind: "custom_instrument", ref_id: earlier.id, n: 1 },
+];
