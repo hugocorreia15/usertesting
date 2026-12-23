@@ -6,7 +6,7 @@
 #   DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres \
 #     bash scripts/verify/custom-questionnaires-race.sh
 #
-# Needs psql, and a local or disposable database with one account in it. It
+# Needs psql and bash 5, and a local or disposable database with one account in it. It
 # writes, on two connections, so it runs only against this computer
 # (localhost, 127.0.0.1 or [::1]). The scratch template, participant and session
 # it makes are deleted at the end, whatever happens.

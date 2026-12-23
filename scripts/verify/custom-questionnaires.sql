@@ -407,6 +407,24 @@ BEGIN
           'rows=0', 'rows=0']);
 END $public$;
 
+-- ── 9 once more, as A signed in ─────────────────────────────
+-- A may write the questionnaire but did not run these sessions, so A cannot see
+-- a single answer. The trigger has to see them all the same.
+DO $owner$
+DECLARE got text[];
+BEGIN
+  IF pg_temp.fx('B') IS NULL THEN RETURN; END IF;
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', pg_temp.fx('A'))::text, true);
+  SELECT ARRAY[count(*)::text] INTO got FROM instrument_answers
+   WHERE custom_instrument_id = pg_temp.fx('main')::uuid;
+  got := got || pg_temp.attempt(format(
+    'UPDATE custom_instruments SET name = ''ZZ reworded'' WHERE id = %L', pg_temp.fx('main')));
+  UPDATE _result SET outcome = 'FAIL', detail = 'as its owner, signed in, got ' || got::text
+   WHERE seq = 9 AND outcome = 'PASS'
+     AND got IS DISTINCT FROM ARRAY['0',
+       'Somebody has just answered "ZZ paying for a ticket". Save again to keep your change as a new version.'];
+END $owner$;
+
 -- ── as the people who may use the template ──────────────────
 DO $member$
 DECLARE r record; got text[]; v_id uuid; v_class uuid; v_ok boolean := true; v_detail text := '';
