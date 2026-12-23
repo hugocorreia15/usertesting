@@ -214,4 +214,19 @@ describe("saving a closing questionnaire on a poor connection", () => {
     expect(await settled(result.current())).toBe("saved");
     expect(read).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["SUS", useCreateParticipantSusAnswers, { session_id: "s", answers: [] }],
+    ["UEQ-S", useSubmitInstrumentAnswers, { session_id: "s", instrument: "ueq_s", answers: [] }],
+  ])("%s says it is waiting only while offline", async (_, use, input) => {
+    insert.mockResolvedValue({ error: null });
+    const { result } = renderHook(use as () => ReturnType<typeof useSubmitInstrumentAnswers>, { wrapper });
+    expect(result.current.isPaused).toBe(false);
+    onlineManager.setOnline(false);
+    const sent = result.current.mutateAsync(input as never);
+    await waitFor(() => expect(result.current.isPaused).toBe(true));
+    onlineManager.setOnline(true);
+    await sent;
+    await waitFor(() => expect(result.current.isPaused).toBe(false));
+  });
 });

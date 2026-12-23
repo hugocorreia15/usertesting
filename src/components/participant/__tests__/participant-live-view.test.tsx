@@ -19,7 +19,10 @@ const closing = vi.hoisted(() => ({
   refresh: vi.fn(),
   reloadDefinitions: vi.fn(),
   toast: vi.fn(),
+  scrolledTo: vi.fn(),
 }));
+/** Whether React Query holds each save back, as it does without a connection. */
+const waiting = vi.hoisted(() => ({ sus: false, instrument: false }));
 
 vi.mock("sonner", () => ({ toast: { error: closing.toast } }));
 
@@ -31,8 +34,8 @@ vi.mock("@/hooks/use-participant-sessions", () => ({
     reloadDefinitions: closing.reloadDefinitions,
   }),
   useSubmitParticipantAnswers: () => ({ mutateAsync: submitMutate, isPending: false }),
-  useCreateParticipantSusAnswers: () => ({ mutateAsync: closing.sus, isPending: false }),
-  useSubmitInstrumentAnswers: () => ({ mutateAsync: closing.instrument, isPending: false }),
+  useCreateParticipantSusAnswers: () => ({ mutateAsync: closing.sus, isPaused: waiting.sus }),
+  useSubmitInstrumentAnswers: () => ({ mutateAsync: closing.instrument, isPaused: waiting.instrument }),
   useUpdateParticipantInterviewAnswer: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
@@ -44,8 +47,13 @@ afterEach(() => {
   cleanup();
   submitMutate.mockReset();
   for (const mock of Object.values(closing)) mock.mockReset();
+  waiting.sus = waiting.instrument = false;
 });
 beforeEach(() => {
+  // jsdom has no layout, so it has no scrollIntoView either.
+  Element.prototype.scrollIntoView = function (this: Element) {
+    closing.scrolledTo(this.textContent);
+  };
   closing.refresh.mockResolvedValue(undefined);
 });
 
@@ -539,5 +547,100 @@ describe("the closing questionnaires", () => {
     await reply.saved();
     expect(thanked()).toBe(true);
     expect(closing.toast).not.toHaveBeenCalled();
+  });
+
+  describe("opening at the title", () => {
+    const focused = () => document.activeElement?.textContent;
+    const openedAt = () => closing.scrolledTo.mock.calls.map(([title]) => title);
+
+    it("each step goes to its title, down to the thanks, but not the first one of the page", async () => {
+      open(finished(["sus", "ueq_s"], [own("A")]));
+      expect(document.activeElement).toBe(document.body);
+      expect(openedAt()).toEqual([]);
+
+      for (const title of ["UEQ-S", "Paying A", "Thank You!"]) {
+        answerAll("3");
+        submit();
+        await settle();
+        expect(focused()).toBe(title);
+        expect(document.activeElement?.tagName).toBe("H2");
+        expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+      }
+      expect(openedAt()).toEqual(["UEQ-S", "Paying A", "Thank You!"]);
+    });
+
+    it("the first closing step does when the evaluator ends the session under the participant", () => {
+      const { reads } = open({ ...finished(["sus"], []), status: "in_progress" });
+      reads(finished(["sus"], []));
+      expect(focused()).toBe(screen.getByRole("heading", { level: 2 }).textContent);
+      expect(openedAt()).toHaveLength(1);
+    });
+
+    it("nothing moves on the first page after it was loading", () => {
+      const { reads } = open(undefined);
+      reads(finished(["sus"], []));
+      expect(openedAt()).toEqual([]);
+    });
+
+    it("nothing moves while somebody is answering, or when the save fails", async () => {
+      closing.instrument.mockRejectedValueOnce(new Error("network"));
+      const { reads } = open(finished([], [own("B", { sort_order: 1 })]));
+      answerAll("2");
+      reads(finished([], [own("A"), own("B", { sort_order: 1 })]));
+      submit();
+      await settle();
+      expect(screen.getByText("Paying B")).toBeTruthy();
+      expect(openedAt()).toEqual([]);
+    });
+
+    it("new wording of the same questionnaire starts again at the title, with its message", () => {
+      const { reads } = open(finished([], [own("A")]));
+      answerAll("2");
+      reads(finished([], [reworded("A")]));
+      expect(openedAt()).toEqual(["Paying A"]);
+      expect(focused()).toBe("Paying A");
+      expect(closing.toast.mock.calls.map(([text]) => text)).toEqual([CHANGED]);
+    });
+  });
+
+  it.each([
+    ["SUS", "sus", ["sus"], []],
+    ["UEQ-S", "instrument", ["ueq_s"], []],
+    ["an own questionnaire", "instrument", [], [own("A")]],
+  ] as const)("%s says that the page must stay open while the save waits for the connection", async (_, which, instruments, custom) => {
+    const UNSENT = "Some answers have not been sent yet. Keep this page open.";
+    const reply = slow(closing[which]);
+    const data = finished([...instruments], [...custom]);
+    const { reads } = open(data);
+    // There before it has something to say, or it is not announced.
+    const said = screen.getByRole("status");
+    expect(said.textContent).toBe("");
+    answerAll("3");
+    submit();
+    expect(said.textContent).toBe("");
+
+    waiting[which] = true;
+    reads(data);
+    expect(said.textContent).toBe(UNSENT);
+    expect(screen.getAllByText(UNSENT)).toHaveLength(1);
+    expect(submitButton().textContent).toBe("Submitting...");
+    // It comes in under the button, which may be the last thing on the screen.
+    expect(closing.scrolledTo.mock.calls).toEqual([[UNSENT]]);
+
+    waiting[which] = false;
+    reads(data);
+    expect(said.textContent).toBe("");
+    await reply.saved();
+    expect(thanked()).toBe(true);
+  });
+
+  it.each([
+    ["SUS", ["sus"], []],
+    ["UEQ-S", ["ueq_s"], []],
+    ["an own questionnaire", [], [own("A")]],
+  ])("the submit button of %s is 44 px high", (_, instruments, custom) => {
+    open(finished(instruments, custom));
+    answerAll("3");
+    expect(submitButton().className.split(" ")).toContain("h-11");
   });
 });

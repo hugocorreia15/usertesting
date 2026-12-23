@@ -230,6 +230,7 @@ export function InstrumentForm({
       {!hideSubmit && (
         <div className="flex justify-end">
           <Button
+            className="h-11"
             disabled={!allAnswered || submitting}
             onClick={() =>
               onSubmit(

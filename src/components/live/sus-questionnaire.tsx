@@ -67,7 +67,7 @@ export function SusQuestionnaire({ onSubmit, submitting }: SusQuestionnaireProps
       </div>
 
       <Button
-        className="w-full"
+        className="h-11 w-full"
         size="lg"
         disabled={!allAnswered || submitting}
         onClick={handleSubmit}

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { setSessionContext } from "@/lib/monitoring";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -71,6 +71,7 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
   const [submittedInstruments, setSubmittedInstruments] = useState<Set<string>>(
     new Set(),
   );
+  const submitInstrument = useSubmitInstrumentAnswers();
   const [interviewDone, setInterviewDone] = useState(false);
 
   const sessionTaskResults = session?.task_results;
@@ -96,6 +97,12 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
       tr.template_tasks?.task_questions,
       tr.task_question_answers,
     );
+  });
+
+  // For ClosingStep: every screen before the closing steps counts as one.
+  const lastScreen = useRef<string | null>(null);
+  useEffect(() => {
+    if (session && (pendingTask || session.status !== "completed")) lastScreen.current = "tasks";
   });
 
   // The task the evaluator is running, which the participant reads and, when
@@ -135,6 +142,9 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fieldsShown]);
 
+  // A closing questionnaire held back by the connection says so by its button.
+  const saveWaiting = createSusAnswers.isPaused || submitInstrument.isPaused;
+
   // Answers still on the way after the fields are gone are told on every
   // screen. Always a fragment, so a form does not remount when this appears.
   const withNotice = (screen: ReactNode) => (
@@ -142,7 +152,7 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
       {screen}
       {/* After the content and sticky to the window's bottom, so it appearing
           or going away moves nothing the participant is looking at. */}
-      {during.hasUnsent && (
+      {during.hasUnsent && !saveWaiting && (
         <p className="sticky bottom-3 z-10 mt-4 rounded-md border border-amber-500/50 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-50">
           {dict.live.stepsUnsent}
         </p>
@@ -315,21 +325,25 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
 
     if (step === "interview") {
       return withNotice(
-        <InterviewQuestionsForm
-          sessionId={sessionId}
-          questions={interviewQuestions}
-          existingAnswers={interviewAnswers}
-          onSubmit={() => setInterviewDone(true)}
-          updateAnswer={updateInterviewAnswer}
-        />
+        <ClosingStep id="interview" lastScreen={lastScreen}>
+          <InterviewQuestionsForm
+            sessionId={sessionId}
+            questions={interviewQuestions}
+            existingAnswers={interviewAnswers}
+            onSubmit={() => setInterviewDone(true)}
+            updateAnswer={updateInterviewAnswer}
+          />
+        </ClosingStep>
       );
     }
 
     if (step === "sus") {
       return withNotice(
-        <LockedWhile sending={susSending}>
-          <SusQuestionnaire onSubmit={handleSusSubmit} submitting={susSending} />
-        </LockedWhile>
+        <ClosingStep id="sus" lastScreen={lastScreen}>
+          <LockedWhile sending={susSending} waiting={createSusAnswers.isPaused}>
+            <SusQuestionnaire onSubmit={handleSusSubmit} submitting={susSending} />
+          </LockedWhile>
+        </ClosingStep>
       );
     }
 
@@ -340,6 +354,8 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
           defs={closingDefs}
           rows={instrumentRows}
           submitted={submittedInstruments}
+          save={submitInstrument}
+          lastScreen={lastScreen}
           onDone={(key) => setSubmittedInstruments((prev) => new Set(prev).add(key))}
           refresh={refresh}
           reloadDefinitions={reloadDefinitions}
@@ -350,27 +366,31 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
     if (step === "thank-you" && during.hasUnsent) {
       // participantStep stays the evaluator's rule; the thank-you is held here.
       return (
-        <Card className="mx-auto max-w-md">
-          <CardContent className="flex flex-col items-center gap-4 pt-6">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <p className="text-center text-lg font-medium">{dict.live.stepsSendingLast}</p>
-            <p className="text-center text-sm text-muted-foreground">{dict.live.stepsUnsent}</p>
-          </CardContent>
-        </Card>
+        <ClosingStep id="sending-last" lastScreen={lastScreen}>
+          <Card className="mx-auto max-w-md">
+            <CardContent className="flex flex-col items-center gap-4 pt-6">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <h2 className="text-center text-lg font-medium">{dict.live.stepsSendingLast}</h2>
+              <p className="text-center text-sm text-muted-foreground">{dict.live.stepsUnsent}</p>
+            </CardContent>
+          </Card>
+        </ClosingStep>
       );
     }
 
     if (step === "thank-you") {
       return (
-        <Card className="mx-auto max-w-md">
-          <CardContent className="flex flex-col items-center gap-4 pt-6">
-            <CheckCircle2 className="h-12 w-12 text-green-500" />
-            <p className="text-lg font-medium">{dict.live.thankYou}</p>
-            <p className="text-center text-sm text-muted-foreground">
-              {dict.live.allDoneHint}
-            </p>
-          </CardContent>
-        </Card>
+        <ClosingStep id="thank-you" lastScreen={lastScreen}>
+          <Card className="mx-auto max-w-md">
+            <CardContent className="flex flex-col items-center gap-4 pt-6">
+              <CheckCircle2 className="h-12 w-12 text-green-500" />
+              <h2 className="text-lg font-medium">{dict.live.thankYou}</h2>
+              <p className="text-center text-sm text-muted-foreground">
+                {dict.live.allDoneHint}
+              </p>
+            </CardContent>
+          </Card>
+        </ClosingStep>
       );
     }
 
@@ -753,11 +773,75 @@ function QuestionField({
 
 // ── The questionnaires after SUS, one at a time ──
 
-/** An answer changed while they are being sent would show on the screen and not be saved. */
-function LockedWhile({ sending, children }: { sending: boolean; children: ReactNode }) {
+/**
+ * A screen after the tasks. When it replaces another, the page goes to its title
+ * and a screen reader starts there. The first one the page shows is left alone.
+ */
+function ClosingStep({
+  id,
+  lastScreen,
+  children,
+}: {
+  /** Another id is another screen, also in the same place. */
+  id: string;
+  lastScreen: RefObject<string | null>;
+  children: ReactNode;
+}) {
+  const step = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const before = lastScreen.current;
+    lastScreen.current = id;
+    if (!before || before === id) return;
+    const title = step.current?.querySelector("h2");
+    if (!title) return;
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+    title.scrollIntoView({ block: "start" });
+  }, [id, lastScreen]);
+
+  // The margin keeps the title clear of a message at the top and of the button
+  // fixed to the corner.
+  return (
+    <div ref={step} className="[&_h2]:scroll-mt-28 [&_h2]:outline-hidden">
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A questionnaire whose answers may be on their way. One changed meanwhile would
+ * show on the screen and not be saved, so the form is locked.
+ */
+function LockedWhile({
+  sending,
+  waiting,
+  children,
+}: {
+  sending: boolean;
+  /** Held back until the connection returns. */
+  waiting: boolean;
+  children: ReactNode;
+}) {
+  const { dict } = useLang();
+  const notice = useRef<HTMLParagraphElement>(null);
+  // It comes in under the button that was just pressed, often below the screen.
+  useEffect(() => {
+    if (waiting) notice.current?.scrollIntoView({ block: "nearest" });
+  }, [waiting]);
+
   return (
     <fieldset disabled={sending} className="min-w-0">
       {children}
+      <div role="status">
+        {waiting && (
+          <p
+            ref={notice}
+            className="mx-auto mt-3 max-w-2xl scroll-mb-[calc(0.75rem+var(--cookie-banner-h,0px))] rounded-md border border-amber-500/50 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-50"
+          >
+            {dict.live.stepsUnsent}
+          </p>
+        )}
+      </div>
     </fieldset>
   );
 }
@@ -770,6 +854,8 @@ function ClosingQuestionnaires({
   defs,
   rows,
   submitted,
+  save,
+  lastScreen,
   onDone,
   refresh,
   reloadDefinitions,
@@ -778,13 +864,14 @@ function ClosingQuestionnaires({
   defs: InstrumentDef[];
   rows: InstrumentAnswerRow[];
   submitted: ReadonlySet<string>;
+  save: ReturnType<typeof useSubmitInstrumentAnswers>;
+  lastScreen: RefObject<string | null>;
   /** The server has the answers, or no longer has the questionnaire. */
   onDone: (key: string) => void;
   refresh: () => Promise<void>;
   reloadDefinitions: () => void;
 }) {
   const { dict } = useLang();
-  const { mutateAsync } = useSubmitInstrumentAnswers();
   /** The questionnaire whose answers are on their way. It stays on the screen. */
   const [sending, setSending] = useState<InstrumentDef | null>(null);
   /** The last form somebody answered something in. */
@@ -815,7 +902,7 @@ function ClosingQuestionnaires({
   const submit = async (answers: { item_number: number; score: number }[]) => {
     setSending(def);
     try {
-      await mutateAsync({
+      await save.mutateAsync({
         session_id: sessionId,
         instrument: def.key,
         revision: def.revision,
@@ -847,15 +934,17 @@ function ClosingQuestionnaires({
   };
 
   return (
-    <LockedWhile sending={!!sending}>
-      <InstrumentForm
-        key={formKey(def)}
-        def={def}
-        submitting={!!sending}
-        onSubmit={submit}
-        onValuesChange={() => setTouched({ key: def.key, form: formKey(def) })}
-      />
-    </LockedWhile>
+    <ClosingStep id={formKey(def)} lastScreen={lastScreen}>
+      <LockedWhile sending={!!sending} waiting={save.isPaused}>
+        <InstrumentForm
+          key={formKey(def)}
+          def={def}
+          submitting={!!sending}
+          onSubmit={submit}
+          onValuesChange={() => setTouched({ key: def.key, form: formKey(def) })}
+        />
+      </LockedWhile>
+    </ClosingStep>
   );
 }
 

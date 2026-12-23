@@ -83,6 +83,9 @@ function Harness({
 const key = (name: string) => screen.getByRole("button", { name });
 const field = (n: number) => screen.getByRole("button", { name: new RegExp(`^Meter ${n}:`) });
 
+// jsdom has no layout, so it has no scrollIntoView either.
+Element.prototype.scrollIntoView ??= () => {};
+
 beforeEach(() => {
   during.hook.mockReset();
   during.hook.mockReturnValue({
