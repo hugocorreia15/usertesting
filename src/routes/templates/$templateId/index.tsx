@@ -94,7 +94,7 @@ function TemplateDetailPage() {
     }
     setExportingReport(true);
     try {
-      exportReportPdf(template, sessions);
+      await exportReportPdf(template, sessions);
     } catch {
       toast.error("Failed to export report");
     } finally {
@@ -262,7 +262,7 @@ function TemplateDetailPage() {
           <Button
             variant="outline"
             tooltip="A printable recording sheet of this protocol, for logging a session on paper"
-            onClick={() => exportTemplatePdf(template)}
+            onClick={() => exportTemplatePdf(template).catch(() => toast.error("Failed to export PDF"))}
           >
             <Download className="mr-2 h-4 w-4" />
             Export PDF
