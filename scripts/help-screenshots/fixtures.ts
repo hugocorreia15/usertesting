@@ -10,6 +10,8 @@
  *
  * Bruno also has a study of his own, outside the class, in transit.ts, and
  * Diogo a second version of it, which only he sees, in transit-v2.ts.
+ * Gil Ramos has a study of their own with questionnaires they wrote, in
+ * confidence.ts, which only they see.
  * Filipa Nunes is a new account outside the class: she has copied the example
  * protocol and done nothing else, for the first steps on the dashboard.
  *
@@ -42,6 +44,12 @@ import type {
 import { exampleProtocol } from "@/lib/example-protocol";
 
 import { at, T0, USERS } from "./base";
+import {
+  confidenceParticipants,
+  confidencePhoneSession,
+  confidenceSessions,
+  confidenceTemplate,
+} from "./confidence";
 import {
   transitFieldValues,
   transitInvitation,
@@ -726,20 +734,21 @@ const TEAMS: Record<string, (keyof typeof USERS)[]> = {
   // Diogo made a second version of Bruno's transit study, which only he sees.
   "tpl-transit": ["bruno", "diogo"],
   "tpl-transit-v2": ["diogo"],
+  "tpl-confidence": ["gil"],
 };
 
 export const DB: Record<string, unknown[]> = {
   organizations,
   org_groups: groups,
   // The organization page also reads each project's members and a session count.
-  templates: [transitTemplate, template, library, bike, museum, transitV2Template].map((t) =>
+  templates: [transitTemplate, template, library, bike, museum, transitV2Template, confidenceTemplate].map((t) =>
     seenBy(
       {
         ...t,
         template_members: templateMembers.filter((m) => m.template_id === t.id),
         test_sessions: [
           {
-            count: [session, ...otherSessions, ...transitSessions, ...transitV2Sessions].filter((x) => x.template_id === t.id).length,
+            count: [session, ...otherSessions, ...transitSessions, ...transitV2Sessions, ...confidenceSessions].filter((x) => x.template_id === t.id).length,
           },
         ],
       },
@@ -748,15 +757,20 @@ export const DB: Record<string, unknown[]> = {
   ),
   template_members: templateMembers,
   test_sessions: [
-    ...[session, ...otherSessions, ...transitSessions, ...transitV2Sessions].map((x) => seenBy(x, ...TEAMS[x.template_id])),
-    ...transitPhoneSessions.map((x) => seenBy(x)),
+    ...[session, ...otherSessions, ...transitSessions, ...transitV2Sessions, ...confidenceSessions].map((x) => seenBy(x, ...TEAMS[x.template_id])),
+    ...[...transitPhoneSessions, confidencePhoneSession].map((x) => seenBy(x)),
   ],
   // Flat copy for queries that read task results directly rather than nested.
   task_results: [
     ...taskResults.map(({ template_tasks: _t, error_logs: _e, hesitation_logs: _h, task_question_answers: _a, ...r }) => r),
     ...museumResults,
   ],
-  participants: [participant, ...transitParticipants].map((p) => seenBy(p, "bruno")),
+  participants: [
+    ...[participant, ...transitParticipants].map((p) => seenBy(p, "bruno")),
+    ...confidenceParticipants.map((p) => seenBy(p, "gil")),
+  ],
+  // Also read inside each template; this is for reads of the table itself.
+  custom_instruments: (confidenceTemplate.custom_instruments ?? []).map((c) => seenBy(c, "gil")),
   participant_field_values: transitFieldValues,
   template_participant_fields: transitTemplate.template_participant_fields,
   session_invitations: [transitInvitation, transitScreenedInvitation],

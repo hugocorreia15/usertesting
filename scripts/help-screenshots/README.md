@@ -19,7 +19,7 @@ halfway or covered.
 The capture runs the **real app**, with its routes, layout, hooks and
 components unchanged, from a separate Vite config that swaps a single module:
 `src/lib/supabase` becomes `supabase-mock.ts`, an in-memory stub that answers
-from `fixtures.ts`, `transit.ts` and `base.ts`.
+from `fixtures.ts`, `transit.ts`, `confidence.ts` and `base.ts`.
 
 That design follows from two constraints.
 
@@ -43,7 +43,8 @@ for the pictures that need numbers: the dashboard, the analytics, the cockpit
 and the phone. `base.ts` has the people who sign in. `?as=<name>` in a URL
 picks one of them (`ana` the instructor, `bruno` who owns both studies,
 `carla` who co-rated a session, `filipa` a new account that has only copied the
-example protocol).
+example protocol, `gil` who has a study of their own, in `confidence.ts`, with
+questionnaires they wrote; its session asking them is `/join/own00001`).
 
 Where the real app would hide rows from the viewer, the fixtures leave them
 out, or name who sees them in `seen_by`, so a screenshot never shows something

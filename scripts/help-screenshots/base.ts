@@ -11,13 +11,14 @@ export const USERS = {
   diogo: { id: "u-diogo", email: "diogo.rocha@example.edu", first_name: "Diogo", last_name: "Rocha" },
   eva: { id: "u-eva", email: "eva.martins@example.edu", first_name: "Eva", last_name: "Martins" },
   filipa: { id: "u-filipa", email: "filipa.nunes@example.edu", first_name: "Filipa", last_name: "Nunes" },
+  gil: { id: "u-gil", email: "gil.ramos@example.edu", first_name: "Gil", last_name: "Ramos" },
 } as const;
 
 /**
  * New accounts: they see only the rows that name them in `seen_by`, not the
  * rows the rest of the demo shares, such as the class and its sessions.
  */
-export const FRESH = new Set(["u-filipa"]);
+export const FRESH = new Set(["u-filipa", "u-gil"]);
 
 export function userFor(as: string | null) {
   const u = USERS[(as as keyof typeof USERS) ?? "ana"] ?? USERS.ana;

@@ -15,6 +15,7 @@
  */
 
 import { FRESH } from "./base";
+import { confidenceAnswerCounts } from "./confidence";
 import { DB, userFor } from "./fixtures";
 import { transitAnswerCounts } from "./transit";
 
@@ -107,6 +108,9 @@ function answer(name: string, args?: Row): unknown {
       return "admitted";
     case "invitation_answer_counts":
       return transitAnswerCounts[args?.p_invitation_id as string] ?? [];
+    // Only the study with questionnaires of its own says what is answered.
+    case "template_answer_counts":
+      return args?.tid === "tpl-confidence" ? confidenceAnswerCounts : null;
     default:
       return null;
   }
