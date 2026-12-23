@@ -106,28 +106,44 @@ export function useStudyParticipants(templateId: string, written: readonly strin
 }
 
 /**
- * All that the session pages, the report and the exports read of a session. One
- * constant, because a copy of it that left out the questions and the answers
- * made a report without them and no error.
- *
- * The template's own questionnaires come with every version, archived included:
- * a session is shown in the words of the version it answered.
+ * All that the session pages, the report and the exports read of a session but
+ * its template. One constant, because a copy of it that left out the questions
+ * and the answers made a report without them and no error.
  */
-const SESSION_WITH_RELATIONS = `*, templates(*, custom_instruments(*)), participants(*),
+const SESSION_RELATIONS = `participants(*),
   task_results(*, template_tasks(*, task_questions(*)), error_logs(*, template_error_types(code, label)), hesitation_logs(*), task_question_answers(*)),
   interview_answers(*, template_questions(question_text)), sus_answers(*), instrument_answers(*)`;
 
-/** Every session of a template, newest first. The report numbers them in this order. */
+/**
+ * One session. The template's own questionnaires come with every version,
+ * archived included: a session is shown in the words of the version it answered.
+ */
+const SESSION_WITH_RELATIONS = `*, templates(*, custom_instruments(*)), ${SESSION_RELATIONS}`;
+
+/**
+ * Every session of a template, newest first. The report numbers them in this
+ * order. Each has the shape of a session read alone, but the questionnaires,
+ * the same for all of them, are read once: the template page asks every 5 s.
+ */
 export async function fetchSessionsWithRelations(
   templateId: string,
 ): Promise<TestSessionWithRelations[]> {
-  const { data, error } = await supabase
-    .from("test_sessions")
-    .select(SESSION_WITH_RELATIONS)
-    .eq("template_id", templateId)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return data as TestSessionWithRelations[];
+  const [sessions, questionnaires] = await Promise.all([
+    supabase
+      .from("test_sessions")
+      .select(`*, templates(*), ${SESSION_RELATIONS}`)
+      .eq("template_id", templateId)
+      .order("created_at", { ascending: false }),
+    supabase.from("custom_instruments").select("*").eq("template_id", templateId),
+  ]);
+  if (sessions.error) throw sessions.error;
+  // Without them an answered questionnaire would look like one with no wording.
+  if (questionnaires.error) throw questionnaires.error;
+  return (sessions.data as TestSessionWithRelations[]).map((s) =>
+    s.templates
+      ? { ...s, templates: { ...s.templates, custom_instruments: questionnaires.data } }
+      : s,
+  );
 }
 
 export function useSessionsByTemplateWithRelations(
