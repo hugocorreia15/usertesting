@@ -1,9 +1,10 @@
 # Publishing the tutorial video
 
 The Help page shows the walkthrough, with a jump link for each chapter. The
-jump links and the sentence that says how long the video is already describe
-the new cut. They go live together with the link to the new video, never
-before: on the video that is linked now they land in the wrong places.
+jump links and the sentence that says how long the video is describe the cut
+that is linked now, https://youtu.be/_E-_v95A6F0. After a re-cut they change
+together with the link, never before: on another cut they land in the wrong
+places.
 
 Uploading, changing who can see a video and switching the link are the owner's
 steps.
@@ -33,7 +34,7 @@ The owner uploads `video/out/avalux-tutorial.mp4` to YouTube.
 - **Title:**
 
 ```
-The Avalux walkthrough
+Avalux walkthrough | Usability tests, start to finish
 ```
 
 ## 3. Description
@@ -71,21 +72,18 @@ chapters show on the progress bar. Then copy the share link for the switch.
 
 ## 5. The switch
 
-The owner makes the switch. The new jump links and the Help sentence are on the
-branch `feat/walkthrough-new-look`, not on `master`, and the link joins them there.
+The owner decides when. Keep a new cut's jump links and Help sentence on a
+branch until its link exists.
 
 1. On that branch, in `src/lib/tutorial-video.ts`, set `source` to the share link
-   (or the bare id). In the same commit, bring the comment above it up to date:
-   it still says that the link is to the older video.
+   (or the bare id), and put the link in the first paragraph of this file.
 2. Merge the branch into `master` and push. Pushing to `master` is what
    publishes the site, so the link, the jump links and the sentence go live
    together. Never merge the branch before `source` is set on it.
 3. Open the live Help page, load the video and play it. Try the first and the
    last jump link.
-4. Only after the live Help page plays the new video, set the old videos to
+4. Only after the live Help page plays the new video, set the old one to
    Private.
-5. Update the first paragraph of this file, which still says that the new link
-   is to come, and the branch named in this section.
 
 ## 6. If you re-cut the video
 

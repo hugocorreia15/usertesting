@@ -21,9 +21,8 @@ export type TutorialVideo = {
 export const TUTORIAL_VIDEO: TutorialVideo = {
   provider: "youtube",
   // TUTORIAL_VIDEO_CHAPTERS below and the length in the Help sentence describe
-  // the new cut, not the older video linked here. Release them only together
-  // with the new link: see video/UPLOAD.md.
-  source: "https://youtu.be/FIeoc_4YQao",
+  // this very cut. A new one changes all three together: see video/UPLOAD.md.
+  source: "https://youtu.be/_E-_v95A6F0",
 };
 
 /**

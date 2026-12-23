@@ -140,9 +140,12 @@ describe("walkthrough publishing text", () => {
   const pasted = (holds: string) =>
     read("video/UPLOAD.md").split(/^```.*$/m).find((block, i) => i % 2 === 1 && block.includes(holds)) ?? "";
 
-  it("gives the title the intro card has, and says what the card says", () => {
-    const { title, sub } = copy.tutorial.intro;
-    expect(pasted(title).trim()).toBe(title);
+  /** The title it has on YouTube, which says more than the card inside it. */
+  const youtubeTitle = pasted("Avalux walkthrough |").trim();
+
+  it("has a title, and says what the intro card says", () => {
+    const { sub } = copy.tutorial.intro;
+    expect(youtubeTitle).toBe("Avalux walkthrough | Usability tests, start to finish");
     const rest = sub.replace(/^The/, "the");
     expect(pasted("0:00 Introduction")).toContain(`This walkthrough shows ${rest}`);
   });
@@ -152,7 +155,7 @@ describe("walkthrough publishing text", () => {
       .split("\n")
       .filter((line) => line && !/^\d+:\d\d /.test(line) && !line.includes("https://"));
     expect(sentences).not.toHaveLength(0);
-    for (const line of [pasted(copy.tutorial.intro.title).trim(), ...sentences]) {
+    for (const line of [youtubeTitle, ...sentences]) {
       expect(line).not.toBe("");
       expect(line).not.toMatch(/[\u2014\u2013:]|\s-\s/);
     }
