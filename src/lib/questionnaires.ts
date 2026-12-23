@@ -43,11 +43,29 @@ export function defAnswered(def: InstrumentDef, rows: readonly InstrumentAnswerR
   return def.items.every((i) => answered.has(i.number));
 }
 
-/** The first one neither answered nor, by key, in `submitted`. */
+/** The first one neither answered nor in `submitted`, by its own key or an earlier version's. */
 export function nextDef(
   defs: readonly InstrumentDef[],
   rows: readonly InstrumentAnswerRow[],
   submitted: ReadonlySet<string>,
 ): InstrumentDef | undefined {
-  return defs.find((def) => !submitted.has(def.key) && !defAnswered(def, rows));
+  return defs.find(
+    (def) =>
+      ![def.key, ...(def.earlierKeys ?? [])].some((key) => submitted.has(key)) &&
+      !defAnswered(def, rows),
+  );
+}
+
+export type SubmitFailure = "already-answered" | "changed" | "gone" | "failed";
+
+/**
+ * Why the database did not take a questionnaire's answers. The two messages are
+ * those of migration 072's trigger, whose refusals all share one code.
+ */
+export function submitFailure(error: unknown): SubmitFailure {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  if (code === "23505") return "already-answered";
+  if (message === "questionnaire changed") return "changed";
+  if (message === "questionnaire removed" || code === "23503") return "gone";
+  return "failed";
 }

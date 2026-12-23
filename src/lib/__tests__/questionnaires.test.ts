@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { administeredDefs, defAnswered, nextDef } from "../questionnaires";
+import { administeredDefs, defAnswered, nextDef, submitFailure } from "../questionnaires";
 import type { CustomInstrument } from "@/types/database";
 
 function custom(id: string, over: Partial<CustomInstrument> = {}): CustomInstrument {
@@ -92,5 +92,35 @@ describe("nextDef", () => {
     expect(nextDef(defs, ueq, new Set())?.key).toBe("custom:a");
     expect(nextDef(defs, [], new Set(["ueq_s"]))?.key).toBe("custom:a");
     expect(nextDef(defs, ueq, new Set(["custom:a"]))).toBeUndefined();
+  });
+});
+
+describe("nextDef, when this tab has sent an earlier version", () => {
+  it("does not ask the later one, even before the stored answers are read again", () => {
+    const [v3] = administeredDefs([], versions);
+    expect(nextDef([v3], [], new Set(["custom:v1"]))).toBeUndefined();
+    expect(nextDef([v3], [], new Set(["custom:other"]))).toBe(v3);
+  });
+});
+
+describe("submitFailure", () => {
+  const refused = (message: string) => ({ code: "23514", message });
+
+  it.each([
+    [{ code: "23505" }, "already-answered"],
+    [refused("questionnaire changed"), "changed"],
+    [{ message: "questionnaire removed" }, "gone"],
+    [refused("questionnaire removed"), "gone"],
+    [{ code: "23503" }, "gone"],
+    // The rest of what the answer trigger and the table refuse.
+    [refused("questionnaire of another template"), "failed"],
+    [refused("no such item"), "failed"],
+    [refused("score not on the scale"), "failed"],
+    [new Error("network"), "failed"],
+    [null, "failed"],
+    [undefined, "failed"],
+    ["questionnaire changed", "failed"],
+  ])("%o is %s", (error, expected) => {
+    expect(submitFailure(error)).toBe(expected);
   });
 });

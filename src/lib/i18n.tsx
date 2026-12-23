@@ -150,6 +150,8 @@ const en = {
   },
   instruments: {
     slideToAnswer: "slide to answer",
+    changedAnswerAgain:
+      "This questionnaire was changed while you had it open. Please answer it again.",
     tlxDescription:
       "Rate the workload you experienced during the tasks on each dimension.",
     tlxPrompts: [
@@ -311,6 +313,8 @@ const pt: Dict = {
   },
   instruments: {
     slideToAnswer: "deslize para responder",
+    changedAnswerAgain:
+      "Este questionário foi alterado enquanto o tinha aberto. Responda novamente, por favor.",
     tlxDescription:
       "Classifique a carga de trabalho que sentiu durante as tarefas em cada dimensão.",
     tlxPrompts: [

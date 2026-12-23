@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
  */
 type Reply = { data: unknown; error: unknown };
 const reads = vi.hoisted(() => ({
+  columns: vi.fn<(columns: string) => void>(),
   static: vi.fn<() => Promise<unknown>>(),
   live: vi.fn<() => Promise<unknown>>(),
 }));
@@ -17,9 +18,12 @@ const reads = vi.hoisted(() => ({
 vi.mock("@/lib/supabase", () => ({
   supabase: {
     from: () => ({
-      select: (columns: string) => ({
-        eq: () => ({ single: () => (columns.includes("template_tasks") ? reads.static() : reads.live()) }),
-      }),
+      select: (columns: string) => {
+        reads.columns(columns);
+        return {
+          eq: () => ({ single: () => (columns.includes("template_tasks") ? reads.static() : reads.live()) }),
+        };
+      },
     }),
     channel: () => ({ on: () => ({ on: () => ({ subscribe: () => ({}) }) }) }),
     removeChannel: () => {},
@@ -66,6 +70,7 @@ afterEach(() => {
   cleanup();
   client.clear();
   vi.useRealTimers();
+  reads.columns.mockReset();
   reads.static.mockReset();
   reads.live.mockReset();
 });
@@ -144,5 +149,26 @@ describe("reloadDefinitions", () => {
     // Neither a spinner nor the waiting screen in between.
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((s) => s.startsWith("in_progress: "))).toBe(true);
+  });
+});
+
+describe("the evaluator's own questionnaires", () => {
+  it("the static read asks for every version of the questionnaires", async () => {
+    // Without the archived ones, somebody who answered version 1 is asked version 2.
+    const versions = [
+      { id: "v1", archived_at: "2026-12-02T00:00:00Z", superseded_by: "v2" },
+      { id: "v2", archived_at: null, superseded_by: null },
+    ];
+    const reply = definitions("completed", "Meter 1");
+    Object.assign((reply.data as { templates: object }).templates, { custom_instruments: versions });
+    reads.static.mockResolvedValue(reply);
+    reads.live.mockResolvedValue(state("completed"));
+    const { result } = renderHook(() => useParticipantLiveSession("s"), { wrapper });
+    await pass(0);
+
+    const asked = reads.columns.mock.calls.map(([c]) => c).filter((c) => c.includes("custom_instruments"));
+    expect(asked).toHaveLength(1);
+    expect(asked[0].replace(/\s+/g, "")).toMatch(/templates\([^()]*custom_instruments\(\*\)/);
+    expect(result.current.data?.templates.custom_instruments).toEqual(versions);
   });
 });

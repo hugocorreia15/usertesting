@@ -12,11 +12,11 @@ import { SusQuestionnaire } from "@/components/live/sus-questionnaire";
 import { InstrumentForm } from "@/components/live/instrument-form";
 import { participantStep } from "@/lib/participant-live";
 import {
-  INSTRUMENTS,
   administersSus,
-  instrumentsComplete,
-  type InstrumentKey,
+  type InstrumentAnswerRow,
+  type InstrumentDef,
 } from "@/lib/instruments";
+import { administeredDefs, nextDef, submitFailure } from "@/lib/questionnaires";
 import { CheckCircle2, Clock, Loader2 } from "lucide-react";
 import {
   useParticipantLiveSession,
@@ -67,10 +67,10 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
     new Map(),
   );
   const [susSubmitted, setSusSubmitted] = useState(false);
+  const [susSending, setSusSending] = useState(false);
   const [submittedInstruments, setSubmittedInstruments] = useState<Set<string>>(
     new Set(),
   );
-  const submitInstrument = useSubmitInstrumentAnswers();
   const [interviewDone, setInterviewDone] = useState(false);
 
   const sessionTaskResults = session?.task_results;
@@ -275,21 +275,29 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
   const handleSusSubmit = async (
     answers: { question_number: number; score: number }[],
   ) => {
-    setSusSubmitted(true);
-    await createSusAnswers.mutateAsync({
-      session_id: sessionId,
-      answers,
-    });
+    setSusSending(true);
+    try {
+      await createSusAnswers.mutateAsync({ session_id: sessionId, answers });
+      setSusSubmitted(true);
+    } catch (e) {
+      if (submitFailure(e) === "already-answered") {
+        setSusSubmitted(true);
+        refresh().catch(() => {});
+      } else {
+        toast.error(dict.live.answersFailed);
+      }
+    } finally {
+      setSusSending(false);
+    }
   };
 
-  // Extra standardized questionnaires the template administers after SUS
-  const selectedInstruments = (session.templates?.instruments ?? []).filter(
-    (k): k is InstrumentKey => k in INSTRUMENTS,
+  // The questionnaires after SUS: NASA-TLX, UEQ-S and the evaluator's own.
+  // Every version goes in, or whoever answered an earlier one is asked again.
+  const closingDefs = administeredDefs(
+    session.templates?.instruments,
+    session.templates?.custom_instruments,
   );
   const instrumentRows = session.instrument_answers ?? [];
-  const nextInstrument = selectedInstruments.find(
-    (key) => !instrumentsComplete([key], instrumentRows) && !submittedInstruments.has(key),
-  );
 
   if (!pendingTask) {
     // participantStep owns the ordering: nothing that closes a session may be
@@ -302,7 +310,7 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
       interviewAnswered: allInterviewAnswered,
       susEnabled,
       susAnswered: hasSusAnswers,
-      hasNextInstrument: !!nextInstrument,
+      hasNextInstrument: !!nextDef(closingDefs, instrumentRows, submittedInstruments),
     });
 
     if (step === "interview") {
@@ -321,25 +329,21 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
       return withNotice(
         <SusQuestionnaire
           onSubmit={handleSusSubmit}
-          submitting={createSusAnswers.isPending}
+          submitting={susSending}
         />
       );
     }
 
-    if (step === "instrument" && nextInstrument) {
+    if (step === "instrument") {
       return withNotice(
-        <InstrumentForm
-          key={nextInstrument}
-          def={INSTRUMENTS[nextInstrument]}
-          submitting={submitInstrument.isPending}
-          onSubmit={async (answers) => {
-            setSubmittedInstruments((prev) => new Set(prev).add(nextInstrument));
-            await submitInstrument.mutateAsync({
-              session_id: sessionId,
-              instrument: nextInstrument,
-              answers,
-            });
-          }}
+        <ClosingQuestionnaires
+          sessionId={sessionId}
+          defs={closingDefs}
+          rows={instrumentRows}
+          submitted={submittedInstruments}
+          onDone={(key) => setSubmittedInstruments((prev) => new Set(prev).add(key))}
+          refresh={refresh}
+          reloadDefinitions={reloadDefinitions}
         />
       );
     }
@@ -745,6 +749,103 @@ function QuestionField({
         />
       )}
     </div>
+  );
+}
+
+// ── The questionnaires after SUS, one at a time ──
+
+/** A form starts empty when this changes, so no tap is sent under other wording. */
+const formKey = (def: InstrumentDef) => `${def.key}:${def.revision ?? 0}`;
+
+function ClosingQuestionnaires({
+  sessionId,
+  defs,
+  rows,
+  submitted,
+  onDone,
+  refresh,
+  reloadDefinitions,
+}: {
+  sessionId: string;
+  defs: InstrumentDef[];
+  rows: InstrumentAnswerRow[];
+  submitted: ReadonlySet<string>;
+  /** The server has the answers, or no longer has the questionnaire. */
+  onDone: (key: string) => void;
+  refresh: () => Promise<void>;
+  reloadDefinitions: () => void;
+}) {
+  const { dict } = useLang();
+  const { mutateAsync } = useSubmitInstrumentAnswers();
+  /** The questionnaire whose answers are on their way. It stays on the screen. */
+  const [sending, setSending] = useState<InstrumentDef | null>(null);
+  /** The last form somebody answered something in. */
+  const [touched, setTouched] = useState<{ key: string; form: string } | null>(null);
+
+  // The definitions can be read again at any moment. One that is being answered
+  // stays ahead of others, itself or as the version that replaced it.
+  const isTouched = (def: InstrumentDef) =>
+    !!touched && (def.key === touched.key || !!def.earlierKeys?.includes(touched.key));
+  const def =
+    sending ??
+    nextDef(defs.filter(isTouched), rows, submitted) ??
+    nextDef(defs, rows, submitted);
+
+  // One at a time: a repeat takes the place of the one before.
+  const tellChanged = () =>
+    toast.error(dict.instruments.changedAnswerAgain, { id: "questionnaire-changed" });
+
+  // Their answers have just gone from the screen, whatever read brought this.
+  const emptied = def && isTouched(def) && formKey(def) !== touched?.form ? formKey(def) : null;
+  useEffect(() => {
+    if (emptied) tellChanged();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emptied]);
+
+  if (!def) return null;
+
+  const submit = async (answers: { item_number: number; score: number }[]) => {
+    setSending(def);
+    try {
+      await mutateAsync({
+        session_id: sessionId,
+        instrument: def.key,
+        revision: def.revision,
+        answers,
+      });
+      onDone(def.key);
+    } catch (e) {
+      switch (submitFailure(e)) {
+        case "already-answered":
+          onDone(def.key);
+          // A completed session is no longer polled, so this tab would keep an
+          // old picture of what is answered.
+          refresh().catch(() => {});
+          break;
+        case "changed":
+          reloadDefinitions();
+          tellChanged();
+          break;
+        case "gone":
+          onDone(def.key);
+          reloadDefinitions();
+          break;
+        case "failed":
+          toast.error(dict.live.answersFailed);
+      }
+    } finally {
+      setSending(null);
+    }
+  };
+
+  return (
+    <InstrumentForm
+      key={formKey(def)}
+      def={def}
+      submitting={!!sending}
+      onSubmit={submit}
+      onValuesChange={() => setTouched({ key: def.key, form: formKey(def) })}
+    />
   );
 }
 

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 /**
  * The participant's screen, driven by a session as the participant sees it.
@@ -13,12 +13,26 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 
 let session: unknown;
 const submitMutate = vi.hoisted(() => vi.fn());
+const closing = vi.hoisted(() => ({
+  sus: vi.fn(),
+  instrument: vi.fn(),
+  refresh: vi.fn(),
+  reloadDefinitions: vi.fn(),
+  toast: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({ toast: { error: closing.toast } }));
 
 vi.mock("@/hooks/use-participant-sessions", () => ({
-  useParticipantLiveSession: () => ({ data: session, isLoading: false }),
+  useParticipantLiveSession: () => ({
+    data: session,
+    isLoading: false,
+    refresh: closing.refresh,
+    reloadDefinitions: closing.reloadDefinitions,
+  }),
   useSubmitParticipantAnswers: () => ({ mutateAsync: submitMutate, isPending: false }),
-  useCreateParticipantSusAnswers: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useSubmitInstrumentAnswers: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCreateParticipantSusAnswers: () => ({ mutateAsync: closing.sus, isPending: false }),
+  useSubmitInstrumentAnswers: () => ({ mutateAsync: closing.instrument, isPending: false }),
   useUpdateParticipantInterviewAnswer: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
@@ -29,6 +43,10 @@ import { ParticipantLiveView } from "../participant-live-view";
 afterEach(() => {
   cleanup();
   submitMutate.mockReset();
+  for (const mock of Object.values(closing)) mock.mockReset();
+});
+beforeEach(() => {
+  closing.refresh.mockResolvedValue(undefined);
 });
 
 const task = (over: Record<string, unknown>) => ({
@@ -245,5 +263,276 @@ describe("the end-of-task form", () => {
     rerender(<ParticipantLiveView sessionId="s" />);
 
     expect(screen.getByText("How was it?")).toBeTruthy();
+  });
+});
+
+describe("the closing questionnaires", () => {
+  const CHANGED = "This questionnaire was changed while you had it open. Please answer it again.";
+  const NOT_SAVED = "Could not save your answers. Please try again.";
+
+  const own = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    template_id: "t",
+    name: `Paying ${id}`,
+    instructions: "Think of the ticket you just bought.",
+    source: null,
+    language: "en",
+    scale_min: 1,
+    scale_max: 5,
+    low_anchor: "Not at all",
+    high_anchor: "Completely",
+    scoring: "mean",
+    items: [
+      { number: 1, text: `${id}: paying felt safe.`, reversed: false, subscale: null, low_anchor: null, high_anchor: null },
+      { number: 2, text: `${id}: I knew the price.`, reversed: false, subscale: null, low_anchor: null, high_anchor: null },
+    ],
+    sort_order: 0,
+    revision: 1734502211,
+    archived_at: null,
+    superseded_by: null,
+    created_at: "2026-12-01T00:00:00Z",
+    ...over,
+  });
+  const reworded = (id: string, revision = 1734502212) =>
+    own(id, {
+      revision,
+      items: own(id).items.map((i) => ({ ...i, text: `${i.text} (new wording)` })),
+    });
+
+  const finished = (
+    instruments: string[],
+    custom_instruments: unknown[],
+    over: Record<string, unknown> = {},
+  ) => ({
+    ...noClosingSteps,
+    task_results: [],
+    templates: { instruments, template_questions: [], custom_instruments },
+    ...over,
+  });
+  const open = (s: unknown) => {
+    session = s;
+    const view = render(<ParticipantLiveView sessionId="s" />);
+    return {
+      /** What a later read of the session or of its questionnaires brings. */
+      reads: (next: unknown) => {
+        session = next;
+        view.rerender(<ParticipantLiveView sessionId="s" />);
+      },
+    };
+  };
+  const answerAll = (score: string) => {
+    for (const b of screen.getAllByRole("button", { name: new RegExp(`^Rating ${score} of`) })) fireEvent.click(b);
+  };
+  const submitButton = () => screen.getByRole("button", { name: /^Submit/ }) as HTMLButtonElement;
+  const pressed = () => screen.queryAllByRole("button", { pressed: true }).length;
+  const submit = () => fireEvent.click(submitButton());
+  /** Lets the handler run on after the reply. */
+  const settle = () => act(async () => {});
+  const thanked = () => screen.queryByText("Thank You!") !== null;
+  /** A reply that is still on its way. */
+  const slow = (mock: typeof closing.sus) => {
+    let resolve!: () => void;
+    let reject!: (e: unknown) => void;
+    mock.mockReturnValueOnce(new Promise<void>((res, rej) => ((resolve = res), (reject = rej))));
+    return {
+      saved: () => act(async () => resolve()),
+      refused: (e: unknown) => act(async () => reject(e)),
+    };
+  };
+
+  it("after SUS, shows the evaluator's questionnaire in its own words", async () => {
+    open(finished(["sus"], [own("A")]));
+    answerAll("4");
+    submit();
+    await settle();
+    expect(screen.getByRole("heading", { name: "Paying A" })).toBeTruthy();
+    expect(screen.getByText("Think of the ticket you just bought.")).toBeTruthy();
+    expect(screen.getByText("A: paying felt safe.")).toBeTruthy();
+    expect(screen.getAllByText("Completely")).toHaveLength(2);
+
+    answerAll("5");
+    submit();
+    await settle();
+    expect(closing.instrument.mock.calls).toEqual([
+      [
+        {
+          session_id: "s",
+          instrument: "custom:A",
+          revision: 1734502211,
+          answers: [{ item_number: 1, score: 5 }, { item_number: 2, score: 5 }],
+        },
+      ],
+    ]);
+    expect(thanked()).toBe(true);
+    expect(closing.toast).not.toHaveBeenCalled();
+  });
+
+  it("a session that answered the earlier version is thanked", () => {
+    const versions = [own("v1", { archived_at: "2026-12-02T00:00:00Z", superseded_by: "v2" }), own("v2")];
+    open(
+      finished([], versions, {
+        instrument_answers: [1, 2].map((n) => ({ id: `${n}`, instrument: "custom:v1", item_number: n, score: 3 })),
+      }),
+    );
+    expect(thanked()).toBe(true);
+  });
+
+  it("a duplicate submit moves on without an error and reads the answers again", async () => {
+    closing.instrument.mockRejectedValueOnce({ code: "23505", message: "duplicate key" });
+    closing.refresh.mockRejectedValue(new Error("down"));
+    open(finished([], [own("A"), own("B", { sort_order: 1 })]));
+    answerAll("2");
+    submit();
+    await settle();
+    expect(screen.getByText("Paying B")).toBeTruthy();
+    expect(pressed()).toBe(0);
+    expect(closing.refresh).toHaveBeenCalledTimes(1);
+    expect(closing.toast).not.toHaveBeenCalled();
+  });
+
+  it("a changed questionnaire is asked again, empty, with its message", async () => {
+    closing.instrument.mockRejectedValueOnce({ code: "23514", message: "questionnaire changed" });
+    const { reads } = open(finished([], [own("A")]));
+    answerAll("2");
+    submit();
+    await settle();
+    expect(closing.reloadDefinitions).toHaveBeenCalledTimes(1);
+    expect(closing.toast.mock.calls.map(([text]) => text)).toEqual([CHANGED]);
+
+    reads(finished([], [reworded("A")]));
+    expect(screen.getByText("A: paying felt safe. (new wording)")).toBeTruthy();
+    expect(pressed()).toBe(0);
+    expect(submitButton().disabled).toBe(true);
+    // Told again if the reading was slow, in the place of the first and not under it.
+    const ids = closing.toast.mock.calls.map(([, options]) => options?.id);
+    expect(ids[0]).toBeTruthy();
+    expect(new Set(ids).size).toBe(1);
+
+    answerAll("3");
+    submit();
+    await settle();
+    expect(closing.instrument.mock.calls[1][0]).toMatchObject({ instrument: "custom:A", revision: 1734502212 });
+    expect(thanked()).toBe(true);
+  });
+
+  it("a questionnaire removed meanwhile is skipped", async () => {
+    closing.instrument.mockRejectedValueOnce({ code: "23514", message: "questionnaire removed" });
+    open(finished([], [own("A"), own("B", { sort_order: 1 })]));
+    answerAll("2");
+    submit();
+    await settle();
+    expect(screen.getByText("Paying B")).toBeTruthy();
+    expect(closing.reloadDefinitions).toHaveBeenCalledTimes(1);
+    expect(closing.toast).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an own questionnaire", [], [own("A")], 2],
+    ["UEQ-S", ["ueq_s"], [], 8],
+  ])("a failed submit keeps the answers on screen and says they were not saved: %s", async (_, instruments, custom, items) => {
+    closing.instrument.mockRejectedValueOnce(new Error("TypeError: Failed to fetch"));
+    open(finished(instruments, custom));
+    answerAll("3");
+    submit();
+    await settle();
+    expect(closing.toast.mock.calls.map(([text]) => text)).toEqual([NOT_SAVED]);
+    expect(pressed()).toBe(items);
+
+    submit();
+    await settle();
+    expect(closing.instrument).toHaveBeenCalledTimes(2);
+    expect(thanked()).toBe(true);
+  });
+
+  it("SUS that could not be saved stays with its answers, and one already stored moves on", async () => {
+    closing.sus.mockRejectedValueOnce(new Error("TypeError: Failed to fetch"));
+    open(finished(["sus"], []));
+    answerAll("3");
+    submit();
+    await settle();
+    expect(closing.toast.mock.calls.map(([text]) => text)).toEqual([NOT_SAVED]);
+    expect(pressed()).toBe(10);
+
+    // The first request got through after all, and only its reply was lost.
+    closing.sus.mockRejectedValueOnce({ code: "23505", message: "duplicate key" });
+    submit();
+    await settle();
+    expect(thanked()).toBe(true);
+    expect(closing.refresh).toHaveBeenCalledTimes(1);
+    expect(closing.toast).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["SUS", ["sus"], [], closing.sus],
+    ["NASA-TLX", ["nasa_tlx"], [], closing.instrument],
+    ["UEQ-S", ["ueq_s"], [], closing.instrument],
+    ["an own questionnaire", [], [own("A")], closing.instrument],
+  ])("on a slow connection %s stays until it is saved, and a double press sends it once", async (_, instruments, custom, mock) => {
+    const reply = slow(mock);
+    open(finished(instruments, custom));
+    if (instruments[0] === "nasa_tlx") {
+      for (const slider of screen.getAllByRole("slider")) fireEvent.change(slider, { target: { value: "20" } });
+    } else answerAll("3");
+    const button = submitButton();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(submitButton().textContent).toBe("Submitting...");
+    expect(submitButton().disabled).toBe(true);
+    expect(thanked()).toBe(false);
+    await reply.saved();
+    expect(thanked()).toBe(true);
+  });
+
+  it("new wording that arrives while somebody is answering empties the form and says so", () => {
+    const { reads } = open(finished([], [own("A")]));
+    answerAll("2");
+    reads(finished([], [reworded("A")]));
+    expect(screen.getByText("A: paying felt safe. (new wording)")).toBeTruthy();
+    expect(pressed()).toBe(0);
+    expect(closing.toast.mock.calls.map(([text]) => text)).toEqual([CHANGED]);
+    // Answering the new wording, and reading it again, says nothing more.
+    answerAll("4");
+    reads(finished([], [reworded("A")]));
+    expect(pressed()).toBe(2);
+    expect(closing.toast).toHaveBeenCalledTimes(1);
+  });
+
+  it("a new version that replaces the one being answered says so too", () => {
+    const { reads } = open(finished([], [own("v1")]));
+    answerAll("2");
+    reads(finished([], [own("v1", { archived_at: "2026-12-02T00:00:00Z", superseded_by: "v2" }), own("v2")]));
+    expect(screen.getByText("Paying v2")).toBeTruthy();
+    expect(closing.toast.mock.calls.map(([text]) => text)).toEqual([CHANGED]);
+  });
+
+  it("says nothing about new wording to somebody who had not answered yet", () => {
+    const { reads } = open(finished([], [own("A")]));
+    reads(finished([], [reworded("A")]));
+    expect(screen.getByText("A: paying felt safe. (new wording)")).toBeTruthy();
+    expect(closing.toast).not.toHaveBeenCalled();
+  });
+
+  it("a questionnaire put before the one being answered waits its turn", async () => {
+    const { reads } = open(finished([], [own("B", { sort_order: 1 })]));
+    answerAll("2");
+    reads(finished([], [own("A"), own("B", { sort_order: 1 })]));
+    expect(screen.getByText("Paying B")).toBeTruthy();
+    expect(pressed()).toBe(2);
+    submit();
+    await settle();
+    expect(screen.getByText("Paying A")).toBeTruthy();
+  });
+
+  it("a version replaced while its answers are on their way is not asked again once they are saved", async () => {
+    const reply = slow(closing.instrument);
+    const { reads } = open(finished([], [own("v1")]));
+    answerAll("2");
+    submit();
+    reads(finished([], [own("v1", { archived_at: "2026-12-02T00:00:00Z", superseded_by: "v2" }), own("v2")]));
+    expect(screen.getByText("Paying v1")).toBeTruthy();
+    await reply.saved();
+    expect(thanked()).toBe(true);
+    expect(closing.toast).not.toHaveBeenCalled();
   });
 });

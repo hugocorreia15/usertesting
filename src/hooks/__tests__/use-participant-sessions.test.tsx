@@ -1,23 +1,30 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 const upsert = vi.fn();
+const insert = vi.fn();
 
 vi.mock("@/lib/supabase", () => ({
   supabase: {
-    from: () => ({ upsert }),
+    from: (table: string) => ({ upsert, insert: (rows: unknown) => insert(table, rows) }),
     channel: () => ({ on: () => ({ on: () => ({ subscribe: () => ({}) }) }) }),
     removeChannel: () => {},
   },
 }));
 
-import { useSubmitParticipantAnswers } from "../use-participant-sessions";
+import {
+  useCreateParticipantSusAnswers,
+  useSubmitInstrumentAnswers,
+  useSubmitParticipantAnswers,
+} from "../use-participant-sessions";
 
 afterEach(() => {
   cleanup();
   upsert.mockReset();
+  insert.mockReset();
+  onlineManager.setOnline(true);
 });
 
 const wrapper = ({ children }: { children: ReactNode }) => {
@@ -119,5 +126,92 @@ describe("useSubmitParticipantAnswers", () => {
     await result.current.mutateAsync({ task_result_id: "tr1", answers });
 
     await waitFor(() => expect(upsert).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("useSubmitInstrumentAnswers", () => {
+  const taps = [
+    { item_number: 1, score: 4 },
+    { item_number: 2, score: 2 },
+  ];
+
+  it("an own questionnaire is sent with its id and revision", async () => {
+    insert.mockResolvedValue({ error: null });
+    const { result } = renderHook(() => useSubmitInstrumentAnswers(), { wrapper });
+    await result.current.mutateAsync({
+      session_id: "s", instrument: "custom:cq-1", revision: 1734502211, answers: taps,
+    });
+    const own = {
+      session_id: "s", instrument: "custom:cq-1", custom_instrument_id: "cq-1", custom_revision: 1734502211,
+    };
+    expect(insert.mock.calls).toEqual([
+      ["instrument_answers", [{ ...own, item_number: 1, score: 4 }, { ...own, item_number: 2, score: 2 }]],
+    ]);
+  });
+
+  it("NASA-TLX rows keep exactly four columns", async () => {
+    insert.mockResolvedValue({ error: null });
+    const { result } = renderHook(() => useSubmitInstrumentAnswers(), { wrapper });
+    await result.current.mutateAsync({ session_id: "s", instrument: "nasa_tlx", answers: taps });
+    for (const row of insert.mock.calls[0][1] as object[]) {
+      expect(Object.keys(row).sort()).toEqual(["instrument", "item_number", "score", "session_id"]);
+    }
+  });
+
+  it("passes the database's refusal on as it came", async () => {
+    const refusal = { code: "23514", message: "questionnaire changed" };
+    insert.mockResolvedValue({ error: refusal });
+    const { result } = renderHook(() => useSubmitInstrumentAnswers(), { wrapper });
+    await expect(
+      result.current.mutateAsync({ session_id: "s", instrument: "custom:a", revision: 7, answers: taps }),
+    ).rejects.toBe(refusal);
+    expect(insert).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("saving a closing questionnaire on a poor connection", () => {
+  const send = {
+    SUS: () => {
+      const { mutateAsync } = useCreateParticipantSusAnswers();
+      return () => mutateAsync({ session_id: "s", answers: [{ question_number: 1, score: 4 }] });
+    },
+    "UEQ-S": () => {
+      const { mutateAsync } = useSubmitInstrumentAnswers();
+      return () =>
+        mutateAsync({ session_id: "s", instrument: "ueq_s", answers: [{ item_number: 1, score: 4 }] });
+    },
+  };
+  const settled = (sent: Promise<unknown>) =>
+    Promise.race([
+      sent.then(() => "saved", () => "failed"),
+      new Promise((r) => setTimeout(() => r("pending"), 100)),
+    ]);
+
+  it.each(Object.entries(send))("%s waits while offline and is sent once the phone is back", async (_, use) => {
+    insert.mockResolvedValue({ error: null });
+    const { result } = renderHook(use, { wrapper });
+    onlineManager.setOnline(false);
+    const sent = result.current();
+    expect(await settled(sent)).toBe("pending");
+    expect(insert).not.toHaveBeenCalled();
+    onlineManager.setOnline(true);
+    await sent;
+    expect(insert).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(Object.entries(send))("%s is saved without waiting for the answers to be read again", async (_, use) => {
+    insert.mockResolvedValue({ error: null });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const read = vi.fn(() => new Promise<never>(() => {}));
+    qc.setQueryData(["participant-live", "s"], {});
+    const { result } = renderHook(
+      () => {
+        useQuery({ queryKey: ["participant-live", "s"], queryFn: read, staleTime: Infinity });
+        return use();
+      },
+      { wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> },
+    );
+    expect(await settled(result.current())).toBe("saved");
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });

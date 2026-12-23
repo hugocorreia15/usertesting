@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { activeOnly } from "@/lib/active-protocol";
+import { customIdOf } from "@/lib/custom-instruments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import type { TestSessionWithRelations } from "@/types";
@@ -111,12 +112,14 @@ export type {
 
 const LIVE_POLL_MS = 2500;
 
+// custom_instruments keeps its archived rows: the queue needs them to know
+// that whoever answered an earlier version has answered.
 async function fetchParticipantStatic(sessionId: string) {
   const { data, error } = await supabase
     .from("test_sessions")
     .select(
       `id, status,
-       templates(instruments, template_questions(id, question_text, sort_order)),
+       templates(instruments, custom_instruments(*), template_questions(id, question_text, sort_order)),
        task_results(id, template_tasks(id, name, description, task_questions(*)))`,
     )
     .eq("id", sessionId)
@@ -324,12 +327,19 @@ export function useSubmitInstrumentAnswers() {
     mutationFn: async (input: {
       session_id: string;
       instrument: string;
+      /** For an own questionnaire: the revision that was on the screen, as it was read. */
+      revision?: number;
       answers: { item_number: number; score: number }[];
     }) => {
+      const customId = customIdOf(input.instrument);
       const { error } = await supabase.from("instrument_answers").insert(
         input.answers.map((a) => ({
           session_id: input.session_id,
           instrument: input.instrument,
+          ...(customId && {
+            custom_instrument_id: customId,
+            custom_revision: input.revision,
+          }),
           item_number: a.item_number,
           score: a.score,
         })),
@@ -339,7 +349,8 @@ export function useSubmitInstrumentAnswers() {
     onSuccess: () => {
       // The evaluator's pages read the same answers when they entered them.
       void qc.invalidateQueries({ queryKey: ["sessions"] });
-      return qc.invalidateQueries({ queryKey: ["participant-live"] });
+      // Not waited for: the answers are saved, and the participant moves on.
+      void qc.invalidateQueries({ queryKey: ["participant-live"] });
     },
   });
 }
@@ -361,8 +372,10 @@ export function useCreateParticipantSusAnswers() {
         );
       if (error) throw error;
     },
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["participant-live"] }),
+    onSuccess: () => {
+      // Not waited for: the answers are saved, and the participant moves on.
+      void qc.invalidateQueries({ queryKey: ["participant-live"] });
+    },
   });
 }
 
