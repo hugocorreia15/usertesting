@@ -32,9 +32,13 @@ export function TemplateEditTab({ template }: TemplateEditTabProps) {
   const queryClient = useQueryClient();
   const queryKey = ["templates", template.id];
   const reading = useIsFetching({ queryKey, exact: true });
-  const writing = useIsMutating({
+  const ofThis = (m: { state: { variables?: unknown } }) =>
+    (m.state.variables as { id?: string } | undefined)?.id === template.id;
+  const writing = useIsMutating({ mutationKey: UPDATE_TEMPLATE_KEY, predicate: ofThis });
+  // Without a connection a save waits, and nothing would end "Loading...".
+  const waiting = useIsMutating({
     mutationKey: UPDATE_TEMPLATE_KEY,
-    predicate: (m) => (m.state.variables as { id?: string } | undefined)?.id === template.id,
+    predicate: (m) => ofThis(m) && m.state.isPaused,
   });
   const outdated = !!queryClient.getQueryState(queryKey)?.isInvalidated;
   const [opened, setOpened] = useState(false);
@@ -136,12 +140,18 @@ export function TemplateEditTab({ template }: TemplateEditTabProps) {
   };
 
   if (!opened && !current) {
+    if (waiting) {
+      return (
+        <p className="text-muted-foreground">
+          Your changes will be saved when the connection is back.
+        </p>
+      );
+    }
     if (reading || writing) return <p className="text-muted-foreground">Loading...</p>;
     return (
       <div className="space-y-3">
         <p className="text-sm">
-          The template could not be read again after the last save. Check the connection and try
-          again.
+          The template could not be read again. Check the connection and try again.
         </p>
         <Button variant="outline" onClick={() => queryClient.refetchQueries({ queryKey, exact: true })}>
           Try again

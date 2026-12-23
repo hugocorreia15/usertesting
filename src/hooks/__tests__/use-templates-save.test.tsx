@@ -431,6 +431,27 @@ describe("saving questionnaires", () => {
     expect(rowsIn(TABLE)).toEqual([expect.objectContaining({ id: uuid(1), archived_at: null })]);
   });
 
+  it("goes on when only the reply to archiving the old version is lost", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.counts.set(uuid(1), 3);
+    holder.fake.lost.add(`update ${TABLE}`);
+    await save({ custom_instruments: [form(uuid(1), "Confidence, second")] });
+    const next = byId(uuid(1))?.superseded_by;
+    expect(byId(uuid(1))?.archived_at).toBeTruthy();
+    expect(active(TABLE)).toEqual([expect.objectContaining({ id: next, name: "Confidence, second" })]);
+  });
+
+  it("keeps the new version when it cannot be read whether the old one was archived", async () => {
+    put(TABLE, stored(uuid(1), "Confidence"));
+    holder.fake.counts.set(uuid(1), 3);
+    holder.fake.lost.add(`update ${TABLE}`);
+    holder.fake.before.set(`update ${TABLE}`, () => holder.fake.failReads.add(TABLE));
+    await expect(save({ custom_instruments: [form(uuid(1), "Confidence, second")] })).rejects.toMatchObject({
+      message: "Failed to fetch",
+    });
+    expect(active(TABLE)).toEqual([expect.objectContaining({ name: "Confidence, second" })]);
+  });
+
   it.each([
     ["linked theirs first", () => {
       Object.assign(byId(uuid(1))!, { superseded_by: uuid(9) });

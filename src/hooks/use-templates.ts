@@ -344,9 +344,12 @@ export function useUpdateTemplate() {
 
       return renamed;
     },
-    // Also after a failure, which may have saved a part. Awaited, so that the
-    // save is not over while a form could still open on the old copy.
-    onSettled: () => qc.invalidateQueries({ queryKey: ["templates"] }),
+    // Also after a failure, which may have saved a part. Not waited for, or a
+    // read that hangs would hold back the outcome: the edit tab does not open a
+    // form while the read is under way.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["templates"] });
+    },
   });
 }
 
@@ -753,8 +756,20 @@ async function applyQuestionnairePlan(
       .is("archived_at", null)
       .select("id");
     if (archErr || !archived?.length) {
-      await discard(successor);
-      throw archErr ?? changedElsewhere(id);
+      // Only the reply may be lost. The old version then already points at the
+      // new one, which must stay: it is the only one in force.
+      const { data: original, error: readErr } = await supabase
+        .from("custom_instruments")
+        .select("superseded_by")
+        .eq("id", id)
+        .maybeSingle();
+      // Not knowing, the new one stays too. Two in force until the next save
+      // are better than none.
+      if (readErr) throw archErr ?? readErr;
+      if (original?.superseded_by !== successor) {
+        await discard(successor);
+        throw archErr ?? changedElsewhere(id);
+      }
     }
     renamed.set(id, successor);
   }

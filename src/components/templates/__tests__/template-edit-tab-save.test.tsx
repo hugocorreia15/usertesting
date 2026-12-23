@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fakeTables, type FakeTables, type Row } from "@/hooks/__tests__/helpers/fake-tables";
 import { emptyDefinition } from "@/lib/custom-instruments";
 
@@ -10,7 +10,8 @@ vi.mock("@/lib/supabase", () => ({
   supabase: new Proxy({}, { get: (_t, key: string) => (holder.fake.client as Record<string, unknown>)[key] }),
 }));
 vi.mock("@/hooks/use-orgs", () => ({ useMyOrgs: () => ({ data: [] }) }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 
 import { TemplateEditTab } from "../template-edit-tab";
 import { useTemplate } from "@/hooks/use-templates";
@@ -94,6 +95,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   vi.restoreAllMocks();
 });
 
@@ -176,9 +178,25 @@ describe("a save that fails after it stored a questionnaire", () => {
     page.leave();
     page.comeBack();
     expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
+    expect(
+      screen.getByText("The template could not be read again. Check the connection and try again."),
+    ).toBeTruthy();
     holder.fake.failReads.clear();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await showsName("Confidence in paying");
+  });
+
+  it("says why at once, without waiting for the template to be read", async () => {
+    openPage();
+    await rename("Confidence in paying");
+    failAtTheEnd();
+    holder.fake.before.set("upsert template_participant_fields", () => {
+      held = new Promise(() => {});
+    });
+    toast.error.mockClear();
+    save();
+    await saveOver();
+    expect(toast.error).toHaveBeenCalledWith("Failed to update template: could not write template_participant_fields");
   });
 
   it("can be repeated from the same form when a new version had been made", async () => {
@@ -201,5 +219,21 @@ describe("a save that fails after it stored a questionnaire", () => {
       expect.objectContaining({ id: next, name: "Confidence in paying" }),
     ]);
     expect(screen.queryByText(/Answered in/)).toBeNull();
+  });
+});
+
+describe("a save made without a connection", () => {
+  it("says so in place of the form until the connection is back", async () => {
+    const page = openPage();
+    await rename("Confidence in paying");
+    onlineManager.setOnline(false);
+    save();
+    await screen.findByRole("button", { name: "Saving..." });
+    page.leave();
+    page.comeBack();
+    expect(screen.getByText("Your changes will be saved when the connection is back.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
+    onlineManager.setOnline(true);
+    await showsName("Confidence in paying");
   });
 });
