@@ -6,8 +6,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useTemplate, useDeleteTemplate, useDuplicateTemplate } from "@/hooks/use-templates";
 import { useSessionsByTemplateWithRelations, useSessionsRealtime } from "@/hooks/use-sessions";
-import { exportTemplatePdf } from "@/lib/export-template-pdf";
-import { exportReportPdf } from "@/lib/export-report-pdf";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -87,6 +85,17 @@ function TemplateDetailPage() {
   const [exportingReport, setExportingReport] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
+  // The exports are fetched on the click: what draws a PDF is not part of the page.
+  const handleExportSheet = async () => {
+    if (!template) return;
+    try {
+      const { exportTemplatePdf } = await import("@/lib/export-template-pdf");
+      await exportTemplatePdf(template);
+    } catch {
+      toast.error("Failed to export PDF");
+    }
+  };
+
   const handleExportReport = async () => {
     if (!template || !sessions || sessions.length === 0) {
       toast.info("No sessions to export");
@@ -94,6 +103,7 @@ function TemplateDetailPage() {
     }
     setExportingReport(true);
     try {
+      const { exportReportPdf } = await import("@/lib/export-report-pdf");
       await exportReportPdf(template, sessions);
     } catch {
       toast.error("Failed to export report");
@@ -262,7 +272,7 @@ function TemplateDetailPage() {
           <Button
             variant="outline"
             tooltip="A printable recording sheet of this protocol, for logging a session on paper"
-            onClick={() => exportTemplatePdf(template).catch(() => toast.error("Failed to export PDF"))}
+            onClick={handleExportSheet}
           >
             <Download className="mr-2 h-4 w-4" />
             Export PDF

@@ -33,8 +33,6 @@ import { Separator } from "@/components/ui/separator";
 import { Plus, Trash2, Pencil, Copy, FileText, Download, FileBarChart, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
-import { exportTemplatePdf } from "@/lib/export-template-pdf";
-import { exportReportPdf } from "@/lib/export-report-pdf";
 import { questionnaireNames } from "@/lib/questionnaire-names";
 import type { TemplateWithRelations } from "@/types";
 
@@ -286,6 +284,7 @@ function TemplatesPage() {
                       const full = activeProtocol(data as TemplateWithRelations);
                       full.template_tasks.sort((a, b) => a.sort_order - b.sort_order);
                       full.template_questions.sort((a, b) => a.sort_order - b.sort_order);
+                      const { exportTemplatePdf } = await import("@/lib/export-template-pdf");
                       await exportTemplatePdf(full);
                     } catch {
                       toast.error("Failed to export PDF");
@@ -321,6 +320,7 @@ function TemplatesPage() {
                         toast.info("No sessions to export");
                         return;
                       }
+                      const { exportReportPdf } = await import("@/lib/export-report-pdf");
                       await exportReportPdf(full, sessions);
                     } catch {
                       toast.error("Failed to export report");
