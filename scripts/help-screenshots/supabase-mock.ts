@@ -126,6 +126,7 @@ function query(table: string) {
   let rows: Row[] = all.filter(isSeen);
   let mode: "many" | "single" | "maybe" = "many";
   let head = false;
+  let removing = false;
   let counted: string[] = [];
 
   const api: Record<string, unknown> = {
@@ -145,6 +146,18 @@ function query(table: string) {
     },
     in(col: string, vals: unknown[]) {
       rows = rows.filter((r) => vals.includes(r[col]));
+      return proxy;
+    },
+    // Codes can be put on answers and taken off, until the page is reloaded.
+    insert(row: Row) {
+      if (table === "answer_codes") {
+        const kept = { id: crypto.randomUUID(), created_at: new Date().toISOString(), suggested_by: null, ...row };
+        (DB[table] as Row[]).push({ ...kept, seen_by: [user.id] });
+      }
+      return proxy;
+    },
+    delete() {
+      removing = table === "answer_codes";
       return proxy;
     },
     // Only the codes of a session's answers are read this way.
@@ -182,6 +195,7 @@ function query(table: string) {
       return proxy;
     },
     then(resolve: (r: Result) => unknown, reject?: (e: unknown) => unknown) {
+      if (removing) DB[table] = (DB[table] as Row[]).filter((r) => !rows.includes(r));
       const read = rows.map((r) => withCounts(table, r, counted));
       const data = mode === "many" ? read : (read[0] ?? null);
       const result: Result = { data: head ? null : data, error: null, count: rows.length };
