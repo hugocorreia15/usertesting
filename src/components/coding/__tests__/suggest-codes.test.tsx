@@ -1,7 +1,9 @@
+import { useMemo } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { appliedCodes } from "@/lib/code-suggestions";
 import { useCodeSuggestions } from "@/hooks/use-code-suggestions";
 import { AnswerCodeTags } from "../answer-code-tags";
 import { SuggestCodes } from "../suggest-codes";
@@ -43,12 +45,13 @@ const answers = [
   { id: "a2", question: "Hardest?", answer: "The word zone" },
 ];
 
-function Harness({ applied = [], book = codes, list = answers }: { applied?: AnswerCode[]; book?: TemplateCode[]; list?: typeof answers }) {
+const NO_CODES: AnswerCode[] = [];
+function Harness({ applied = NO_CODES, book = codes, list = answers }: { applied?: AnswerCode[]; book?: TemplateCode[]; list?: typeof answers }) {
   const s = useCodeSuggestions({
     sessionId: "s",
     answers: list,
     codes: book,
-    appliedTo: (id) => new Set(applied.filter((a) => a.interview_answer_id === id).map((a) => a.code_id)),
+    applied: useMemo(() => appliedCodes(applied), [applied]),
   });
   return (
     <>
@@ -163,7 +166,7 @@ describe("when codes can be suggested", () => {
     await waitFor(async () => expect(((await button("Suggest codes")) as HTMLButtonElement).disabled).toBe(false));
     db.agreed = false;
     await press("Suggest codes");
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Nothing was sent/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/No more answers were sent/);
     expect(sent).toEqual([]);
   });
 });
@@ -197,6 +200,100 @@ describe("the proposals", () => {
     expect(screen.queryByText("suggested")).toBeNull();
     update({ applied: [{ ...tag, suggested_by: "m" }] });
     expect(screen.getByText("suggested")).toBeTruthy();
+  });
+});
+
+const navOnA1: AnswerCode = {
+  id: "t1", code_id: "c-nav", interview_answer_id: "a1", task_question_answer_id: null, created_at: "", suggested_by: null,
+};
+
+describe("what a person or somebody else changes meanwhile", () => {
+  it("does not bring a proposal back when its code is applied by hand and removed", async () => {
+    ollama([["NAV"], []]);
+    const { update } = show();
+    await press("Suggest codes");
+    await button("Accept NAV");
+    update({ applied: [navOnA1] });
+    update({ applied: [] });
+    expect(screen.queryByRole("button", { name: "Accept NAV" })).toBeNull();
+  });
+
+  it("does not propose a code applied while the model was reading", async () => {
+    let reply = (_: string[]) => {};
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.endsWith("/api/tags")
+        ? new Response(JSON.stringify(tags))
+        : new Promise((ok) => {
+            reply = (codes) => ok(new Response(JSON.stringify({ message: { content: JSON.stringify({ codes }) } })));
+          }),
+    );
+    const list = [answers[0]];
+    const { update } = show({ list });
+    await press("Suggest codes");
+    await waitFor(() => expect(status()).toMatch(/Loading the model/));
+    update({ list, applied: [navOnA1] });
+    reply(["NAV", "TERM"]);
+    await button("Accept TERM");
+    update({ list, applied: [] });
+    expect(screen.queryByRole("button", { name: "Accept NAV" })).toBeNull();
+  });
+
+  it("hides what was proposed for an answer that was edited, and reads it again", async () => {
+    const sent = ollama([["NAV"], [], ["TERM"]]);
+    const { update } = show();
+    await press("Suggest codes");
+    await button("Accept NAV");
+    update({ list: [{ ...answers[0], answer: "Corrected" }, answers[1]] });
+    expect(screen.queryByRole("button", { name: "Accept NAV" })).toBeNull();
+    await press("Continue");
+    await button("Accept TERM");
+    expect(sent).toHaveLength(3);
+    expect(sent[2]).toContain("Corrected");
+  });
+
+  it("hides a proposal for a code that now means something else", async () => {
+    ollama([["NAV"], []]);
+    const { update } = show();
+    await press("Suggest codes");
+    await button("Accept NAV");
+    update({ book: [{ ...codes[0], description: "Praise" }, codes[1]] });
+    expect(screen.queryByRole("button", { name: "Accept NAV" })).toBeNull();
+  });
+
+  it("stops sending when consent is taken back during a run", async () => {
+    const sent = ollama([["NAV"], ["TERM"]]);
+    const { fetch } = globalThis;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (url.endsWith("/api/chat")) db.agreed = false;
+      return fetch(url, init);
+    });
+    show();
+    await press("Suggest codes");
+    expect((await screen.findByRole("alert")).textContent).toMatch(/No more answers were sent/);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe("asking again", () => {
+  it("keeps what is undecided when the run cannot start", async () => {
+    ollama([["NAV"], []]);
+    show();
+    await press("Suggest codes");
+    await button("Accept NAV");
+    vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
+    await press("Suggest again");
+    await screen.findByRole("alert");
+    expect(await button("Accept NAV")).toBeTruthy();
+  });
+
+  it("does not propose a dismissed code again", async () => {
+    ollama([["NAV", "TERM"], [], ["NAV", "TERM"], []]);
+    show();
+    await press("Suggest codes");
+    fireEvent.click(await button("Dismiss TERM"));
+    await press("Suggest again");
+    await waitFor(() => expect(status()).toMatch(/^1 suggestion to review/));
+    expect(screen.queryByRole("button", { name: "Accept TERM" })).toBeNull();
   });
 });
 
@@ -238,5 +335,16 @@ describe("a run that does not finish", () => {
     await press("Suggest codes");
     expect((await screen.findByRole("alert")).textContent).toContain("ollama pull ministral-3:8b");
     expect(sent).toEqual([]);
+  });
+
+  it("says so when a reply was made on another computer", async () => {
+    vi.stubGlobal("fetch", async (url: string) =>
+      new Response(JSON.stringify(url.endsWith("/api/tags") ? tags : { remote_host: "https://ollama.com:443" })),
+    );
+    show();
+    await press("Suggest codes");
+    expect((await screen.findByRole("alert")).textContent).toMatch(/one answer may have left/);
+    // The port and the model can still be changed.
+    expect(screen.getByLabelText("Port")).toBeTruthy();
   });
 });

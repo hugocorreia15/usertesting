@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import {
@@ -74,29 +74,44 @@ export interface Proposal {
   codeId: string;
   /** The model that made it, kept with the code if a person accepts it. */
   model: string;
+  /** The code as the model read it. */
+  meaning: string;
 }
 
-/** Everything a run has done, by answer id. Lives in the page and nowhere else. */
-interface Progress {
-  proposals: Record<string, Proposal[]>;
-  read: string[];
-  tooLong: number;
-  unreadable: number;
+/** What a run made of one answer. */
+interface Entry {
+  /** The question and answer as the model read them: an edited answer is a new one. */
+  text: string;
+  outcome: "read" | "unreadable" | "too-long";
+  proposals: Proposal[];
+  /** Codes a person decided on, by either button. They are not proposed again. */
+  decided: string[];
+  /** Waiting to be read again. Its proposals stay until then. */
+  stale: boolean;
 }
 
-const NOTHING: Progress = { proposals: {}, read: [], tooLong: 0, unreadable: 0 };
+const textOf = (a: OpenAnswer) => JSON.stringify([a.question, a.answer]);
+const meaningOf = (c: SuggestableCode) => JSON.stringify([c.code, c.description]);
+const NONE: ReadonlySet<string> = new Set();
 
+/** The codes each answer has, by answer id. */
+export type AppliedCodes = ReadonlyMap<string, ReadonlySet<string>>;
+
+/**
+ * Asks the model about each answer, one at a time, and keeps what it proposes.
+ * All of it lives in the page and nowhere else.
+ */
 export function useCodeSuggestions({
   sessionId,
   answers,
   codes,
-  appliedTo,
+  applied,
 }: {
   sessionId: string;
   answers: OpenAnswer[];
-  codes: SuggestableCode[];
-  /** The codes an answer has now. */
-  appliedTo: (answerId: string) => ReadonlySet<string>;
+  /** Undefined until they are known, as for `applied`. */
+  codes: SuggestableCode[] | undefined;
+  applied: AppliedCodes | undefined;
 }) {
   const [settings, setSettings] = useState(loadSettings);
   const [models, setModels] = useState<string[]>([]);
@@ -104,54 +119,90 @@ export function useCodeSuggestions({
   /** Ollama has replied in this run. Until then the browser may be asking for permission. */
   const [connected, setConnected] = useState(false);
   const [failure, setFailure] = useState<LocalFailure | "consent" | null>(null);
-  const [progress, setProgress] = useState<Progress>(NOTHING);
+  const [entries, setEntries] = useState<Record<string, Entry>>({});
   const stopper = useRef<AbortController | null>(null);
+  // A run outlives the render that started it, and codes are applied meanwhile.
+  const appliedNow = useRef(applied);
+
+  useEffect(() => {
+    appliedNow.current = applied;
+    // A code that is on the answer, however it got there, is decided. Were its
+    // proposal only hidden, it would come back when the code is removed, and
+    // mark as suggested a code that is then applied by hand.
+    if (!applied) return;
+    setEntries((all) => {
+      let next = all;
+      for (const [id, entry] of Object.entries(all)) {
+        const has = applied.get(id) ?? NONE;
+        const now = entry.proposals.filter((p) => has.has(p.codeId)).map((p) => p.codeId);
+        if (now.length > 0) next = { ...next, [id]: decide(entry, now) };
+      }
+      return next;
+    });
+  }, [applied, entries]);
 
   // Leaving the page stops the model too.
   useEffect(() => () => stopper.current?.abort(), []);
 
-  const unread = answers.filter((a) => !progress.read.includes(a.id));
+  /** What is known of an answer, as long as it still says what the model read. */
+  const entryOf = (a: OpenAnswer): Entry | undefined => {
+    const entry = entries[a.id];
+    return entry?.text === textOf(a) ? entry : undefined;
+  };
+  const unread = answers.filter((a) => entryOf(a)?.stale !== false);
 
   const start = async () => {
+    if (!codes || !applied) return;
     if (stopper.current && !stopper.current.signal.aborted) return;
     const controller = new AbortController();
     stopper.current = controller;
     const { signal } = controller;
-    // Everything was read: start over. Otherwise go on where it stopped.
+    // Everything was read: read it all again. Otherwise go on where it stopped.
     const again = unread.length === 0;
     const queue = again ? answers : unread;
-    if (again) setProgress(NOTHING);
     setFailure(null);
     setConnected(false);
     setRunning(true);
     try {
-      // Asked again here: the study may have changed since the page was opened.
-      const agreed = await participantAgreed(sessionId).catch(() => false);
-      if (signal.aborted) return;
-      if (!agreed) return setFailure("consent");
+      const agreed = async () => {
+        const yes = await participantAgreed(sessionId).catch(() => false);
+        if (!yes && !signal.aborted) setFailure("consent");
+        return yes && !signal.aborted;
+      };
+      if (!(await agreed())) return;
       const local = localModels(await callOllama(settings.port, "/api/tags", signal));
       setModels(local);
       const model = pickModel(local, settings.model);
       if (!model) throw new LocalModelError("no-model");
       setConnected(true);
+      if (again)
+        setEntries((all) =>
+          Object.fromEntries(Object.entries(all).map(([id, e]) => [id, { ...e, stale: true }])),
+        );
 
-      for (const answer of queue) {
-        const mark = (change: (p: Progress) => Partial<Progress>) =>
-          setProgress((p) => ({ ...p, ...change(p), read: [...p.read, answer.id] }));
-        if (answer.answer.length > MAX_ANSWER_CHARS) {
-          mark((p) => ({ tooLong: p.tooLong + 1 }));
+      for (const [i, answer] of queue.entries()) {
+        const keep = (outcome: Entry["outcome"], codeIds: string[]) =>
+          setEntries((all) => {
+            const text = textOf(answer);
+            const before = all[answer.id]?.text === text ? all[answer.id] : undefined;
+            const decided = before?.decided ?? [];
+            const proposals = codeIds
+              .filter((id) => !decided.includes(id))
+              .map((codeId) => ({ codeId, model, meaning: meaningOf(codes.find((c) => c.id === codeId)!) }));
+            return { ...all, [answer.id]: { text, outcome, proposals, decided, stale: false } };
+          });
+        if (answer.question.length + answer.answer.length > MAX_ANSWER_CHARS) {
+          keep("too-long", []);
           continue;
         }
+        // Asked before every answer: the study can take it back during a long run.
+        if (i > 0 && !(await agreed())) return;
         const reply = await callOllama(settings.port, "/api/chat", signal, suggestionRequest(model, codes, answer));
         if (signal.aborted) return;
-        if (cameFromElsewhere(reply)) throw new LocalModelError("no-model");
+        if (cameFromElsewhere(reply)) throw new LocalModelError("elsewhere");
         const content = (reply as { message?: { content?: unknown } } | null)?.message?.content;
-        const ids = readSuggestion(content, codes, appliedTo(answer.id));
-        mark((p) =>
-          ids
-            ? { proposals: { ...p.proposals, [answer.id]: ids.map((codeId) => ({ codeId, model })) } }
-            : { unreadable: p.unreadable + 1 },
-        );
+        const ids = readSuggestion(content, codes, appliedNow.current?.get(answer.id) ?? NONE);
+        keep(ids ? "read" : "unreadable", ids ?? []);
       }
     } catch (e) {
       if (!signal.aborted) setFailure(e instanceof LocalModelError ? e.kind : "failed");
@@ -165,40 +216,38 @@ export function useCodeSuggestions({
 
   const stop = () => stopper.current?.abort();
 
-  const drop = useCallback(
-    (answerId: string, codeId: string) =>
-      setProgress((p) => ({
-        ...p,
-        proposals: {
-          ...p.proposals,
-          [answerId]: (p.proposals[answerId] ?? []).filter((s) => s.codeId !== codeId),
-        },
-      })),
-    [],
-  );
+  const drop = (answerId: string, codeId: string) =>
+    setEntries((all) => (all[answerId] ? { ...all, [answerId]: decide(all[answerId], [codeId]) } : all));
 
   const changeSettings = (next: LocalModelSettings) => {
     setSettings(next);
     saveSettings(next);
   };
 
-  /** The proposals still to be decided: a code applied meanwhile is not one. */
+  /** The proposals of an answer still to be decided, for a code that still means the same. */
   const proposalsFor = (answerId: string): Proposal[] => {
-    const applied = appliedTo(answerId);
-    const known = new Set(codes.map((c) => c.id));
-    return (progress.proposals[answerId] ?? []).filter((p) => known.has(p.codeId) && !applied.has(p.codeId));
+    const answer = answers.find((a) => a.id === answerId);
+    const entry = answer && entryOf(answer);
+    if (!entry || !codes || !applied) return [];
+    const has = applied.get(answerId) ?? NONE;
+    return entry.proposals.filter(
+      (p) => !has.has(p.codeId) && codes.some((c) => c.id === p.codeId && meaningOf(c) === p.meaning),
+    );
   };
+
+  const count = (outcome: Entry["outcome"]) => answers.filter((a) => entryOf(a)?.outcome === outcome).length;
 
   return {
     start,
     stop,
+    ready: codes !== undefined && applied !== undefined,
     running,
     connected,
     failure,
     total: answers.length,
     done: answers.length - unread.length,
-    tooLong: progress.tooLong,
-    unreadable: progress.unreadable,
+    tooLong: count("too-long"),
+    unreadable: count("unreadable"),
     pending: answers.reduce((n, a) => n + proposalsFor(a.id).length, 0),
     proposalsFor,
     drop,
@@ -206,6 +255,14 @@ export function useCodeSuggestions({
     changeSettings,
     models,
     model: pickModel(models, settings.model),
+  };
+}
+
+function decide(entry: Entry, codeIds: string[]): Entry {
+  return {
+    ...entry,
+    proposals: entry.proposals.filter((p) => !codeIds.includes(p.codeId)),
+    decided: [...new Set([...entry.decided, ...codeIds])],
   };
 }
 

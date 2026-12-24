@@ -417,6 +417,8 @@ fi
 if want 40; then
   visit "/sessions/cf-s2?as=gil" "Succeeded"
   open_tab "Answers"
+  # Off until the consent and the first code by hand have been checked.
+  $AB wait --fn "!document.querySelector('[aria-describedby=suggest-codes-status]').disabled" >/dev/null
   $AB find role button click --name "Suggest codes" >/dev/null
   # The first answer waits for the model to load.
   for _ in 1 2 3; do $AB wait --text "to review" >/dev/null 2>&1 && break; done

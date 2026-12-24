@@ -54,6 +54,13 @@ const STORED = [
     life: "Until you show them again or clear it",
   },
   {
+    name: "avalux-local-model",
+    purpose:
+      "The model and port you chose for suggesting codes, if you use a model on your own computer.",
+    kind: "Strictly necessary",
+    life: "Until you change or clear it",
+  },
+  {
     name: "Sentry",
     purpose:
       "Reports errors so they can be fixed. Configured to send no personal data and no session recordings.",

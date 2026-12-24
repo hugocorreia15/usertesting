@@ -39,6 +39,9 @@ export function SuggestCodes({
   suggestions: CodeSuggestions;
 }) {
   const gate = useSuggestionGate(sessionId, templateId, hasCodes, s.total > 0);
+  const waiting = !s.ready || gate.loading;
+  // Until the codes are read, having none is not known.
+  const blocked = s.ready ? gate.blocked : null;
   const partly = s.done > 0 && s.done < s.total;
   const finished = s.done === s.total;
 
@@ -54,7 +57,7 @@ export function SuggestCodes({
           <Button
             variant="outline"
             size="sm"
-            disabled={gate.loading || gate.blocked !== null}
+            disabled={waiting || gate.blocked !== null}
             aria-describedby="suggest-codes-status"
             onClick={() => void s.start()}
           >
@@ -63,11 +66,19 @@ export function SuggestCodes({
           </Button>
         )}
         <p id="suggest-codes-status" role="status" className="min-w-0 flex-1 basis-56 text-sm text-muted-foreground">
-          {gate.blocked && !s.running ? BLOCKED[gate.blocked] : <Status s={s} />}
+          {s.running ? (
+            <Status s={s} />
+          ) : blocked ? (
+            BLOCKED[blocked]
+          ) : waiting ? (
+            "Checking whether codes can be suggested."
+          ) : (
+            <Status s={s} />
+          )}
         </p>
       </div>
-      {!s.running && s.failure && !gate.blocked && <Failure s={s} />}
-      {!gate.blocked && (s.models.length > 0 || s.failure === "unreachable") && <Settings s={s} />}
+      {!s.running && s.failure && <Failure s={s} />}
+      {!blocked && (s.models.length > 0 || (s.failure && s.failure !== "consent")) && <Settings s={s} />}
     </section>
   );
 }
@@ -115,9 +126,15 @@ function Failure({ s }: { s: CodeSuggestions }) {
           <Command>{`ollama pull ${RECOMMENDED_MODEL}`}</Command>
         </>
       )}
+      {s.failure === "elsewhere" && (
+        <p>
+          The reply says that it was made on another computer, so one answer may have left this one. The run was
+          stopped. Choose another model before you try again.
+        </p>
+      )}
       {s.failure === "failed" && <p>The model stopped with an error. Check Ollama and try again.</p>}
       {s.failure === "consent" && (
-        <p>This session's answers may not be read by a model, or that could not be checked. Nothing was sent.</p>
+        <p>This session's answers may not be read by a model, or that could not be checked. No more answers were sent.</p>
       )}
       <HelpLink section="coding" />
     </div>
@@ -148,18 +165,20 @@ function Unreachable({ port }: { port: number }) {
         <div>
           <dt className="font-medium">Linux</dt>
           <dd>
-            <Command>{`OLLAMA_ORIGINS="${origin}" ollama serve`}</Command>
+            Run <code>sudo systemctl edit ollama.service</code>, add these lines, save, and run{" "}
+            <code>sudo systemctl restart ollama</code>.
+            <Command>{`[Service]\nEnvironment="OLLAMA_ORIGINS=${origin}"`}</Command>
           </dd>
         </div>
       </dl>
-      <p>On Windows and macOS, quit Ollama from its icon and open it again afterwards.</p>
+      <p className="text-muted-foreground">On Windows and macOS, quit Ollama from its icon and open it again afterwards.</p>
     </>
   );
 }
 
 function Command({ children }: { children: ReactNode }) {
   return (
-    <code className="block w-fit max-w-full overflow-x-auto rounded bg-muted px-2 py-1 font-mono text-xs select-all">
+    <code className="block w-fit max-w-full overflow-x-auto rounded bg-muted px-2 py-1 font-mono text-xs whitespace-pre select-all">
       {children}
     </code>
   );
@@ -167,7 +186,7 @@ function Command({ children }: { children: ReactNode }) {
 
 function Settings({ s }: { s: CodeSuggestions }) {
   return (
-    <details className="text-sm" open={s.failure === "unreachable"}>
+    <details className="text-sm" open={s.failure === "unreachable" || undefined}>
       <summary className="w-fit cursor-pointer text-muted-foreground">
         {s.model ? `Model: ${s.model}` : "Port"}
       </summary>

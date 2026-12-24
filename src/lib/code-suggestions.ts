@@ -8,9 +8,9 @@
  */
 
 import { reportedQuestions } from "./answer-state";
-import type { TaskResultWithRelations, TestSessionWithRelations } from "@/types";
+import type { AnswerCode, TaskResultWithRelations, TestSessionWithRelations } from "@/types";
 
-/** An answer longer than this is skipped, and the page says so. */
+/** An answer longer than this, with its question, is skipped, and the page says so. */
 export const MAX_ANSWER_CHARS = 4000;
 
 export interface SuggestableCode {
@@ -46,6 +46,18 @@ export function openAnswers(
       list.push({ id: a.id, question: a.template_questions?.question_text ?? "", answer: a.answer_text });
   }
   return list;
+}
+
+/** The codes each answer has, by answer id. */
+export function appliedCodes(answerCodes: AnswerCode[]): Map<string, Set<string>> {
+  const byAnswer = new Map<string, Set<string>>();
+  for (const ac of answerCodes) {
+    const id = ac.task_question_answer_id ?? ac.interview_answer_id;
+    if (!id) continue;
+    if (!byAnswer.has(id)) byAnswer.set(id, new Set());
+    byAnswer.get(id)!.add(ac.code_id);
+  }
+  return byAnswer;
 }
 
 const INSTRUCTIONS = [

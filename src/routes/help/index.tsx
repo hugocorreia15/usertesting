@@ -1835,8 +1835,8 @@ function HelpPage() {
                 </li>
               </ul>
               <p>
-                The model gets the question, the answer and your codes, without
-                names or dates. They go to your computer and nowhere else, and
+                The model gets the question, the answer as it was written, and
+                your codes. Avalux adds no names or dates. They go to your computer and nowhere else, and
                 models that run on Ollama’s cloud are not offered.
               </p>
             </div>
@@ -1861,7 +1861,11 @@ function HelpPage() {
                   <code>setx OLLAMA_ORIGINS "https://avalux.pt"</code>. On macOS,
                   run{" "}
                   <code>launchctl setenv OLLAMA_ORIGINS "https://avalux.pt"</code>
-                  . Then quit Ollama from its icon and open it again. If you run
+                  . Then quit Ollama from its icon and open it again. On Linux,
+                  run <code>sudo systemctl edit ollama.service</code>, add{" "}
+                  <code>Environment="OLLAMA_ORIGINS=https://avalux.pt"</code>{" "}
+                  under <code>[Service]</code>, and run{" "}
+                  <code>sudo systemctl restart ollama</code>. If you run
                   Avalux at another address, use that one.
                 </li>
                 <li>

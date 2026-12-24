@@ -139,6 +139,10 @@ export function useTagAnswer() {
         });
       if (error) throw error;
     },
+    // Often because somebody else has just applied the same code: show it.
+    onError: (_e, input) => {
+      void qc.invalidateQueries({ queryKey: ["answer-codes", input.session_id] });
+    },
     onSuccess: (_d, input) => {
       invalidateCoding(qc, input.template_id);
       // Waited for, so that an accepted proposal stays until its code shows.

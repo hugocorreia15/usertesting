@@ -16,6 +16,8 @@ export type LocalFailure =
   | "unreachable"
   /** It replied, and has no model that is known to run on this computer. */
   | "no-model"
+  /** A reply says that it was made on another computer, so an answer was sent there. */
+  | "elsewhere"
   /** It replied with something else than an answer. */
   | "failed";
 
