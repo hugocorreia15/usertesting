@@ -1,0 +1,500 @@
+{
+ "codes": [
+  [
+   "FIND",
+   "Could not find a book, page, button or option"
+  ],
+  [
+   "WORDS",
+   "A word, label or symbol was confusing"
+  ],
+  [
+   "ERROR",
+   "An error message, crash or wrong result"
+  ],
+  [
+   "STEPS",
+   "Too many steps, or too much to fill in"
+  ],
+  [
+   "SLOW",
+   "Waiting too long"
+  ],
+  [
+   "READ",
+   "Hard to read or see"
+  ],
+  [
+   "WISH",
+   "Asks for something the site does not have"
+  ],
+  [
+   "LIKE",
+   "Praise for the site"
+  ]
+ ],
+ "answers": [
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "Não dei com a página das reservas.",
+   [
+    "FIND"
+   ]
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "Tive de preencher o número de leitor três vezes.",
+   [
+    "STEPS"
+   ]
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "Apareceu 'erro 500' e perdi o que tinha escrito.",
+   [
+    "ERROR"
+   ]
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "Não percebi o que é o 'fundo reservado'.",
+   [
+    "WORDS"
+   ]
+  ],
+  [
+   "pt",
+   "O que mudavas no site?",
+   "Punha a letra maior.",
+   [
+    "READ"
+   ]
+  ],
+  [
+   "pt",
+   "O que mudavas no site?",
+   "Gostava que desse para receber um aviso quando o livro chega.",
+   [
+    "WISH"
+   ]
+  ],
+  [
+   "pt",
+   "Queres acrescentar alguma coisa?",
+   "Gostei muito, está bem organizado.",
+   [
+    "LIKE"
+   ]
+  ],
+  [
+   "pt",
+   "Queres acrescentar alguma coisa?",
+   "Não.",
+   []
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "Nada me atrapalhou.",
+   []
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "A pesquisa ficou ali a pensar uma eternidade.",
+   [
+    "SLOW"
+   ]
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "Procurei o botão de renovar e só o vi por acaso, lá em baixo.",
+   [
+    "FIND"
+   ]
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "Pesquisei por Saramago e deu-me livros de culinária.",
+   [
+    "ERROR"
+   ]
+  ],
+  [
+   "pt",
+   "O que mudavas no site?",
+   "Tirava metade dos campos do registo.",
+   [
+    "STEPS"
+   ]
+  ],
+  [
+   "pt",
+   "O que mudavas no site?",
+   "Não mudava nada, está ótimo assim.",
+   [
+    "LIKE"
+   ]
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "'Cota' é o quê?",
+   [
+    "WORDS"
+   ]
+  ],
+  [
+   "pt",
+   "Queres acrescentar alguma coisa?",
+   "Costumo ir à biblioteca do bairro ao sábado.",
+   []
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "O texto cinzento quase não se via com o sol.",
+   [
+    "READ"
+   ]
+  ],
+  [
+   "pt",
+   "O que mudavas no site?",
+   "Faltava poder filtrar por língua.",
+   [
+    "WISH"
+   ]
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "Foram precisos seis ecrãs para reservar um livro e ainda por cima cada um demorava a abrir.",
+   [
+    "STEPS",
+    "SLOW"
+   ]
+  ],
+  [
+   "pt",
+   "Queres acrescentar alguma coisa?",
+   "Bonito, mas perdi-me à procura do horário.",
+   [
+    "LIKE",
+    "FIND"
+   ]
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "Não tive dificuldade em encontrar nada.",
+   []
+  ],
+  [
+   "pt",
+   "Queres acrescentar alguma coisa?",
+   "Foi mais rápido do que eu esperava.",
+   [
+    "LIKE"
+   ]
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "A aplicação fechou-se sozinha.",
+   [
+    "ERROR"
+   ]
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "Não sabia se 'requisitar' e 'reservar' eram a mesma coisa.",
+   [
+    "WORDS"
+   ]
+  ],
+  [
+   "pt",
+   "O que mudavas no site?",
+   "Podia haver um mapa das estantes.",
+   [
+    "WISH"
+   ]
+  ],
+  [
+   "pt",
+   "Queres acrescentar alguma coisa?",
+   "obrigada",
+   []
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "Os ícones são tão pequeninos que carreguei no errado.",
+   [
+    "READ"
+   ]
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "Onde é que se sai da conta? Nunca descobri.",
+   [
+    "FIND"
+   ]
+  ],
+  [
+   "pt",
+   "Queres acrescentar alguma coisa?",
+   "Simples e direto.",
+   [
+    "LIKE"
+   ]
+  ],
+  [
+   "pt",
+   "O que te atrapalhou?",
+   "O telefone tocou a meio.",
+   []
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "I never found the renew button.",
+   [
+    "FIND"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "It said 'invalid token', whatever that is, and threw me out.",
+   [
+    "ERROR",
+    "WORDS"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "What's a 'hold'? I thought it meant the book was gone.",
+   [
+    "WORDS"
+   ]
+  ],
+  [
+   "en",
+   "What would you change on the site?",
+   "Let me pay the fine online.",
+   [
+    "WISH"
+   ]
+  ],
+  [
+   "en",
+   "What would you change on the site?",
+   "Fewer pages before the final confirmation.",
+   [
+    "STEPS"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "Search took about twenty seconds each time.",
+   [
+    "SLOW"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "Light blue text on white. Come on.",
+   [
+    "READ"
+   ]
+  ],
+  [
+   "en",
+   "Anything else?",
+   "Really pleasant to use.",
+   [
+    "LIKE"
+   ]
+  ],
+  [
+   "en",
+   "Anything else?",
+   "no",
+   []
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "Nothing got in my way.",
+   []
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "It wasn't confusing at all.",
+   []
+  ],
+  [
+   "en",
+   "What would you change on the site?",
+   "I'd keep it exactly as it is, it's great.",
+   [
+    "LIKE"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "Same book listed twice with different availability.",
+   [
+    "ERROR"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "Had to log in again on every page.",
+   [
+    "STEPS"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "Looked for opening hours in every menu.",
+   [
+    "FIND"
+   ]
+  ],
+  [
+   "en",
+   "What would you change on the site?",
+   "A dark mode would be nice.",
+   [
+    "WISH"
+   ]
+  ],
+  [
+   "en",
+   "Anything else?",
+   "I'm a nurse, so I mostly read at night.",
+   []
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "The dates were in tiny print.",
+   [
+    "READ"
+   ]
+  ],
+  [
+   "en",
+   "Anything else?",
+   "Good looking site but it kept crashing.",
+   [
+    "LIKE",
+    "ERROR"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "The page kept loading and loading.",
+   [
+    "SLOW"
+   ]
+  ],
+  [
+   "en",
+   "What would you change on the site?",
+   "Change 'OPAC' to something people understand.",
+   [
+    "WORDS"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "My daughter helped me with the mouse.",
+   []
+  ],
+  [
+   "en",
+   "Anything else?",
+   "Lovely, and quick too.",
+   [
+    "LIKE"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "I couldn't tell which of the two symbols meant available.",
+   [
+    "WORDS"
+   ]
+  ],
+  [
+   "en",
+   "What would you change on the site?",
+   "It should remember my last search.",
+   [
+    "WISH"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "Typing my whole address just to borrow a book.",
+   [
+    "STEPS"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "I expected cancel at the top but it was hidden under 'more'.",
+   [
+    "FIND"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "Clicked reserve and got a blank page.",
+   [
+    "ERROR"
+   ]
+  ],
+  [
+   "en",
+   "Anything else?",
+   "Works well on my old tablet.",
+   [
+    "LIKE"
+   ]
+  ],
+  [
+   "en",
+   "What got in your way?",
+   "I had to wait for the code by email, for five minutes.",
+   [
+    "SLOW"
+   ]
+  ]
+ ]
+}

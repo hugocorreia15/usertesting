@@ -1,0 +1,348 @@
+{
+ "codes": [
+  [
+   "NAV",
+   "Trouble finding something: a button, page, menu or option"
+  ],
+  [
+   "TERM",
+   "A word, label or icon was not understood"
+  ],
+  [
+   "SLOW",
+   "The app was slow or did not respond"
+  ],
+  [
+   "PAY",
+   "Trouble while paying"
+  ],
+  [
+   "TRUST",
+   "Doubt about whether an action worked, or about safety"
+  ],
+  [
+   "TEXT",
+   "Text or buttons too small or hard to read"
+  ],
+  [
+   "POS",
+   "Praise: something was easy or pleasant"
+  ]
+ ],
+ "answers": [
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "Não encontrava o botão para comprar o bilhete.",
+   [
+    "NAV"
+   ]
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "andei perdida nos menus até dar com os horários",
+   [
+    "NAV"
+   ]
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "Não percebi o que queria dizer zona 2.",
+   [
+    "TERM"
+   ]
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "o ícone com as duas setas não faço ideia do que era",
+   [
+    "TERM"
+   ]
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "Demorou imenso a carregar a lista de paragens.",
+   [
+    "SLOW"
+   ]
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "Carreguei e aquilo ficou parado, tive de carregar outra vez",
+   [
+    "SLOW"
+   ]
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "O cartão foi recusado duas vezes e não dizia porquê.",
+   [
+    "PAY"
+   ]
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "Paguei mas fiquei sem saber se o bilhete tinha sido mesmo comprado.",
+   [
+    "TRUST"
+   ]
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "As letras são minúsculas, tive de pôr os óculos.",
+   [
+    "TEXT"
+   ]
+  ],
+  [
+   "pt",
+   "O que achaste da aplicação?",
+   "Muito simples, fiz tudo à primeira!",
+   [
+    "POS"
+   ]
+  ],
+  [
+   "pt",
+   "O que achaste da aplicação?",
+   "Gostei das cores e foi fácil de usar, mas a letra é pequena.",
+   [
+    "POS",
+    "TEXT"
+   ]
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "Não sabia o que era o andante e também não via onde se mudava a data",
+   [
+    "TERM",
+    "NAV"
+   ]
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "Nada.",
+   []
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "não foi difícil encontrar o botão",
+   [
+    "POS"
+   ]
+  ],
+  [
+   "pt",
+   "O que achaste da aplicação?",
+   "Usei no telemóvel do meu filho.",
+   []
+  ],
+  [
+   "pt",
+   "O que achaste da aplicação?",
+   "Tenho receio de meter lá o número do cartão, nem sei quem está por trás disto.",
+   [
+    "TRUST"
+   ]
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "A parte do MB Way, nunca mais chegava o pedido ao telemóvel.",
+   [
+    "PAY",
+    "SLOW"
+   ]
+  ],
+  [
+   "pt",
+   "O que achaste da aplicação?",
+   "Está fixe.",
+   [
+    "POS"
+   ]
+  ],
+  [
+   "pt",
+   "O que foi mais difícil nesta tarefa?",
+   "Procurei os favoritos por todo o lado e desisti.",
+   [
+    "NAV"
+   ]
+  ],
+  [
+   "pt",
+   "O que achaste da aplicação?",
+   "normalmente vou de carro",
+   []
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "I couldn't find where to change the date.",
+   [
+    "NAV"
+   ]
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "No idea what 'off-peak' means.",
+   [
+    "TERM"
+   ]
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "The map took forever to show up.",
+   [
+    "SLOW"
+   ]
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "It asked for my card details three times and then failed.",
+   [
+    "PAY"
+   ]
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "I wasn't sure whether my ticket had been saved.",
+   [
+    "TRUST"
+   ]
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "The grey text on white was hard to read.",
+   [
+    "TEXT"
+   ]
+  ],
+  [
+   "en",
+   "What did you think of the app?",
+   "Loved it, really quick to buy a ticket.",
+   [
+    "POS"
+   ]
+  ],
+  [
+   "en",
+   "What did you think of the app?",
+   "Easy enough, though the settings are well hidden.",
+   [
+    "POS",
+    "NAV"
+   ]
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "nothing really",
+   []
+  ],
+  [
+   "en",
+   "What did you think of the app?",
+   "I take the bus twice a week.",
+   []
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "the screen froze when I pressed pay",
+   [
+    "SLOW",
+    "PAY"
+   ]
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "What does the little bell do? I never found out.",
+   [
+    "TERM"
+   ]
+  ],
+  [
+   "en",
+   "What did you think of the app?",
+   "It wasn't slow at all, which surprised me.",
+   [
+    "POS"
+   ]
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "buttons are tiny on my phone",
+   [
+    "TEXT"
+   ]
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "Is it normal that it wants my location? I didn't like that.",
+   [
+    "TRUST"
+   ]
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "Kept going back to the home page because I didn't know where to look for return tickets.",
+   [
+    "NAV"
+   ]
+  ],
+  [
+   "en",
+   "What did you think of the app?",
+   "Clean design, good colours.",
+   [
+    "POS"
+   ]
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "Didn't understand 'validate', and the button for it was at the very bottom where I missed it.",
+   [
+    "TERM",
+    "NAV"
+   ]
+  ],
+  [
+   "en",
+   "What did you think of the app?",
+   "My sister has the same app.",
+   []
+  ],
+  [
+   "en",
+   "What was hardest in this task?",
+   "there was no confirmation after paying so I paid again",
+   [
+    "TRUST"
+   ]
+  ]
+ ]
+}
