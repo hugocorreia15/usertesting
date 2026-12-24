@@ -16,7 +16,7 @@ vi.mock("@/lib/supabase", () => ({
 
 import { normalizeDefinition } from "@/lib/custom-instruments";
 import type { CustomInstrumentDefinition } from "@/types/database";
-import { useCreateTemplate, useDuplicateTemplate, useUpdateTemplate } from "../use-templates";
+import { duplicateFailure, useCreateTemplate, useDuplicateTemplate, useUpdateTemplate } from "../use-templates";
 
 const TEMPLATE = "10000000-0000-4000-8000-000000000001";
 const TASK = "20000000-0000-4000-8000-000000000001";
@@ -589,5 +589,58 @@ describe("duplicating a template", () => {
 
   it("leaves out someone else's consent text, which names their contacts", async () => {
     expect(await copiedConsent("90000000-0000-4000-8000-000000000009")).toBeNull();
+  });
+});
+
+describe("a new template of which a part cannot be written", () => {
+  const whole = {
+    name: "Tickets",
+    groups: [{ id: uuid(20), name: "Main", sort_order: 0 }],
+    tasks: [{
+      id: uuid(21), group_id: uuid(20), name: "Buy", description: null, optimal_time_seconds: null, optimal_actions: null,
+      is_practice: false, sort_order: 0,
+      task_questions: [{ question_text: "Easy?", question_type: "open", answer_timing: "after", options: null, rating_min: null, rating_max: null, sort_order: 0 }],
+    }],
+    error_types: [{ code: "E1", label: "Wrong ticket" }],
+    questions: [{ question_text: "Anything else?", sort_order: 0 }],
+    participant_fields: [{ label: "Age", field_type: "number", options: null, rating_min: null, rating_max: null, sort_order: 0 }],
+    custom_instruments: [],
+  } as never;
+  const create = () => renderHook(() => useCreateTemplate(), { wrapper }).result.current.mutateAsync(whole);
+  const names = () => rowsIn("templates").map((r) => r.name);
+
+  it.each([
+    "task_groups", "template_tasks", "task_questions", "template_error_types", "template_questions", "template_participant_fields",
+  ])("leaves no template behind when %s fails, and says why", async (table) => {
+    holder.fake.failWrites.add(table);
+    await expect(create()).rejects.toMatchObject({ message: `could not write ${table}` });
+    expect(names()).toEqual(["Meters"]);
+  });
+
+  it("leaves none when the template arrived and only the reply was lost", async () => {
+    holder.fake.lost.add("insert templates");
+    await expect(create()).rejects.toMatchObject({ message: "Failed to fetch" });
+    expect(names()).toEqual(["Meters"]);
+  });
+
+  it("says which one stays when it cannot be removed either", async () => {
+    holder.fake.failWrites.add("template_questions");
+    holder.fake.refuse.set("delete templates", { code: "", message: "Failed to fetch" });
+    await expect(create()).rejects.toThrow(/could not write template_questions.*unfinished template called "Tickets"/);
+  });
+
+  it("does the same for a copy", async () => {
+    holder.fake.tables.templates = [{
+      id: TEMPLATE, name: "Meters", instruments: [], task_groups: [], template_tasks: [], template_error_types: [],
+      template_questions: [{ id: uuid(30), question_text: "Why?", sort_order: 0, archived_at: null }],
+      template_participant_fields: [], template_codes: [], custom_instruments: [],
+    }];
+    holder.fake.failWrites.add("template_questions");
+    const copy = () =>
+      renderHook(() => useDuplicateTemplate(), { wrapper }).result.current.mutateAsync(TEMPLATE).catch((e) => e);
+    expect(duplicateFailure(await copy())).toBe("Failed to duplicate template");
+    expect(names()).toEqual(["Meters"]);
+    holder.fake.refuse.set("delete templates", { code: "", message: "Failed to fetch" });
+    expect(duplicateFailure(await copy())).toMatch(/unfinished template called "Meters \(copy\)"/);
   });
 });

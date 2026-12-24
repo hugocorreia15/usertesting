@@ -21,6 +21,7 @@ import {
   useTemplates,
   useDeleteTemplate,
   useDuplicateTemplate,
+  duplicateFailure,
   templateCounts,
 } from "@/hooks/use-templates";
 import {
@@ -75,7 +76,7 @@ function TemplatesPage() {
           params: { templateId: newId },
         });
       },
-      onError: () => toast.error("Failed to duplicate template"),
+      onError: (e) => toast.error(duplicateFailure(e)),
     });
   };
   const [previewTemplate, setPreviewTemplate] = useState<any>(null);

@@ -178,114 +178,145 @@ export interface CreateTemplateInput {
 
 // ── Create ──────────────────────────────────────
 
+/** An unfinished template may have stayed behind; its message says which. */
+class UnfinishedTemplate extends Error {}
+
+export const duplicateFailure = (error: unknown) =>
+  error instanceof UnfinishedTemplate
+    ? `Failed to duplicate template: ${error.message}`
+    : "Failed to duplicate template";
+
+/**
+ * Writes a new template under `id`, whose parts go in one request each. When
+ * one fails, what was written is removed, so that no unfinished template stays
+ * in the list and the same form can be sent again. If that fails too, the
+ * error says which template to remove.
+ */
+async function allOrNothing<T>(id: string, name: string, write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    // Also after the first request: it may have arrived and only its reply not.
+    const { error: left } = await supabase.from("templates").delete().eq("id", id);
+    if (!left) throw error;
+    const why = (error as { message?: string } | null)?.message ?? "Unknown error";
+    throw new UnfinishedTemplate(
+      `${why}. An unfinished template called "${name}" may be in your list: delete it before you try again.`,
+    );
+  }
+}
+
 export function useCreateTemplate() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: CreateTemplateInput) => {
       const userId = await getCurrentUserId();
+      const templateId = newUuid();
+      return allOrNothing(templateId, input.name, async () => {
+        // 1. Insert template
+        const { data: template, error: tErr } = await supabase
+          .from("templates")
+          .insert({
+            id: templateId,
+            name: input.name,
+            description: input.description || null,
+            repo_url: input.repo_url || null,
+            consent_text: input.consent_text || null,
+            user_id: userId,
+            is_public: input.is_public ?? false,
+            instruments: input.instruments ?? [],
+          })
+          .select()
+          .single();
+        if (tErr) throw tErr;
 
-      // 1. Insert template
-      const { data: template, error: tErr } = await supabase
-        .from("templates")
-        .insert({
-          name: input.name,
-          description: input.description || null,
-          repo_url: input.repo_url || null,
-          consent_text: input.consent_text || null,
-          user_id: userId,
-          is_public: input.is_public ?? false,
-          instruments: input.instruments ?? [],
-        })
-        .select()
-        .single();
-      if (tErr) throw tErr;
-
-      // 2. Insert groups
-      if (input.groups.length > 0) {
-        const { error } = await supabase.from("task_groups").insert(
-          input.groups.map((g) => ({
-            id: g.id,
-            template_id: template.id,
-            name: g.name,
-            sort_order: g.sort_order,
-          })),
-        );
-        if (error) throw error;
-      }
-
-      // 3. Insert tasks
-      if (input.tasks.length > 0) {
-        const { data: insertedTasks, error } = await supabase
-          .from("template_tasks")
-          .insert(
-            input.tasks.map(({ task_questions, id, ...t }) => ({
-              id,
-              ...t,
+        // 2. Insert groups
+        if (input.groups.length > 0) {
+          const { error } = await supabase.from("task_groups").insert(
+            input.groups.map((g) => ({
+              id: g.id,
               template_id: template.id,
+              name: g.name,
+              sort_order: g.sort_order,
             })),
-          )
-          .select();
-        if (error) throw error;
-
-        // 4. Insert task questions
-        const allQuestions = (insertedTasks ?? []).flatMap((inserted) => {
-          const source = input.tasks.find((t) => t.id === inserted.id);
-          return (source?.task_questions ?? []).map((q) => ({
-            ...q,
-            task_id: inserted.id,
-          }));
-        });
-        if (allQuestions.length > 0) {
-          const { error: qErr } = await supabase.from("task_questions").insert(allQuestions);
-          if (qErr) throw qErr;
+          );
+          if (error) throw error;
         }
-      }
 
-      // 5. Insert error types
-      if (input.error_types.length > 0) {
-        const { error } = await supabase
-          .from("template_error_types")
-          .insert(input.error_types.map((e) => ({ ...e, template_id: template.id })));
-        if (error) throw error;
-      }
+        // 3. Insert tasks
+        if (input.tasks.length > 0) {
+          const { data: insertedTasks, error } = await supabase
+            .from("template_tasks")
+            .insert(
+              input.tasks.map(({ task_questions, id, ...t }) => ({
+                id,
+                ...t,
+                template_id: template.id,
+              })),
+            )
+            .select();
+          if (error) throw error;
 
-      // 6. Insert questions
-      if (input.questions.length > 0) {
-        const { error } = await supabase
-          .from("template_questions")
-          .insert(input.questions.map((q) => ({ ...q, template_id: template.id })));
-        if (error) throw error;
-      }
+          // 4. Insert task questions
+          const allQuestions = (insertedTasks ?? []).flatMap((inserted) => {
+            const source = input.tasks.find((t) => t.id === inserted.id);
+            return (source?.task_questions ?? []).map((q) => ({
+              ...q,
+              task_id: inserted.id,
+            }));
+          });
+          if (allQuestions.length > 0) {
+            const { error: qErr } = await supabase.from("task_questions").insert(allQuestions);
+            if (qErr) throw qErr;
+          }
+        }
 
-      // 7. Insert participant fields
-      if (input.participant_fields.length > 0) {
-        const { error } = await supabase
-          .from("template_participant_fields")
-          .insert(
-            input.participant_fields.map(({ id: _id, ...f }) => ({
-              ...f,
+        // 5. Insert error types
+        if (input.error_types.length > 0) {
+          const { error } = await supabase
+            .from("template_error_types")
+            .insert(input.error_types.map((e) => ({ ...e, template_id: template.id })));
+          if (error) throw error;
+        }
+
+        // 6. Insert questions
+        if (input.questions.length > 0) {
+          const { error } = await supabase
+            .from("template_questions")
+            .insert(input.questions.map((q) => ({ ...q, template_id: template.id })));
+          if (error) throw error;
+        }
+
+        // 7. Insert participant fields
+        if (input.participant_fields.length > 0) {
+          const { error } = await supabase
+            .from("template_participant_fields")
+            .insert(
+              input.participant_fields.map(({ id: _id, ...f }) => ({
+                ...f,
+                template_id: template.id,
+              })),
+            );
+          if (error) throw error;
+        }
+
+        // 8. Insert the evaluator's questionnaires
+        const questionnaires = input.custom_instruments ?? [];
+        if (questionnaires.length > 0) {
+          const ids = await idsForInsert("custom_instruments", questionnaires);
+          const { error } = await supabase.from("custom_instruments").insert(
+            questionnaires.map((q, i) => ({
+              ...normalizeDefinition(q),
+              id: ids[i],
+              sort_order: q.sort_order,
               template_id: template.id,
             })),
           );
-        if (error) throw error;
-      }
+          if (error) throw error;
+        }
 
-      // 8. Insert the evaluator's questionnaires
-      const questionnaires = input.custom_instruments ?? [];
-      if (questionnaires.length > 0) {
-        const ids = await idsForInsert("custom_instruments", questionnaires);
-        const { error } = await supabase.from("custom_instruments").insert(
-          questionnaires.map((q, i) => ({
-            ...normalizeDefinition(q),
-            id: ids[i],
-            sort_order: q.sort_order,
-            template_id: template.id,
-          })),
-        );
-        if (error) throw error;
-      }
-
-      return template as Template;
+        return template as Template;
+      });
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["templates"] }),
   });
@@ -937,159 +968,164 @@ export function useDuplicateTemplate() {
       if (error) throw error;
       const source = data as TemplateSnapshot;
 
-      // 2. Insert the new template
-      const { data: template, error: tErr } = await supabase
-        .from("templates")
-        .insert({
-          name: `${source.name} (copy)`,
-          description: source.description,
-          // A copy without it looks finished and asks participants to agree to
-          // nothing. Someone else's names their contacts, so that one is left out
-          // and the template says the text is missing.
-          consent_text: source.user_id === userId ? source.consent_text : null,
-          user_id: userId,
-          is_public: false,
-          instruments: source.instruments ?? [],
-        })
-        .select()
-        .single();
-      if (tErr) throw tErr;
-      const newTemplate = template as Template;
+      const templateId = newUuid();
+      const name = `${source.name} (copy)`;
+      return allOrNothing(templateId, name, async () => {
+        // 2. Insert the new template
+        const { data: template, error: tErr } = await supabase
+          .from("templates")
+          .insert({
+            id: templateId,
+            name,
+            description: source.description,
+            // A copy without it looks finished and asks participants to agree to
+            // nothing. Someone else's names their contacts, so that one is left out
+            // and the template says the text is missing.
+            consent_text: source.user_id === userId ? source.consent_text : null,
+            user_id: userId,
+            is_public: false,
+            instruments: source.instruments ?? [],
+          })
+          .select()
+          .single();
+        if (tErr) throw tErr;
+        const newTemplate = template as Template;
 
-      // 3. Insert groups, mapping old → new ids
-      const groupIdMap = new Map<string, string>();
-      if (source.task_groups.length > 0) {
-        const { data: newGroups, error: gErr } = await supabase
-          .from("task_groups")
-          .insert(
-            source.task_groups.map((g) => ({
-              template_id: newTemplate.id,
-              name: g.name,
-              sort_order: g.sort_order,
-            })),
-          )
-          .select();
-        if (gErr) throw gErr;
-        source.task_groups.forEach((g, i) =>
-          groupIdMap.set(g.id, (newGroups as TaskGroup[])[i].id),
-        );
-      }
+        // 3. Insert groups, mapping old → new ids
+        const groupIdMap = new Map<string, string>();
+        if (source.task_groups.length > 0) {
+          const { data: newGroups, error: gErr } = await supabase
+            .from("task_groups")
+            .insert(
+              source.task_groups.map((g) => ({
+                template_id: newTemplate.id,
+                name: g.name,
+                sort_order: g.sort_order,
+              })),
+            )
+            .select();
+          if (gErr) throw gErr;
+          source.task_groups.forEach((g, i) =>
+            groupIdMap.set(g.id, (newGroups as TaskGroup[])[i].id),
+          );
+        }
 
-      // 4. Insert tasks, mapping old → new ids
-      const taskIdMap = new Map<string, string>();
-      if (source.template_tasks.length > 0) {
-        const { data: newTasks, error: tkErr } = await supabase
-          .from("template_tasks")
-          .insert(
-            source.template_tasks.map((t) => ({
-              template_id: newTemplate.id,
-              group_id: t.group_id ? groupIdMap.get(t.group_id) ?? null : null,
-              sort_order: t.sort_order,
-              name: t.name,
-              description: t.description,
-              optimal_time_seconds: t.optimal_time_seconds,
-              optimal_actions: t.optimal_actions,
-              is_practice: t.is_practice,
-            })),
-          )
-          .select();
-        if (tkErr) throw tkErr;
-        source.template_tasks.forEach((t, i) =>
-          taskIdMap.set(t.id, (newTasks as TemplateTask[])[i].id),
-        );
-      }
+        // 4. Insert tasks, mapping old → new ids
+        const taskIdMap = new Map<string, string>();
+        if (source.template_tasks.length > 0) {
+          const { data: newTasks, error: tkErr } = await supabase
+            .from("template_tasks")
+            .insert(
+              source.template_tasks.map((t) => ({
+                template_id: newTemplate.id,
+                group_id: t.group_id ? groupIdMap.get(t.group_id) ?? null : null,
+                sort_order: t.sort_order,
+                name: t.name,
+                description: t.description,
+                optimal_time_seconds: t.optimal_time_seconds,
+                optimal_actions: t.optimal_actions,
+                is_practice: t.is_practice,
+              })),
+            )
+            .select();
+          if (tkErr) throw tkErr;
+          source.template_tasks.forEach((t, i) =>
+            taskIdMap.set(t.id, (newTasks as TemplateTask[])[i].id),
+          );
+        }
 
-      // The copy is a protocol to run, so what was archived stays behind:
-      // copied, it would come back as a question still being asked.
-      // 5. Insert task questions, remapped to the new tasks
-      const allQuestions = source.template_tasks.flatMap((t) =>
-        activeOnly(t.task_questions).map((q) => ({
-          task_id: taskIdMap.get(t.id)!,
-          sort_order: q.sort_order,
-          question_text: q.question_text,
-          question_type: q.question_type,
-          answer_timing: q.answer_timing ?? "after",
-          options: q.options,
-          rating_min: q.rating_min,
-          rating_max: q.rating_max,
-        })),
-      );
-      if (allQuestions.length > 0) {
-        const { error: qErr } = await supabase.from("task_questions").insert(allQuestions);
-        if (qErr) throw qErr;
-      }
-
-      // 6. Insert error types
-      const errorTypes = activeOnly(source.template_error_types);
-      if (errorTypes.length > 0) {
-        const { error: eErr } = await supabase.from("template_error_types").insert(
-          errorTypes.map((e) => ({
-            template_id: newTemplate.id,
-            code: e.code,
-            label: e.label,
-          })),
-        );
-        if (eErr) throw eErr;
-      }
-
-      // 7. Insert interview questions
-      const interviewQuestions = activeOnly(source.template_questions);
-      if (interviewQuestions.length > 0) {
-        const { error: iErr } = await supabase.from("template_questions").insert(
-          interviewQuestions.map((q) => ({
-            template_id: newTemplate.id,
+        // The copy is a protocol to run, so what was archived stays behind:
+        // copied, it would come back as a question still being asked.
+        // 5. Insert task questions, remapped to the new tasks
+        const allQuestions = source.template_tasks.flatMap((t) =>
+          activeOnly(t.task_questions).map((q) => ({
+            task_id: taskIdMap.get(t.id)!,
             sort_order: q.sort_order,
             question_text: q.question_text,
+            question_type: q.question_type,
+            answer_timing: q.answer_timing ?? "after",
+            options: q.options,
+            rating_min: q.rating_min,
+            rating_max: q.rating_max,
           })),
         );
-        if (iErr) throw iErr;
-      }
+        if (allQuestions.length > 0) {
+          const { error: qErr } = await supabase.from("task_questions").insert(allQuestions);
+          if (qErr) throw qErr;
+        }
 
-      // 8. Insert the evaluator's questionnaires, also from someone else's
-      //    template: unlike the consent text, they name nobody's contacts
-      const questionnaires = activeOnly(source.custom_instruments);
-      if (questionnaires.length > 0) {
-        const { error: cqErr } = await supabase.from("custom_instruments").insert(
-          questionnaires.map((q) => ({
-            ...normalizeDefinition(q),
-            template_id: newTemplate.id,
-            sort_order: q.sort_order,
-          })),
-        );
-        if (cqErr) throw cqErr;
-      }
+        // 6. Insert error types
+        const errorTypes = activeOnly(source.template_error_types);
+        if (errorTypes.length > 0) {
+          const { error: eErr } = await supabase.from("template_error_types").insert(
+            errorTypes.map((e) => ({
+              template_id: newTemplate.id,
+              code: e.code,
+              label: e.label,
+            })),
+          );
+          if (eErr) throw eErr;
+        }
 
-      // 9. Insert participant fields
-      if (source.template_participant_fields.length > 0) {
-        const { error: fErr } = await supabase.from("template_participant_fields").insert(
-          source.template_participant_fields.map((f) => ({
-            template_id: newTemplate.id,
-            label: f.label,
-            field_type: f.field_type,
-            options: f.options,
-            rating_min: f.rating_min ?? 1,
-            rating_max: f.rating_max ?? 5,
-            sort_order: f.sort_order,
-          })),
-        );
-        if (fErr) throw fErr;
-      }
+        // 7. Insert interview questions
+        const interviewQuestions = activeOnly(source.template_questions);
+        if (interviewQuestions.length > 0) {
+          const { error: iErr } = await supabase.from("template_questions").insert(
+            interviewQuestions.map((q) => ({
+              template_id: newTemplate.id,
+              sort_order: q.sort_order,
+              question_text: q.question_text,
+            })),
+          );
+          if (iErr) throw iErr;
+        }
 
-      // 10. Insert code book (codes only — never answer_codes)
-      if ((source.template_codes ?? []).length > 0) {
-        const { error: cErr } = await supabase.from("template_codes").insert(
-          source.template_codes.map((c) => ({
-            template_id: newTemplate.id,
-            code: c.code,
-            description: c.description,
-            color: c.color,
-            sort_order: c.sort_order,
-          })),
-        );
-        if (cErr) throw cErr;
-      }
+        // 8. Insert the evaluator's questionnaires, also from someone else's
+        //    template: unlike the consent text, they name nobody's contacts
+        const questionnaires = activeOnly(source.custom_instruments);
+        if (questionnaires.length > 0) {
+          const { error: cqErr } = await supabase.from("custom_instruments").insert(
+            questionnaires.map((q) => ({
+              ...normalizeDefinition(q),
+              template_id: newTemplate.id,
+              sort_order: q.sort_order,
+            })),
+          );
+          if (cqErr) throw cqErr;
+        }
 
-      return newTemplate.id;
+        // 9. Insert participant fields
+        if (source.template_participant_fields.length > 0) {
+          const { error: fErr } = await supabase.from("template_participant_fields").insert(
+            source.template_participant_fields.map((f) => ({
+              template_id: newTemplate.id,
+              label: f.label,
+              field_type: f.field_type,
+              options: f.options,
+              rating_min: f.rating_min ?? 1,
+              rating_max: f.rating_max ?? 5,
+              sort_order: f.sort_order,
+            })),
+          );
+          if (fErr) throw fErr;
+        }
+
+        // 10. Insert code book (codes only — never answer_codes)
+        if ((source.template_codes ?? []).length > 0) {
+          const { error: cErr } = await supabase.from("template_codes").insert(
+            source.template_codes.map((c) => ({
+              template_id: newTemplate.id,
+              code: c.code,
+              description: c.description,
+              color: c.color,
+              sort_order: c.sort_order,
+            })),
+          );
+          if (cErr) throw cErr;
+        }
+
+        return newTemplate.id;
+      });
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["templates"] }),
   });
