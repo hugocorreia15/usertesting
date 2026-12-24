@@ -201,19 +201,21 @@ export function CookieBanner() {
   const atTop = useKeypadOn();
   const ref = useRef<HTMLDivElement>(null);
 
-  // The page below reads this to keep out from under the banner, so it covers
-  // nothing. The legal menu moves down by it too.
+  // The page reads these to keep out from under the banner, so it covers
+  // nothing: at the top the legal menu moves down too, at the bottom the page
+  // can be scrolled that much further.
   useEffect(() => {
     const el = ref.current;
-    if (!pending || !atTop || !el || typeof ResizeObserver === "undefined") return;
+    if (!pending || !el || typeof ResizeObserver === "undefined") return;
     const root = document.documentElement;
-    const measure = () => root.style.setProperty("--cookie-banner-h", `${el.offsetHeight}px`);
+    const height = atTop ? "--cookie-banner-h" : "--cookie-banner-below";
+    const measure = () => root.style.setProperty(height, `${el.offsetHeight}px`);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => {
       observer.disconnect();
-      root.style.removeProperty("--cookie-banner-h");
+      root.style.removeProperty(height);
     };
   }, [pending, atTop]);
 

@@ -132,6 +132,7 @@ function RootLayout() {
               )}
               <Outlet />
             </ErrorBoundary>
+            <UnderCookieBanner />
           </main>
           <CookieBanner />
           <Toaster />
@@ -185,6 +186,7 @@ function RootLayout() {
                 <ErrorBoundary>
                   <Outlet />
                 </ErrorBoundary>
+                <UnderCookieBanner />
               </main>
             </div>
           </div>
@@ -195,4 +197,9 @@ function RootLayout() {
       </ClickSpark>
     </ThemeProvider>
   );
+}
+
+/** Room at the end of the page, so that its last button is never under the banner. */
+function UnderCookieBanner() {
+  return <div aria-hidden="true" className="h-[var(--cookie-banner-below,0px)]" />;
 }
