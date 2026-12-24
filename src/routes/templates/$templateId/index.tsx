@@ -41,6 +41,9 @@ import { toast } from "sonner";
 
 export const Route = createFileRoute("/templates/$templateId/")({
   component: TemplateDetailPage,
+  // Each template has a page of its own: a copy opened from here, or the way
+  // back from it, must not find the tab and the form of the other one.
+  remountDeps: ({ params }) => params,
   validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
     tab: (search.tab as string) || undefined,
   }),
@@ -424,7 +427,7 @@ function TemplateDetailPage() {
         </TabsContent>
 
         <TabsContent value="edit" className="mt-6">
-          <TemplateEditTab template={template} onUnsaved={setUnsaved} />
+          <TemplateEditTab key={template.id} template={template} onUnsaved={setUnsaved} />
         </TabsContent>
       </Tabs>
 
