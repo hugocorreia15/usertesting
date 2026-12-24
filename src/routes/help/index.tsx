@@ -459,7 +459,8 @@ function HelpPage() {
                   Share it with the organization and ask the instructor to add
                   your team to it. If it needs the instructor’s approval,
                   sessions run before the approval are pilots, and the page
-                  leaves them out.
+                  leaves them out. An approval counts only in the
+                  organization that gave it.
                 </li>
                 <li>
                   <strong>Readings.</strong> <em>Better after</em> or{" "}
