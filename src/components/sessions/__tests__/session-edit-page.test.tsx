@@ -449,6 +449,34 @@ describe("leaving the edit page", () => {
     expect(radio("No").getAttribute("aria-checked")).toBe("true");
   });
 
+  it("a choice the participant made while the task was folded is shown, and kept by the next one", async () => {
+    server.session.task_results[0].template_tasks = {
+      name: "Read the meters",
+      task_questions: [{ ...question("used", "multiple_choice", "after"), options: ["Map", "List"] }],
+    };
+    await open();
+    expand();
+    store("used", { selected_options: ["Map"] });
+    act(() => void client.invalidateQueries({ queryKey: ["sessions", "s"] }));
+    await pass(50);
+    expand();
+    expect(screen.getByRole("checkbox", { name: "Map" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("checkbox", { name: "List" }));
+    await pass(50);
+    expect(server.session.task_results[0].task_question_answers[0].selected_options).toEqual(["Map", "List"]);
+  });
+
+  it("an interview answer written without a connection says that it was not saved, and asks", async () => {
+    await open();
+    vi.mocked(toast.error).mockClear();
+    onlineManager.setOnline(false);
+    server.failWrite = true;
+    type(interview(), "Nothing to add");
+    await leave(interview());
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(leaving.unsaved()).toBe(true);
+  });
+
   it("asks for a number that cannot be read", async () => {
     await open();
     type(meter(1), "about four");

@@ -62,10 +62,10 @@ function useTellUnsaved(unsaved: boolean) {
 function SessionEditPage() {
   const { sessionId } = Route.useParams();
   const { data: session, isLoading } = useSessionToEdit(sessionId);
-  const updateTaskResult = useUpdateTaskResult();
-  const updateInterviewAnswer = useUpdateInterviewAnswer();
+  const updateTaskResult = useUpdateTaskResult({ networkMode: "always" });
+  const updateInterviewAnswer = useUpdateInterviewAnswer({ networkMode: "always" });
   const updateSession = useUpdateSession();
-  const upsertSusAnswer = useUpsertSusAnswer();
+  const upsertSusAnswer = useUpsertSusAnswer({ networkMode: "always" });
   const upsertTaskQuestionAnswer = useUpsertTaskQuestionAnswer();
 
   const submitInstrument = useSubmitInstrumentAnswers();

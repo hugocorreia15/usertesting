@@ -64,6 +64,15 @@ export function useSavedChoice<T>(
   const last = useRef(0);
   const pending = useRef(0);
 
+  // The participant can answer while the page is open. By content: a list is a
+  // new one at every read.
+  const content = JSON.stringify(stored);
+  useEffect(() => {
+    const now = JSON.parse(content) as T;
+    kept.current.value = now;
+    if (pending.current === 0) setValue(now);
+  }, [content]);
+
   const choose = async (next: T) => {
     const turn = ++last.current;
     pending.current++;

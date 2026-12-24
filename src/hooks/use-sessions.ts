@@ -500,9 +500,16 @@ export function useRecordConsent() {
   });
 }
 
-export function useUpdateTaskResult() {
+/**
+ * Offline, a save waits for the connection by default and nobody is told. A page
+ * that says when a save fails asks for "always", so that it fails at once.
+ */
+type Offline = { networkMode?: "online" | "always" };
+
+export function useUpdateTaskResult({ networkMode }: Offline = {}) {
   const qc = useQueryClient();
   return useMutation({
+    networkMode,
     mutationFn: async (
       input: Partial<TaskResult> & { id: string },
     ) => {
@@ -654,9 +661,10 @@ export function useCreateHesitationLog() {
   });
 }
 
-export function useUpdateInterviewAnswer() {
+export function useUpdateInterviewAnswer({ networkMode }: Offline = {}) {
   const qc = useQueryClient();
   return useMutation({
+    networkMode,
     mutationFn: async (
       input: { id: string; answer_text: string },
     ) => {
@@ -691,9 +699,10 @@ export function useCreateSusAnswers() {
   });
 }
 
-export function useUpsertSusAnswer() {
+export function useUpsertSusAnswer({ networkMode }: Offline = {}) {
   const qc = useQueryClient();
   return useMutation({
+    networkMode,
     mutationFn: async (
       input: { session_id: string; question_number: number; score: number },
     ) => {
