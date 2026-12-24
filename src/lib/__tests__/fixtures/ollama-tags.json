@@ -1,0 +1,29 @@
+{
+    "models": [
+        {
+            "name": "ministral-3:8b",
+            "model": "ministral-3:8b",
+            "modified_at": "2026-12-24T16:05:06.162334534Z",
+            "size": 6022236616,
+            "digest": "1922accd5827ebe6829e536369195db25eaf664528dc66206d646ea3bb386b71",
+            "details": {
+                "parent_model": "",
+                "format": "gguf",
+                "family": "mistral3",
+                "families": [
+                    "mistral3"
+                ],
+                "parameter_size": "8.9B",
+                "quantization_level": "Q4_K_M",
+                "context_length": 262144,
+                "embedding_length": 4096,
+                "runner": "ggml"
+            },
+            "capabilities": [
+                "completion",
+                "vision",
+                "tools"
+            ]
+        }
+    ]
+}

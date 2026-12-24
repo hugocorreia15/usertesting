@@ -7,6 +7,9 @@
  * not have yet survive it.
  */
 
+import { reportedQuestions } from "./answer-state";
+import type { TaskResultWithRelations, TestSessionWithRelations } from "@/types";
+
 /** An answer longer than this is skipped, and the page says so. */
 export const MAX_ANSWER_CHARS = 4000;
 
@@ -19,6 +22,30 @@ export interface SuggestableCode {
 export interface SuggestableAnswer {
   question: string;
   answer: string;
+}
+
+/** An open answer of a session, with the id its codes hang on. */
+export interface OpenAnswer extends SuggestableAnswer {
+  id: string;
+}
+
+/** The answers of a session that can be coded: open ones, with words in them. */
+export function openAnswers(
+  session: Pick<TestSessionWithRelations, "interview_answers">,
+  taskResults: TaskResultWithRelations[],
+): OpenAnswer[] {
+  const list: OpenAnswer[] = [];
+  for (const tr of taskResults) {
+    for (const { question, answer } of reportedQuestions(tr)) {
+      if (question.question_type === "open" && question.answer_timing !== "during" && answer?.answer_text?.trim())
+        list.push({ id: answer.id, question: question.question_text, answer: answer.answer_text });
+    }
+  }
+  for (const a of session.interview_answers ?? []) {
+    if (a.answer_text?.trim())
+      list.push({ id: a.id, question: a.template_questions?.question_text ?? "", answer: a.answer_text });
+  }
+  return list;
 }
 
 const INSTRUCTIONS = [
@@ -38,12 +65,15 @@ export function suggestionRequest(model: string, codes: SuggestableCode[], { que
   const book = codes
     .map((c) => (c.description?.trim() ? `${c.code}: ${c.description.trim()}` : c.code))
     .join("\n");
+  // Ollama cuts what does not fit without saying so. A long code book gets more
+  // room, by the book alone: a size that changed per answer would load the model again.
+  const num_ctx = 4096 * (1 + Math.ceil(Math.max(0, book.length - 4000) / 8000));
   return {
     model,
     stream: false,
     think: false,
     keep_alive: "5m",
-    options: { temperature: 0, num_ctx: 4096, num_predict: 200 },
+    options: { temperature: 0, num_ctx, num_predict: 200 },
     format: {
       type: "object",
       properties: {

@@ -3,6 +3,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOpenSession } from "@/hooks/use-sessions";
+import { useCodeSuggestions } from "@/hooks/use-code-suggestions";
+import { openAnswers } from "@/lib/code-suggestions";
 import { useTemplateCodes, useSessionAnswerCodes } from "@/hooks/use-codes";
 import { useObserverNotes } from "@/hooks/use-observer-notes";
 import { useRaterScores } from "@/hooks/use-rater-scores";
@@ -165,6 +167,20 @@ function SessionView({
     (a, b) => a.sort_order - b.sort_order,
   ) ?? [];
 
+  // Kept here and not in the Answers tab, which is unmounted when another tab
+  // is opened and would take the proposals with it.
+  const suggestions = useCodeSuggestions({
+    sessionId: session.id,
+    answers: openAnswers(session, taskResults),
+    codes: codes ?? [],
+    appliedTo: (answerId) =>
+      new Set(
+        (answerCodes ?? [])
+          .filter((ac) => (ac.task_question_answer_id ?? ac.interview_answer_id) === answerId)
+          .map((ac) => ac.code_id),
+      ),
+  });
+
   // How the session was run. The corrections only once it is completed; the
   // table marks each reset task, counted by task (a reset of a task since
   // removed from the protocol marks no row).
@@ -262,6 +278,7 @@ function SessionView({
             taskResults={taskResults}
             codes={codes}
             answerCodes={answerCodes}
+            suggestions={suggestions}
           />
         </TabsContent>
 

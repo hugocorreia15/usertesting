@@ -28,6 +28,7 @@ function tag(overrides: Partial<AnswerCode> = {}): AnswerCode {
     code_id: "c1",
     task_question_answer_id: null,
     interview_answer_id: null,
+    suggested_by: null,
     created_at: "",
     ...overrides,
   };
@@ -137,5 +138,21 @@ describe("buildCodeMatrix", () => {
       [],
     );
     expect(rows.map((r) => r.code)).toEqual(["beta", "alpha", "zebra"]);
+  });
+
+  it("counts how many of a code's tags a model proposed", () => {
+    const rows = buildCodeMatrix(
+      [
+        code({
+          answer_codes: [
+            tag({ id: "x1", interview_answer_id: "ia1" }),
+            tag({ id: "x2", interview_answer_id: "ia1", suggested_by: "m" }),
+            tag({ id: "x3", interview_answer_id: "elsewhere", suggested_by: "m" }),
+          ],
+        }),
+      ],
+      [{ id: "s1", interview_answers: [{ id: "ia1" }] } as unknown as TestSessionWithRelations],
+    );
+    expect(rows[0]).toMatchObject({ total: 2, suggested: 1 });
   });
 });

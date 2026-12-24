@@ -44,7 +44,7 @@ export function entityIsConfigured(e: LegalEntity = LEGAL_ENTITY): boolean {
 }
 
 /** The date the current wording took effect, shown on each page. */
-export const LEGAL_LAST_UPDATED = "2026-09-22";
+export const LEGAL_LAST_UPDATED = "2026-12-24";
 
 /**
  * The version account holders accept, stored with each acceptance.

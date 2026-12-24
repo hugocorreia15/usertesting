@@ -127,15 +127,22 @@ export function useTagAnswer() {
       session_id: string;
       template_id: string;
       ref: AnswerRef;
+      /** The model that proposed the code, when a person accepts a proposal. */
+      suggested_by?: string;
     }) => {
       const { error } = await supabase
         .from("answer_codes")
-        .insert({ code_id: input.code_id, ...input.ref });
+        .insert({
+          code_id: input.code_id,
+          ...input.ref,
+          ...(input.suggested_by ? { suggested_by: input.suggested_by } : {}),
+        });
       if (error) throw error;
     },
     onSuccess: (_d, input) => {
-      qc.invalidateQueries({ queryKey: ["answer-codes", input.session_id] });
       invalidateCoding(qc, input.template_id);
+      // Waited for, so that an accepted proposal stays until its code shows.
+      return qc.invalidateQueries({ queryKey: ["answer-codes", input.session_id] });
     },
   });
 }

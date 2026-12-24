@@ -68,7 +68,10 @@ export function ParticipantTextAiCard({
           The session summary always reads what your team wrote. This decides
           whether it may also read what participants wrote. It applies only to
           sessions whose participant accepted a consent text containing the
-          clause below, so sessions already run stay out of it permanently.
+          clause below, so sessions already run stay out of it permanently. It
+          also decides whether codes may be suggested for those answers, by a
+          model on the computer of whoever is coding, with nothing sent to a
+          provider.
         </p>
 
         {!hasClause && (

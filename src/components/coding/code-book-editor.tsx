@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { HelpLink } from "@/components/help/help-link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -71,6 +72,7 @@ export function CodeBookEditor({ templateId }: CodeBookEditorProps) {
           Tag answers from a session's detail page; frequencies appear in
           the matrix below.
         </p>
+        <HelpLink section="coding" />
       </CardHeader>
       <CardContent className="space-y-4">
         {isLoading ? (

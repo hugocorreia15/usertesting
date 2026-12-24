@@ -124,6 +124,11 @@ vi.mock("@/hooks/use-codes", () => ({
   useTagAnswer: mutation,
   useUntagAnswer: mutation,
 }));
+// What decides whether codes can be suggested is tested in suggest-codes.test.tsx.
+vi.mock("@/hooks/use-code-suggestions", async (original) => ({
+  ...(await original<typeof import("@/hooks/use-code-suggestions")>()),
+  useSuggestionGate: () => ({ loading: false, blocked: "no-codes" }),
+}));
 vi.mock("@/hooks/use-observer-notes", () => ({
   useObserverNotes: (id?: string) => waited("notes", id),
 }));

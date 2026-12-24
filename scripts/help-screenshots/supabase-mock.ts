@@ -97,6 +97,9 @@ function answer(name: string, args?: Row): unknown {
     // Every post counts, whoever may read it.
     case "session_review_count":
       return ((DB.session_review_messages ?? []) as Row[]).filter((r) => r.session_id === args?.sid).length;
+    // Only the study with a code book shows the suggestions.
+    case "session_participant_text_allowed":
+      return String(args?.sid).startsWith("cf-");
     case "on_session_team":
       return onSessionTeam(args?.sid);
     // The sessions a read would give, so that no session looks hidden and an
@@ -142,6 +145,12 @@ function query(table: string) {
     },
     in(col: string, vals: unknown[]) {
       rows = rows.filter((r) => vals.includes(r[col]));
+      return proxy;
+    },
+    // Only the codes of a session's answers are read this way.
+    or(filter: string) {
+      const ids = filter.match(/[\w-]+(?=[,)])/g) ?? [];
+      if (table === "answer_codes") rows = rows.filter((r) => ids.includes(r.interview_answer_id as string));
       return proxy;
     },
     is(col: string, val: unknown) {

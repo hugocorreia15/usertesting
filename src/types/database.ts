@@ -624,6 +624,8 @@ export interface AnswerCode {
   code_id: string;
   task_question_answer_id: string | null;
   interview_answer_id: string | null;
+  /** The model that proposed it before a person accepted it. Null: applied by hand. */
+  suggested_by: string | null;
   created_at: string;
 }
 

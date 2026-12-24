@@ -13,6 +13,8 @@ export interface CodeMatrixRow {
   description: string | null;
   countsBySession: Record<string, number>; // sessionId -> tag count
   total: number;
+  /** How many of the total a model proposed and a person accepted. */
+  suggested: number;
 }
 
 // Each answer_code references either a task question answer or an
@@ -43,6 +45,7 @@ export function buildCodeMatrix(
       for (const s of sessions) countsBySession[s.id] = 0;
 
       let total = 0;
+      let suggested = 0;
       for (const ac of c.answer_codes ?? []) {
         const sessionId = ac.task_question_answer_id
           ? taskAnswerSession.get(ac.task_question_answer_id)
@@ -52,6 +55,7 @@ export function buildCodeMatrix(
         if (sessionId == null) continue;
         countsBySession[sessionId] += 1;
         total += 1;
+        if (ac.suggested_by) suggested += 1;
       }
 
       return {
@@ -61,6 +65,7 @@ export function buildCodeMatrix(
         description: c.description,
         countsBySession,
         total,
+        suggested,
       };
     });
 }

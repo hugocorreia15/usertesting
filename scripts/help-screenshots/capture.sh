@@ -19,6 +19,8 @@ PORT=5198
 BASE="http://localhost:$PORT"
 OUT="public/help"
 AB="agent-browser --session help-shots"
+# Picture 40 talks to a model on this computer, and nobody is here to allow it.
+export AGENT_BROWSER_ARGS="--disable-features=LocalNetworkAccessChecks"
 LOG="$(mktemp)"
 
 started_server=false
@@ -402,4 +404,24 @@ if want 38; then
   open_tab "Questionnaires"
   scroll_to_text "Tasks" 16
   shoot 38-own-questionnaire-result.png
+fi
+
+if want 39; then
+  visit "/templates/tpl-confidence?as=gil&tab=coding" "Code frequency matrix"
+  scroll_to_text "Code book" 16
+  shoot 39-coding.png
+fi
+
+# Needs Ollama on this computer with the model the site recommends: what the
+# picture shows is a real answer. Without it the wait below stops the script.
+if want 40; then
+  visit "/sessions/cf-s2?as=gil" "Succeeded"
+  open_tab "Answers"
+  $AB find role button click --name "Suggest codes" >/dev/null
+  # The first answer waits for the model to load.
+  for _ in 1 2 3; do $AB wait --text "to review" >/dev/null 2>&1 && break; done
+  $AB wait --text "to review" >/dev/null
+  $AB eval "document.activeElement.blur()" >/dev/null
+  scroll_to_text "Answers" 16
+  shoot 40-suggested-codes.png
 fi

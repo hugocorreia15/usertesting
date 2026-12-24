@@ -158,6 +158,12 @@ function PrivacyPolicy() {
             conducted before that point cannot be included retrospectively.
           </li>
           <li>
+            Suggestions of codes for open answers are produced by a model on
+            the researcher's own computer. They are subject to the same
+            conditions for text written by participants, and that text is not
+            transmitted to a model provider.
+          </li>
+          <li>
             Names, email addresses, identifiers, and dates are not transmitted.
             Sessions are referred to by number.
           </li>

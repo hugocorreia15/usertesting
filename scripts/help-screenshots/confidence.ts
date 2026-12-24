@@ -118,6 +118,39 @@ const tasks = [
   created_at: CREATED, from_problem_id: null, task_questions: [],
 }));
 
+const questions = ["What was hardest about paying?", "What would you change?"].map((question_text, i) => ({
+  id: `cf-q${i + 1}`, template_id: TPL, sort_order: i, question_text, created_at: CREATED,
+}));
+
+/**
+ * The code book, and the codes given so far: cf-s1 and cf-s3 by hand, cf-s4
+ * with two that a model proposed. cf-s2 is left for the picture of the button.
+ */
+const codes: TemplateWithRelations["template_codes"] = (
+  [
+    ["NAV", "Trouble finding a screen, option or button", "#4f46e5", [["cf-s1", 1, null], ["cf-s4", 1, "ministral-3:8b"]]],
+    ["SLOW", "Waiting, or the app being slow", "#b45309", [["cf-s1", 2, null]]],
+    ["TERM", "A word, label or symbol was unclear", "#c2410c", [["cf-s3", 1, null], ["cf-s1", 2, null]]],
+    ["TRUST", "Unsure whether something worked or is valid", "#0d9488", [["cf-s3", 2, null], ["cf-s4", 2, "ministral-3:8b"]]],
+  ] as [string, string, string, [string, number, string | null][]][]
+).map(([code, description, color, given], i) => ({
+  id: `cf-c${i + 1}`,
+  template_id: TPL,
+  code,
+  description,
+  color,
+  sort_order: i,
+  created_at: CREATED,
+  answer_codes: given.map(([session, question, suggested_by], n) => ({
+    id: `cf-c${i + 1}-${n}`,
+    code_id: `cf-c${i + 1}`,
+    task_question_answer_id: null,
+    interview_answer_id: `${session}-i${question}`,
+    suggested_by,
+    created_at: CREATED,
+  })),
+}));
+
 export const confidenceTemplate: TemplateWithRelations = {
   id: TPL,
   name: "Ticket app, paying",
@@ -149,9 +182,9 @@ export const confidenceTemplate: TemplateWithRelations = {
     { id: "cf-e1", template_id: TPL, code: "WB", label: "Wrong button", created_at: CREATED },
     { id: "cf-e2", template_id: TPL, code: "PAY", label: "Payment step repeated", created_at: CREATED },
   ],
-  template_questions: [],
+  template_questions: questions,
   template_participant_fields: [],
-  template_codes: [],
+  template_codes: codes,
   custom_instruments: [current, paying, earlier],
 };
 
@@ -256,7 +289,14 @@ const session = (
   templates: confidenceTemplate,
   participants: confidenceParticipants[person],
   task_results: results(id, outcomes, at(start)),
-  interview_answers: [],
+  interview_answers: questions.map((q, n) => ({
+    id: `${id}-i${n + 1}`,
+    session_id: id,
+    question_id: q.id,
+    answer_text: said[id][n],
+    created_at: at(start + 0.3),
+    template_questions: q,
+  })),
   sus_answers: sus.map((score, n) => ({
     id: `${id}-sus${n}`,
     session_id: id,
@@ -266,6 +306,16 @@ const session = (
   })),
   instrument_answers: own ? answers(id, own[0], own[1], at(start + 0.35)) : [],
 });
+
+/** What each person said at the end, in the order of the questions. */
+const said: Record<string, [string, string]> = {
+  "cf-s1": ["Finding where to pay. The button was under the map.", "Say what zone 2 is, and make the last screen load faster."],
+  "cf-s2": ["I looked for the pay button for a while, it was not where I expected.", "Show a message after paying. I did not know if it had gone through."],
+  "cf-s3": ["I did not know what 'validate' meant.", "A clear sign that the ticket is valid."],
+  "cf-s4": ["Getting back to my ticket.", "Tell me that I have paid."],
+  "cf-s5": ["Nothing, really.", "Nothing."],
+  "cf-own": ["Choosing the ticket.", "Bigger letters."],
+};
 
 /** Items 2 and 4 are reversed, so 5, 1, 4, 2 scores 5, 5, 4, 4. */
 export const confidenceSessions: TestSessionWithRelations[] = [

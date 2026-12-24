@@ -767,6 +767,29 @@ show analytics or the class overview, and a participant's screen does not open.
 A participant or cockpit tab left open over the release does not know these
 questionnaires: it can be reloaded, or the answers typed in on Edit Data.
 
+### P3.28 Codes suggested by a model on the evaluator's computer (BUILT, not released)
+*Suggest codes*, on the *Answers* tab of a session, sends each open answer to
+Ollama on the same computer and shows the codes it proposes, to accept or
+dismiss one by one. Migration 074 adds `answer_codes.suggested_by`, which the
+matrix and the export read. Help section 20 explains coding, with pictures 39
+and 40. Design: `docs/superpowers/specs/2026-12-24-local-code-suggestions-design.md`.
+
+Decisions:
+
+- **Only this computer.** The page calls `http://localhost`, where only the port
+  can change, and refuses redirects and models that are not shown to be local.
+- **The consent rule of the session summary**, asked again at each press.
+- **One answer coded by hand first**, so that the model does not set the frame.
+- **No "accept all"**, and proposals that nobody accepted are never stored.
+- **The mark cannot be changed.** The database refuses it; removing the code and
+  applying it again is possible, and is then a code by hand.
+- **Measured before release.** `ministral-3:8b` on 60 invented answers it had not
+  been tuned on: 49 of 53 proposals right and 49 of 53 expected codes found (25
+  of 26 in Portuguese, 24 of 27 in English). `scripts/code-suggestions` has the
+  answers and the script; run it again after any change to the instructions.
+
+074 goes to production before the client.
+
 ## Backlog (candidate features, ranked 2026-07-15)
 
 1. **Inter-rater reliability mode — SHIPPED** — a co-rater scores a
@@ -786,9 +809,7 @@ questionnaires: it can be reloaded, or the answers typed in on Edit Data.
 4. **Screening & quotas on shared links: SHIPPED**, see P3.26. Screener
    questions with accepted answers and a limit for each.
 5. **Custom instrument builder: SHIPPED**, see P3.27.
-6. **AI-assisted coding suggestions** — suggest code-book tags for open
-   answers; needs API key + cost/privacy decisions, so ranked last for
-   an academic tool.
+6. **AI-assisted coding suggestions: BUILT**, see P3.28.
 
 ## Explicitly deferred
 

@@ -12,6 +12,8 @@ import {
   SignedImage,
 } from "@/components/media/signed-media";
 import { AnswerCodeTags } from "@/components/coding/answer-code-tags";
+import { SuggestCodes } from "@/components/coding/suggest-codes";
+import type { CodeSuggestions } from "@/hooks/use-code-suggestions";
 import { numberAnswerText, reportedQuestions } from "@/lib/answer-state";
 import type {
   AnswerCode,
@@ -29,11 +31,13 @@ export function AnswersTab({
   taskResults,
   codes,
   answerCodes,
+  suggestions,
 }: {
   session: TestSessionWithRelations;
   taskResults: TaskResultWithRelations[];
   codes: TemplateCode[] | undefined;
   answerCodes: AnswerCode[] | undefined;
+  suggestions: CodeSuggestions;
 }) {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
@@ -41,6 +45,14 @@ export function AnswersTab({
     <>
       <Card>
         <CardContent className="space-y-8">
+          {suggestions.total > 0 && (
+            <SuggestCodes
+              sessionId={session.id}
+              templateId={session.template_id}
+              hasCodes={(codes ?? []).length > 0}
+              suggestions={suggestions}
+            />
+          )}
           <section className="space-y-4">
             <h3 className="font-semibold">Task questions</h3>
             <TaskQuestions
@@ -48,12 +60,13 @@ export function AnswersTab({
               taskResults={taskResults}
               codes={codes}
               answerCodes={answerCodes}
+              suggestions={suggestions}
               onOpenPhoto={setLightboxUrl}
             />
           </section>
           <section className="space-y-4">
             <h3 className="font-semibold">Interview</h3>
-            <Interview session={session} codes={codes} answerCodes={answerCodes} />
+            <Interview session={session} codes={codes} answerCodes={answerCodes} suggestions={suggestions} />
           </section>
         </CardContent>
       </Card>
@@ -84,12 +97,14 @@ function TaskQuestions({
   taskResults,
   codes,
   answerCodes,
+  suggestions,
   onOpenPhoto,
 }: {
   session: TestSessionWithRelations;
   taskResults: TaskResultWithRelations[];
   codes: TemplateCode[] | undefined;
   answerCodes: AnswerCode[] | undefined;
+  suggestions: CodeSuggestions;
   onOpenPhoto: (url: string) => void;
 }) {
   // What each task reports, blanks and archived questions included.
@@ -193,6 +208,8 @@ function TaskQuestions({
                         answerRef={{
                           task_question_answer_id: answer.id,
                         }}
+                        proposals={suggestions.proposalsFor(answer.id)}
+                        onDecided={(codeId) => suggestions.drop(answer.id, codeId)}
                       />
                     )}
                   </div>
@@ -210,10 +227,12 @@ function Interview({
   session,
   codes,
   answerCodes,
+  suggestions,
 }: {
   session: TestSessionWithRelations;
   codes: TemplateCode[] | undefined;
   answerCodes: AnswerCode[] | undefined;
+  suggestions: CodeSuggestions;
 }) {
   return session.interview_answers.length === 0 ? (
     <p className="text-muted-foreground">No interview questions.</p>
@@ -234,6 +253,8 @@ function Interview({
               codes={codes ?? []}
               answerCodes={answerCodes ?? []}
               answerRef={{ interview_answer_id: a.id }}
+              proposals={suggestions.proposalsFor(a.id)}
+              onDecided={(codeId) => suggestions.drop(a.id, codeId)}
             />
           )}
         </div>

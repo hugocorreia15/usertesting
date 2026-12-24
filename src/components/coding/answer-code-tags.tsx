@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,7 +11,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTagAnswer, useUntagAnswer } from "@/hooks/use-codes";
 import type { TemplateCode, AnswerCode } from "@/types";
-import { Tags } from "lucide-react";
+import type { Proposal } from "@/hooks/use-code-suggestions";
+import { Check, Tags, X } from "lucide-react";
 import { toast } from "sonner";
 
 interface AnswerCodeTagsProps {
@@ -23,6 +25,10 @@ interface AnswerCodeTagsProps {
   answerRef:
     | { task_question_answer_id: string }
     | { interview_answer_id: string };
+  /** Codes a model proposed for this answer, waiting for a person. */
+  proposals?: Proposal[];
+  /** Takes a proposal off the page, accepted or not. */
+  onDecided?: (codeId: string) => void;
 }
 
 export function AnswerCodeTags({
@@ -31,9 +37,12 @@ export function AnswerCodeTags({
   codes,
   answerCodes,
   answerRef,
+  proposals = [],
+  onDecided,
 }: AnswerCodeTagsProps) {
   const tagAnswer = useTagAnswer();
   const untagAnswer = useUntagAnswer();
+  const menuButton = useRef<HTMLButtonElement>(null);
 
   const matches = (ac: AnswerCode) =>
     "task_question_answer_id" in answerRef
@@ -55,14 +64,20 @@ export function AnswerCodeTags({
         { onError: () => toast.error("Failed to remove code") },
       );
     } else {
+      // Picking a proposed code from the menu accepts the proposal.
+      const proposal = proposals.find((p) => p.codeId === codeId);
       tagAnswer.mutate(
         {
           code_id: codeId,
           session_id: sessionId,
           template_id: templateId,
           ref: answerRef,
+          suggested_by: proposal?.model,
         },
-        { onError: () => toast.error("Failed to tag answer") },
+        {
+          onSuccess: () => proposal && onDecided?.(codeId),
+          onError: () => toast.error("Failed to tag answer"),
+        },
       );
     }
   };
@@ -86,12 +101,60 @@ export function AnswerCodeTags({
               style={{ backgroundColor: code.color }}
             />
             {code.code}
+            {t.suggested_by && (
+              <span className="font-normal text-muted-foreground" title={`Suggested by ${t.suggested_by}`}>
+                suggested
+              </span>
+            )}
           </Badge>
+        );
+      })}
+      {proposals.map(({ codeId }) => {
+        const code = codeById.get(codeId);
+        if (!code) return null;
+        // The buttons leave with the proposal, so the focus goes to the menu.
+        const decide = (act: () => void) => () => {
+          menuButton.current?.focus();
+          act();
+        };
+        return (
+          <span
+            key={codeId}
+            role="group"
+            aria-label={`Suggested code ${code.code}`}
+            title={code.description ?? undefined}
+            className="inline-flex items-center rounded-full border border-dashed pl-2.5 text-xs font-medium"
+            style={{ borderColor: code.color }}
+          >
+            <span aria-hidden className="mr-1 h-2 w-2 rounded-full" style={{ backgroundColor: code.color }} />
+            {code.code}?
+            <Button
+              variant="ghost"
+              size="icon"
+              className="ml-1 h-7 w-7 rounded-full"
+              aria-label={`Accept ${code.code}`}
+              disabled={tagAnswer.isPending}
+              onClick={decide(() => toggle(codeId))}
+            >
+              <Check className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 rounded-full"
+              aria-label={`Dismiss ${code.code}`}
+              disabled={tagAnswer.isPending}
+              onClick={decide(() => onDecided?.(codeId))}
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          </span>
         );
       })}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
+            ref={menuButton}
             variant="ghost"
             size="sm"
             className="h-6 px-2 text-xs text-muted-foreground"

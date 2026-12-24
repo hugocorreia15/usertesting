@@ -283,6 +283,7 @@ export function buildExportTables(
       "task_name",
       "question_text",
       "answer_text",
+      "suggested_by",
     ],
     rows: [],
   };
@@ -409,6 +410,7 @@ export function buildExportTables(
           ref.taskName,
           ref.questionText,
           ref.answerText,
+          ac.suggested_by ?? null,
         ]);
       } else if (ac.interview_answer_id) {
         const ref = interviewAnswerRef.get(ac.interview_answer_id);
@@ -420,6 +422,7 @@ export function buildExportTables(
           null,
           ref.questionText,
           ref.answerText,
+          ac.suggested_by ?? null,
         ]);
       }
     }

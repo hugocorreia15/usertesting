@@ -23,6 +23,7 @@ export function CodeMatrix({ codes, sessions }: CodeMatrixProps) {
   const totalsBySession = sessions.map((s) =>
     rows.reduce((sum, r) => sum + (r.countsBySession[s.id] ?? 0), 0),
   );
+  const suggested = rows.reduce((sum, r) => sum + r.suggested, 0);
   const grandTotal = rows.reduce((sum, r) => sum + r.total, 0);
 
   return (
@@ -113,6 +114,11 @@ export function CodeMatrix({ codes, sessions }: CodeMatrixProps) {
                 </TableRow>
               </TableBody>
             </Table>
+            {suggested > 0 && (
+              <p className="mt-3 text-sm text-muted-foreground">
+                {suggested} of the {grandTotal} were suggested by a model and accepted by a person.
+              </p>
+            )}
           </div>
         )}
       </CardContent>

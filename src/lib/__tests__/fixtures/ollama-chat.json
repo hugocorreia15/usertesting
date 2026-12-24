@@ -1,0 +1,17 @@
+{
+  "model": "ministral-3:8b",
+  "created_at": "2026-12-24T17:01:32.704860979Z",
+  "message": {
+    "role": "assistant",
+    "content": "{\n  \"codes\": [\"NAV\"]\n}"
+  },
+  "done": true,
+  "done_reason": "stop",
+  "total_duration": 33895071536,
+  "load_duration": 32705822425,
+  "prompt_eval_count": 232,
+  "prompt_eval_cached_count": 0,
+  "prompt_eval_duration": 780121000,
+  "eval_count": 11,
+  "eval_duration": 393067000
+}

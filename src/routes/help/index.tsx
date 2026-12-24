@@ -25,6 +25,7 @@ import {
   ShieldOff,
   Smartphone,
   Sparkles,
+  Tags,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -1751,6 +1752,126 @@ function HelpPage() {
                 A number can still be personal. If an item asks about something
                 personal, such as health or feelings, say so in the consent
                 text.
+              </p>
+            </div>
+          </HelpSection>
+
+          {/* ── 20. Coding open answers ──────────────────────────── */}
+          <HelpSection
+            id="coding"
+            title={HELP_SECTIONS.coding}
+            icon={<Tags className="h-5 w-5 text-primary" />}
+          >
+            <p>
+              A code is a short label you put on what somebody wrote, so that
+              answers in different words can be counted together. With codes you
+              can say that three of five people had trouble finding something,
+              instead of quoting three sentences.
+            </p>
+            <div>
+              <p className="font-medium">An example</p>
+              <p>
+                A study of a ticket app has the codes <code>NAV</code> (trouble
+                finding something), <code>TERM</code> (a word was unclear) and{" "}
+                <code>TRUST</code> (unsure whether it worked). Three answers:
+              </p>
+              <ul>
+                <li>
+                  “I couldn’t find the pay button” gets <code>NAV</code>.
+                </li>
+                <li>
+                  “What is zone 2? And where do I change it?” gets{" "}
+                  <code>TERM</code> and <code>NAV</code>.
+                </li>
+                <li>“Nothing, really” gets none.</li>
+              </ul>
+            </div>
+            <div>
+              <p className="font-medium">The three steps</p>
+              <ol>
+                <li>
+                  <strong>Write the codes.</strong> In the template, open{" "}
+                  <em>Coding</em>. Give each code a short name and say when it
+                  applies. Read a few answers first: they show which codes you
+                  need.
+                </li>
+                <li>
+                  <strong>Tag the answers.</strong> On a session’s page, open{" "}
+                  <em>Answers</em> and press <em>Add codes</em> under an open
+                  answer. An answer can have several codes, or none.
+                </li>
+                <li>
+                  <strong>Read the matrix.</strong> Back in <em>Coding</em>, the
+                  table shows how often each code was used in each session.
+                </li>
+              </ol>
+            </div>
+            <HelpScreenshot
+              src="/help/39-coding.png"
+              alt="The Coding tab: the code book with four codes and what each one means, and below it the matrix of codes by session"
+              caption="The code book, and how often each code was used."
+            />
+            <div>
+              <p className="font-medium">Suggestions from a model on your computer</p>
+              <p>
+                <em>Suggest codes</em>, at the top of <em>Answers</em>, asks a
+                model that runs on your own computer to propose codes from your
+                code book. A proposal has a dashed border and counts only once
+                you accept it. The model makes mistakes, for example with “it
+                was not slow”, so read each answer. An accepted one is marked{" "}
+                <em>suggested</em>, there and in the exported data.
+              </p>
+              <p>The button works when:</p>
+              <ul>
+                <li>somebody has coded an answer of the study by hand;</li>
+                <li>
+                  the study’s organization lets a model read participants’
+                  answers, and this participant agreed to a consent text that
+                  says so after that was turned on. See{" "}
+                  <a href="#session-summary" className="text-primary hover:underline">
+                    section {helpNumber("session-summary")}
+                  </a>
+                  . Pilots are left out.
+                </li>
+              </ul>
+              <p>
+                The model gets the question, the answer and your codes, without
+                names or dates. They go to your computer and nowhere else, and
+                models that run on Ollama’s cloud are not offered.
+              </p>
+            </div>
+            <HelpScreenshot
+              src="/help/40-suggested-codes.png"
+              alt="The Answers tab with codes suggested under two interview answers, each with a button to accept and one to dismiss"
+              caption="Suggested codes, waiting to be accepted or dismissed."
+            />
+            <div>
+              <p className="font-medium">Setting it up, once per computer</p>
+              <ol>
+                <li>
+                  Install Ollama from ollama.com. The recommended model needs
+                  about 6 GB of disk and is comfortable with a graphics card of
+                  8 GB. Without one it is much slower.
+                </li>
+                <li>
+                  In a terminal, run <code>ollama pull ministral-3:8b</code>.
+                </li>
+                <li>
+                  Let this site use it. On Windows, run{" "}
+                  <code>setx OLLAMA_ORIGINS "https://avalux.pt"</code>. On macOS,
+                  run{" "}
+                  <code>launchctl setenv OLLAMA_ORIGINS "https://avalux.pt"</code>
+                  . Then quit Ollama from its icon and open it again. If you run
+                  Avalux at another address, use that one.
+                </li>
+                <li>
+                  Press <em>Suggest codes</em>. The browser asks whether the
+                  site may reach your computer: allow it.
+                </li>
+              </ol>
+              <p>
+                It was tried in Chrome. Other browsers may refuse the
+                connection.
               </p>
             </div>
           </HelpSection>

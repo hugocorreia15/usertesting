@@ -770,6 +770,11 @@ export const DB: Record<string, unknown[]> = {
     ...confidenceParticipants.map((p) => seenBy(p, "gil")),
   ],
   // Also read inside each template; this is for reads of the table itself.
+  template_codes: (confidenceTemplate.template_codes ?? []).map((c) => seenBy(c, "gil")),
+  // With the template of its code, which the check for a code by hand reads.
+  answer_codes: (confidenceTemplate.template_codes ?? []).flatMap((c) =>
+    c.answer_codes.map((a) => seenBy({ ...a, "template_codes.template_id": c.template_id }, "gil")),
+  ),
   custom_instruments: (confidenceTemplate.custom_instruments ?? []).map((c) => seenBy(c, "gil")),
   participant_field_values: transitFieldValues,
   template_participant_fields: transitTemplate.template_participant_fields,
@@ -898,8 +903,6 @@ export const DB: Record<string, unknown[]> = {
     { seq: 3, session_id: "s1", task_id: "k3", task_index: 2, kind: "task_reset", timer_seconds: 18.4, occurred_at: at(41.5) },
     { seq: 4, session_id: "tr-s1", task_id: null, task_index: null, kind: "logging_started", timer_seconds: null, occurred_at: at(100) },
   ],
-  template_codes: [],
-  answer_codes: [],
   auto_events: [],
 };
 

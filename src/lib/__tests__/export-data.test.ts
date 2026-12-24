@@ -145,6 +145,7 @@ function fakeTemplate(): TemplateWithRelations {
             code_id: "c1",
             task_question_answer_id: "a1",
             interview_answer_id: null,
+            suggested_by: null,
             created_at: "",
           },
           {
@@ -152,6 +153,7 @@ function fakeTemplate(): TemplateWithRelations {
             code_id: "c1",
             task_question_answer_id: null,
             interview_answer_id: "ia1",
+            suggested_by: "some-model:8b",
             created_at: "",
           },
         ],
@@ -336,12 +338,15 @@ describe("buildExportTables", () => {
     expect(taskRow[col("task_name")]).toBe("Find the thing");
     expect(taskRow[col("question_text")]).toBe("How was it?");
     expect(taskRow[col("answer_text")]).toBe("fine");
+    expect(t.headers[t.headers.length - 1]).toBe("suggested_by");
+    expect(taskRow[col("suggested_by")]).toBeNull();
 
     const interviewRow = t.rows.find((r) => r[col("source")] === "interview")!;
     expect(interviewRow[col("session_id")]).toBe("s1");
     expect(interviewRow[col("task_name")]).toBeNull();
     expect(interviewRow[col("question_text")]).toBe("Overall thoughts?");
     expect(interviewRow[col("answer_text")]).toBe("Loved it");
+    expect(interviewRow[col("suggested_by")]).toBe("some-model:8b");
   });
 
   it("survives a CSV round of the participant name with quotes and commas", () => {
