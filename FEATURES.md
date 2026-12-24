@@ -790,6 +790,23 @@ Decisions:
 
 Migration 074 was applied to production on 2026-12-24, before the client.
 
+### P3.29 Nothing lost without a word
+- **Interview answers** that cannot be saved say so and stay on the screen, and
+  wait for the connection like the questionnaires.
+- **Exports read every row.** The server answers with at most 1000 rows and does
+  not say when there are more. `src/lib/read-all.ts` reads in parts, and a part
+  that fails makes the table count as unread, which the export already reports.
+- **Leaving with changes that are not saved** asks first, when creating or
+  editing a template and on Edit Data: by a link, the back button, another tab
+  of the template or closing the browser.
+- **A template whose creation or copy fails half way is removed**, and the form
+  keeps what was written. When it cannot be removed, the message names it.
+- **The cookie notice** no longer covers the end of a page.
+- **Approval holds after the first moment** (migration 075): a pilot session
+  stays a pilot, a template starts as a draft under the review of its
+  organization, and an approval counts only in the organization that gave it.
+  Check: `scripts/verify/approval-gate.sql`.
+
 ## Backlog (candidate features, ranked 2026-07-15)
 
 1. **Inter-rater reliability mode — SHIPPED** — a co-rater scores a
