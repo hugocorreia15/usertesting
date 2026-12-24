@@ -14,6 +14,7 @@ import { ShapeIcon, THING_COLOR } from "@/components/ui/shape-icon";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { CookieSettingsDialog } from "@/components/legal/cookie-settings";
 import { useAuth } from "@/hooks/use-auth";
+import { hasUnsavedChanges, UnsavedChangesDialog } from "@/hooks/use-unsaved-changes";
 import { useSidebar } from "@/hooks/use-sidebar";
 import { activeNavIndex, NAV_ITEMS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -76,6 +77,7 @@ function AccountMenu({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const [cookiesOpen, setCookiesOpen] = useState(false);
+  const [askedToLeave, setAskedToLeave] = useState(false);
   const meta = user?.user_metadata;
   const displayName = meta?.first_name
     ? `${meta.first_name} ${meta.last_name || ""}`.trim()
@@ -143,13 +145,18 @@ function AccountMenu({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
             Cookie settings
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => signOut()}>
+          <DropdownMenuItem onSelect={() => (hasUnsavedChanges() ? setAskedToLeave(true) : void signOut())}>
             <LogOut />
             Sign out
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <CookieSettingsDialog open={cookiesOpen} onOpenChange={setCookiesOpen} />
+      <UnsavedChangesDialog
+        open={askedToLeave}
+        onStay={() => setAskedToLeave(false)}
+        onLeave={() => void signOut()}
+      />
     </>
   );
 }

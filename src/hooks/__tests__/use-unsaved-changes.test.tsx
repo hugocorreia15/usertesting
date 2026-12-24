@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createBrowserHistory, createRootRoute, createRoute, createRouter, Link, Outlet, RouterProvider } from "@tanstack/react-router";
 import { useState } from "react";
-import { useSavedText } from "../use-saved-text";
-import { useUnsavedChanges } from "../use-unsaved-changes";
+import { useSavedChoice, useSavedText } from "../use-saved-text";
+import { hasUnsavedChanges, useUnsavedChanges } from "../use-unsaved-changes";
 
 /** The real router: a blocker that is only imitated would show nothing. */
 function Form() {
@@ -90,6 +90,15 @@ describe("useUnsavedChanges", () => {
     expect(await screen.findByText("Sign in")).toBeTruthy();
   });
 
+  it("tells signing out while there are changes, and no longer once the page is left", async () => {
+    await open("");
+    expect(hasUnsavedChanges()).toBe(false);
+    fireEvent.change(screen.getByLabelText("text"), { target: { value: "half" } });
+    expect(hasUnsavedChanges()).toBe(true);
+    await act(async () => void router.navigate({ to: "/other", ignoreBlocker: true } as never));
+    expect(hasUnsavedChanges()).toBe(false);
+  });
+
   it("lets a save that is done go on", async () => {
     await open("half");
     await act(async () => void router.navigate({ to: "/other", ignoreBlocker: true } as never));
@@ -162,5 +171,31 @@ describe("useSavedText", () => {
     write("mine");
     rerender(<Field stored="c" />);
     expect([field().value, unsaved()]).toEqual(["mine", true]);
+  });
+});
+
+describe("useSavedChoice", () => {
+  const send = vi.fn();
+  const failed = vi.fn();
+  function Choice() {
+    const [value, choose] = useSavedChoice<string>("a", send, failed);
+    return <>{["a", "b", "c"].map((v) => <button key={v} aria-pressed={v === value} onClick={() => choose(v)}>{v}</button>)}</>;
+  }
+  const press = (v: string) => act(async () => void fireEvent.click(screen.getByText(v)));
+  const shown = () => screen.getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent);
+
+  it("shows the last choice that was kept, whichever of two fails", async () => {
+    send.mockReset().mockResolvedValue(undefined);
+    failed.mockReset();
+    let refuse!: (e: Error) => void;
+    send.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    render(<Choice />);
+    await press("b");
+    await press("c");
+    await act(async () => refuse(new Error("down")));
+    expect([shown(), failed.mock.calls.length]).toEqual([["c"], 1]);
+    send.mockRejectedValueOnce(new Error("down"));
+    await press("b");
+    expect([shown(), failed.mock.calls.length]).toEqual([["c"], 2]);
   });
 });

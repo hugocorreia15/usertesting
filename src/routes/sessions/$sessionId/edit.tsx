@@ -29,7 +29,7 @@ import { COMPLETION_STATUS, SEQ_SCALE } from "@/lib/constants";
 import { SUS_QUESTIONS } from "@/lib/sus";
 import { fieldsToCorrect } from "@/lib/answer-state";
 import { NumberAnswerEditor } from "@/components/sessions/number-answer-editor";
-import { useSavedText } from "@/hooks/use-saved-text";
+import { useSavedChoice, useSavedText } from "@/hooks/use-saved-text";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { toast } from "sonner";
 import { ChevronDown, ChevronRight, Save } from "lucide-react";
@@ -323,6 +323,8 @@ function SessionEditPage() {
 }
 
 const NOT_SAVED_TEXT = "The answer was not saved. Your text is still in the field: try again.";
+const NOT_SAVED_CHOICE = "The answer was not saved, so the earlier one is back. Try again.";
+const choiceNotSaved = () => toast.error(NOT_SAVED_CHOICE);
 const ANSWERED_MEANWHILE = "Not saved. Reload the page: the participant may have answered meanwhile.";
 const NOT_SAVED: Record<SubmitFailure, string> = {
   "already-answered": ANSWERED_MEANWHILE,
@@ -451,6 +453,11 @@ function TaskResultEditor({
   const [seq, setSeq] = useState(taskResult.seq_rating?.toString() ?? "");
   const [notes, setNotes] = useState(taskResult.notes ?? "");
 
+  // Folded, the fields are hidden and not taken away: one may hold a text that
+  // could not be saved.
+  const [opened, setOpened] = useState(expanded);
+  if (expanded && !opened) setOpened(true);
+
   const fields = JSON.stringify([status, time, actions, seq, notes]);
   // What was stored when the page opened, and then what the last save sent.
   const [savedFields, setSavedFields] = useState(fields);
@@ -487,8 +494,8 @@ function TaskResultEditor({
           </span>
         )}
       </div>
-      {expanded && (
-        <CardContent className="space-y-4 border-t pt-4">
+      {opened && (
+        <CardContent hidden={!expanded} className="space-y-4 border-t pt-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-2">
               <Label>Status</Label>
@@ -632,22 +639,23 @@ function EditableQuestionAnswer({
   );
   useTellUnsaved(unsaved);
   const tellNumber = useContext(Unsaved);
-  const [selected, setSelected] = useState<string[]>(
+  const [selected, choose] = useSavedChoice<string[]>(
     (existing?.selected_options as string[]) ?? [],
+    (selected_options) => onSave({ selected_options }),
+    choiceNotSaved,
   );
-  const [rating, setRating] = useState<number | null>(existing?.rating_value ?? null);
-  const [mediaUrl, setMediaUrl] = useState<string | null>(existing?.media_url ?? null);
+  const [rating, rate] = useSavedChoice<number | null>(
+    existing?.rating_value ?? null,
+    (rating_value) => onSave({ rating_value }),
+    choiceNotSaved,
+  );
+  const [mediaUrl, putMedia] = useSavedChoice<string | null>(
+    existing?.media_url ?? null,
+    (media_url) => onSave({ media_url }),
+    choiceNotSaved,
+  );
   const options = (question.options as string[]) ?? [];
   const isMedia = question.question_type === "audio" || question.question_type === "video" || question.question_type === "photo";
-
-  const save = (data: {
-    answer_text?: string | null;
-    selected_options?: string[] | null;
-    rating_value?: number | null;
-    media_url?: string | null;
-  }) => {
-    onSave(data);
-  };
 
   return (
     <div className="space-y-2 rounded-md border p-3">
@@ -675,10 +683,7 @@ function EditableQuestionAnswer({
       {question.question_type === "single_choice" && (
         <RadioGroup
           value={selected[0] ?? ""}
-          onValueChange={(v) => {
-            setSelected([v]);
-            save({ selected_options: [v] });
-          }}
+          onValueChange={(v) => choose([v])}
         >
           {options.map((opt) => (
             <div key={opt} className="flex items-center gap-2">
@@ -703,8 +708,7 @@ function EditableQuestionAnswer({
                     const next = c
                       ? [...selected, opt]
                       : selected.filter((o) => o !== opt);
-                    setSelected(next);
-                    save({ selected_options: next });
+                    choose(next);
                   }}
                   id={`edit-${question.id}-${opt}`}
                 />
@@ -731,10 +735,7 @@ function EditableQuestionAnswer({
                   variant={rating === i ? "default" : "outline"}
                   size="sm"
                   className="h-8 w-8"
-                  onClick={() => {
-                    setRating(i);
-                    save({ rating_value: i });
-                  }}
+                  onClick={() => rate(i)}
                 >
                   {i}
                 </Button>,
@@ -749,10 +750,7 @@ function EditableQuestionAnswer({
         <MediaCapture
           type={question.question_type as "audio" | "video" | "photo"}
           value={mediaUrl}
-          onChange={(url) => {
-            setMediaUrl(url);
-            save({ media_url: url });
-          }}
+          onChange={putMedia}
           storagePath={storagePath}
         />
       )}
@@ -800,7 +798,11 @@ function SusAnswerEditor({
   currentScore: number | null;
   onSave: (score: number) => Promise<void>;
 }) {
-  const [score, setScore] = useState(currentScore?.toString() ?? "");
+  const [score, choose] = useSavedChoice(
+    currentScore?.toString() ?? "",
+    (value) => onSave(parseInt(value)),
+    choiceNotSaved,
+  );
 
   return (
     <div className="flex items-center gap-4">
@@ -809,10 +811,7 @@ function SusAnswerEditor({
       </p>
       <Select
         value={score}
-        onValueChange={(val) => {
-          setScore(val);
-          onSave(parseInt(val));
-        }}
+        onValueChange={choose}
       >
         <SelectTrigger className="w-20">
           <SelectValue placeholder="—" />

@@ -67,6 +67,8 @@ export function NumberAnswerEditor({
   const [rejected, setRejected] = useState(false);
   /** Typed and not left yet, refused, or its save failed. */
   const [unsaved, setUnsaved] = useState(false);
+  /** The latest save: an earlier one that fails after it says nothing of the field. */
+  const latest = useRef(0);
   const part = `number-${useId()}`;
   useEffect(() => {
     onUnsaved?.(part, unsaved);
@@ -91,6 +93,7 @@ export function NumberAnswerEditor({
     setRejected(unreadable);
     setUnsaved(unreadable);
     if (unreadable) return;
+    const turn = ++latest.current;
     save(async () => {
       await onSave({
         ...numberAnswerColumns(nextText, next.not_understood),
@@ -98,7 +101,7 @@ export function NumberAnswerEditor({
       });
       toast.success("Answer saved");
     })?.catch(() => {
-      setUnsaved(true);
+      if (turn === latest.current) setUnsaved(true);
       toast.error("The correction was not saved. Try again.");
     });
   };

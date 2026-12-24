@@ -415,6 +415,40 @@ describe("leaving the edit page", () => {
     expect(leaving.unsaved()).toBe(false);
   });
 
+  it.each([
+    ["an answer whose save failed", openText, "Got lost", true],
+    ["a number that cannot be read", () => meter(1), "about four", false],
+  ])("folding the task keeps %s, and still asks", async (_name, field, text, fails) => {
+    await open();
+    server.failWrite = fails;
+    type(field(), text);
+    await leave(field());
+    expand();
+    expect(leaving.unsaved()).toBe(true);
+    expand();
+    expect(field().value).toBe(text);
+  });
+
+  it("a choice whose save fails goes back to what is stored, and is told", async () => {
+    server.session.task_results[0].template_tasks = {
+      name: "Read the meters",
+      task_questions: [{ ...question("easy", "single_choice", "after"), options: ["Yes", "No"] }],
+    };
+    store("easy", { selected_options: ["Yes"] });
+    await open();
+    const radio = (name: string) => screen.getByRole("radio", { name });
+    server.failWrite = true;
+    vi.mocked(toast.error).mockClear();
+    fireEvent.click(radio("No"));
+    await pass(50);
+    expect(radio("Yes").getAttribute("aria-checked")).toBe("true");
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    server.failWrite = false;
+    fireEvent.click(radio("No"));
+    await pass(50);
+    expect(radio("No").getAttribute("aria-checked")).toBe("true");
+  });
+
   it("asks for a number that cannot be read", async () => {
     await open();
     type(meter(1), "about four");

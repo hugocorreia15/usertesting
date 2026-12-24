@@ -805,6 +805,8 @@ Migration 074 was applied to production on 2026-12-24, before the client.
 - **Approval holds after the first moment** (migration 075): a pilot session
   stays a pilot, a template starts as a draft under the review of its
   organization, and an approval counts only in the organization that gave it.
+  Sharing again lifts no review, taking a part out of an approved protocol
+  withdraws the approval, and what was recorded stays in its session.
   Check: `scripts/verify/approval-gate.sql`.
 
 ## Backlog (candidate features, ranked 2026-07-15)

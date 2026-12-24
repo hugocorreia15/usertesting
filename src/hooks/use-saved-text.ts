@@ -49,3 +49,34 @@ export function useSavedText(
 
   return { text, setText, leave, unsaved: text !== (sending ?? kept) };
 }
+
+/**
+ * A choice that is saved when it is made. When its save fails the field goes
+ * back to what is stored, so that it never shows an answer nobody has.
+ */
+export function useSavedChoice<T>(
+  stored: T,
+  send: (value: T) => Promise<unknown>,
+  onFailed: () => void,
+) {
+  const [value, setValue] = useState(stored);
+  const kept = useRef({ value: stored, turn: 0 });
+  const last = useRef(0);
+  const pending = useRef(0);
+
+  const choose = async (next: T) => {
+    const turn = ++last.current;
+    pending.current++;
+    setValue(next);
+    try {
+      await send(next);
+      if (turn > kept.current.turn) kept.current = { value: next, turn };
+    } catch {
+      onFailed();
+    } finally {
+      if (--pending.current === 0) setValue(kept.current.value);
+    }
+  };
+
+  return [value, choose] as const;
+}

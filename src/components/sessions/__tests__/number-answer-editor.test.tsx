@@ -120,6 +120,21 @@ describe("NumberAnswerEditor", () => {
     expect(onSave).toHaveBeenCalledTimes(2);
   });
 
+  it("is not unsaved when a later save worked and an earlier one failed", async () => {
+    const first = defer();
+    const onUnsaved = vi.fn();
+    const onSave = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
+    render(<NumberAnswerEditor question={question} existing={stored} onSave={onSave} onUnsaved={onUnsaved} />);
+    type("2");
+    expect(onUnsaved.mock.lastCall?.[1]).toBe(true);
+    blur();
+    type("3");
+    blur();
+    await act(async () => first.reject(new Error("offline")));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(onUnsaved.mock.lastCall?.[1]).toBe(false);
+  });
+
   it("ticking saves at once and clears the text; a failed tick is retried when the box loses focus", async () => {
     const onSave = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
     setup(onSave);
