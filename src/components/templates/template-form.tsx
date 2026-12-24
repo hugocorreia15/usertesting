@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -61,6 +61,8 @@ interface TemplateFormProps {
    * one deletes them, so the editors warn before letting it happen.
    */
   answerCounts?: Map<string, number>;
+  /** Told whether the form holds something that is not saved, and no when it goes. */
+  onUnsaved?: (unsaved: boolean) => void;
 }
 
 export interface TemplateFormData {
@@ -101,6 +103,7 @@ export function TemplateForm({
   submitLabel,
   orgDefault,
   answerCounts,
+  onUnsaved,
 }: TemplateFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
@@ -234,6 +237,10 @@ export function TemplateForm({
   });
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const dirty = snapshot !== savedSnapshot;
+  useEffect(() => {
+    onUnsaved?.(dirty);
+    return () => onUnsaved?.(false);
+  }, [dirty, onUnsaved]);
   const [savedQuestionnaires, setSavedQuestionnaires] =
     useState(questionnaires);
   const questionnairesEdited = questionnaires !== savedQuestionnaires;

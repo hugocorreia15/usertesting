@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { emptyDefinition } from "@/lib/custom-instruments";
@@ -19,6 +19,7 @@ vi.mock("sonner", () => ({ toast }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: Record<string, unknown>) => ({ options }),
   useNavigate: () => vi.fn(),
+  useBlocker: () => ({ status: "idle" }),
 }));
 vi.mock("@/components/layout/page-wrapper", () => ({
   PageWrapper: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -171,5 +172,31 @@ describe("creating a template", () => {
     await save("Create Template");
     expect(toast.error).toHaveBeenCalledWith("Failed to create template: permission denied");
     expect(screen.getByText("Unsaved changes")).toBeTruthy();
+  });
+});
+
+describe("telling the page what is not saved", () => {
+  it("is told of a change, that a failed save keeps it, that a good one ends it, and when the form goes", async () => {
+    const told = vi.fn();
+    const view = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TemplateEditTab template={template} onUnsaved={told} />
+      </QueryClientProvider>,
+    );
+    const last = () => told.mock.calls.slice(-1)[0]?.[0];
+    expect(last()).toBe(false);
+    const field = screen.getByDisplayValue((template as { name: string }).name);
+    fireEvent.change(field, { target: { value: "Renamed" } });
+    expect(last()).toBe(true);
+    mutateAsync.mockRejectedValueOnce(new Error("down"));
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+    expect(last()).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(last()).toBe(false));
+    fireEvent.change(field, { target: { value: "Again" } });
+    expect(last()).toBe(true);
+    view.unmount();
+    expect(last()).toBe(false);
   });
 });

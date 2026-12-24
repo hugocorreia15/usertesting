@@ -1,0 +1,51 @@
+import { useEffect, useRef, useState } from "react";
+
+/**
+ * A text that is saved when its field is left. `unsaved` says that what is
+ * written is neither stored nor on its way there: still being typed, or its
+ * save failed. A failed one is tried again the next time the field is left.
+ */
+export function useSavedText(
+  stored: string,
+  send: (text: string) => Promise<unknown>,
+  onFailed: () => void,
+) {
+  const [text, setText] = useState(stored);
+  /** What the database holds, as far as this field knows. */
+  const [kept, setKept] = useState(stored);
+  const [sending, setSending] = useState<string | null>(null);
+  /** The latest save sent, and the latest that was kept: replies can cross. */
+  const last = useRef(0);
+  const keptTurn = useRef(0);
+  const keptNow = useRef(stored);
+  // The page reads its data again while it is open. A field with nothing of its
+  // own follows it, one that was written in keeps its text.
+  useEffect(() => {
+    setKept(stored);
+    setText((now) => (now === keptNow.current ? stored : now));
+  }, [stored]);
+  useEffect(() => {
+    keptNow.current = kept;
+  }, [kept]);
+
+  // At once, also while an earlier one is on its way: `send` can take as long as
+  // reading the page again.
+  const leave = async () => {
+    if (text === (sending ?? kept)) return;
+    const turn = ++last.current;
+    setSending(text);
+    try {
+      await send(text);
+      if (turn > keptTurn.current) {
+        keptTurn.current = turn;
+        setKept(text);
+      }
+    } catch {
+      onFailed();
+    } finally {
+      if (turn === last.current) setSending(null);
+    }
+  };
+
+  return { text, setText, leave, unsaved: text !== (sending ?? kept) };
+}

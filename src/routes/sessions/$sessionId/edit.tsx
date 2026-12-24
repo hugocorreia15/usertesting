@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,8 @@ import { COMPLETION_STATUS, SEQ_SCALE } from "@/lib/constants";
 import { SUS_QUESTIONS } from "@/lib/sus";
 import { fieldsToCorrect } from "@/lib/answer-state";
 import { NumberAnswerEditor } from "@/components/sessions/number-answer-editor";
+import { useSavedText } from "@/hooks/use-saved-text";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { toast } from "sonner";
 import { ChevronDown, ChevronRight, Save } from "lucide-react";
 import { MediaCapture } from "@/components/live/media-capture";
@@ -44,6 +46,18 @@ import { administeredDefs, defAnswered, submitFailure, type SubmitFailure } from
 export const Route = createFileRoute("/sessions/$sessionId/edit")({
   component: SessionEditPage,
 });
+
+/** Each part of the page says here whether it holds something that is not saved. */
+const Unsaved = createContext<(part: string, unsaved: boolean) => void>(() => {});
+
+function useTellUnsaved(unsaved: boolean) {
+  const tell = useContext(Unsaved);
+  const part = useId();
+  useEffect(() => {
+    tell(part, unsaved);
+    return () => tell(part, false);
+  }, [tell, part, unsaved]);
+}
 
 function SessionEditPage() {
   const { sessionId } = Route.useParams();
@@ -67,6 +81,25 @@ function SessionEditPage() {
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
+  const [unsavedParts, setUnsavedParts] = useState<ReadonlySet<string>>(new Set());
+  const tellUnsaved = useMemo(
+    () => (part: string, unsaved: boolean) =>
+      setUnsavedParts((parts) => {
+        if (parts.has(part) === unsaved) return parts;
+        const next = new Set(parts);
+        if (unsaved) next.add(part);
+        else next.delete(part);
+        return next;
+      }),
+    [],
+  );
+  const unsentAnswers = Object.entries(chosen).some(
+    ([key, { def, values }]) =>
+      !sent.includes(key) &&
+      Object.keys(values).length > 0 &&
+      !defAnswered(def, session?.instrument_answers ?? []),
+  );
+  const leaving = useUnsavedChanges(unsavedParts.size > 0 || unsentAnswers);
 
   if (isLoading) return <p className="p-6 text-muted-foreground">Loading...</p>;
   if (!session) return <p className="p-6 text-muted-foreground">Session not found.</p>;
@@ -134,8 +167,10 @@ function SessionEditPage() {
     try {
       await updateTaskResult.mutateAsync({ id: trId, ...updates } as any);
       toast.success("Task result saved");
-    } catch {
+    } catch (error) {
       toast.error("Failed to save");
+      // So that the task still counts as unsaved.
+      throw error;
     }
   };
 
@@ -156,134 +191,138 @@ function SessionEditPage() {
   };
 
   return (
-    <PageWrapper help="sessions"
-      title="Edit Session Data"
-      description={`${session.templates.name} — ${participantName(session)}`}
-      actions={
-        // Nothing left to mark once it is finished, and marking it again used
-        // to replace the time at which it ended.
-        session.status !== "completed" && (
-          <Button onClick={handleComplete} disabled={saving}>
-            <Save className="mr-2 h-4 w-4" />
-            Mark Completed
-          </Button>
-        )
-      }
-    >
-      <div className="space-y-3">
-        {taskResults.map((tr, i) => (
-          <TaskResultEditor
-            key={tr.id}
-            index={i}
-            ownerUserId={session.user_id}
-            taskResult={tr}
-            expanded={!!expanded[tr.id]}
-            onToggle={() => toggle(tr.id)}
-            onSave={(updates) => handleSaveTask(tr.id, updates)}
-            onSaveQuestionAnswer={(questionId, data) =>
-              upsertTaskQuestionAnswer.mutateAsync({
-                task_result_id: tr.id,
-                question_id: questionId,
-                ...data,
-              })
-            }
-          />
-        ))}
-      </div>
-
-      {session.interview_answers.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Interview Answers</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {session.interview_answers.map((a, i) => (
-              <InterviewAnswerEditor
-                key={a.id}
-                index={i}
-                answer={a}
-                onSave={(text) =>
-                  updateInterviewAnswer.mutateAsync({
-                    id: a.id,
-                    answer_text: text,
-                  })
-                }
-              />
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>SUS Questionnaire</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {SUS_QUESTIONS.map((question, i) => {
-            const qNum = i + 1;
-            const existing = session.sus_answers?.find(
-              (a) => a.question_number === qNum,
-            );
-            return (
-              <SusAnswerEditor
-                key={qNum}
-                questionNumber={qNum}
-                questionText={question}
-                currentScore={existing?.score ?? null}
-                onSave={(score) =>
-                  upsertSusAnswer.mutateAsync({
-                    session_id: sessionId,
-                    question_number: qNum,
-                    score,
-                  })
-                }
-              />
-            );
-          })}
-        </CardContent>
-      </Card>
-
-      {questionnaires.map(({ def, key, lost }) => (
-        <section key={key} className="rounded-xl border bg-card p-4 md:p-6">
-          {/* With a join code the participant answers on their own screen, also
-              after the last task has closed the session, and only the first
-              answers are kept. So filling it in here is a choice, not an offer. */}
-          {lost ? (
-            <div role="alert" className="space-y-1 break-words text-sm">
-              <p lang={def.textLang} className="font-medium">
-                {def.name}
-              </p>
-              <p>{lost}</p>
-            </div>
-          ) : session.join_code && !byHand.includes(key) ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="min-w-0 break-words text-sm">
-                <b lang={def.textLang}>{def.name}</b> has no answers yet. The participant can still give them on
-                their own screen.
-              </p>
-              <Button variant="outline" size="sm" onClick={() => setByHand((keys) => [...keys, key])}>
-                Enter them here instead
-              </Button>
-            </div>
-          ) : (
-            <EnterAnswers
-              def={def}
-              submitting={submitInstrument.isPending}
-              onSubmit={(answers) => submitAnswers(def, key, answers)}
-              onValuesChange={(values) =>
-                setChosen((all) => ({
-                  ...all,
-                  [key]: { def, values, before: askedKeys.slice(0, askedKeys.indexOf(key)) },
-                }))
+    <Unsaved.Provider value={tellUnsaved}>
+      {leaving}
+      <PageWrapper help="sessions"
+        title="Edit Session Data"
+        description={`${session.templates.name} — ${participantName(session)}`}
+        actions={
+          // Nothing left to mark once it is finished, and marking it again used
+          // to replace the time at which it ended.
+          session.status !== "completed" && (
+            <Button onClick={handleComplete} disabled={saving}>
+              <Save className="mr-2 h-4 w-4" />
+              Mark Completed
+            </Button>
+          )
+        }
+      >
+        <div className="space-y-3">
+          {taskResults.map((tr, i) => (
+            <TaskResultEditor
+              key={tr.id}
+              index={i}
+              ownerUserId={session.user_id}
+              taskResult={tr}
+              expanded={!!expanded[tr.id]}
+              onToggle={() => toggle(tr.id)}
+              onSave={(updates) => handleSaveTask(tr.id, updates)}
+              onSaveQuestionAnswer={(questionId, data) =>
+                upsertTaskQuestionAnswer.mutateAsync({
+                  task_result_id: tr.id,
+                  question_id: questionId,
+                  ...data,
+                })
               }
             />
-          )}
-        </section>
-      ))}
-    </PageWrapper>
+          ))}
+        </div>
+
+        {session.interview_answers.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Interview Answers</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {session.interview_answers.map((a, i) => (
+                <InterviewAnswerEditor
+                  key={a.id}
+                  index={i}
+                  answer={a}
+                  onSave={(text) =>
+                    updateInterviewAnswer.mutateAsync({
+                      id: a.id,
+                      answer_text: text,
+                    })
+                  }
+                />
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
+        <Card>
+          <CardHeader>
+            <CardTitle>SUS Questionnaire</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {SUS_QUESTIONS.map((question, i) => {
+              const qNum = i + 1;
+              const existing = session.sus_answers?.find(
+                (a) => a.question_number === qNum,
+              );
+              return (
+                <SusAnswerEditor
+                  key={qNum}
+                  questionNumber={qNum}
+                  questionText={question}
+                  currentScore={existing?.score ?? null}
+                  onSave={(score) =>
+                    upsertSusAnswer.mutateAsync({
+                      session_id: sessionId,
+                      question_number: qNum,
+                      score,
+                    })
+                  }
+                />
+              );
+            })}
+          </CardContent>
+        </Card>
+
+        {questionnaires.map(({ def, key, lost }) => (
+          <section key={key} className="rounded-xl border bg-card p-4 md:p-6">
+            {/* With a join code the participant answers on their own screen, also
+                after the last task has closed the session, and only the first
+                answers are kept. So filling it in here is a choice, not an offer. */}
+            {lost ? (
+              <div role="alert" className="space-y-1 break-words text-sm">
+                <p lang={def.textLang} className="font-medium">
+                  {def.name}
+                </p>
+                <p>{lost}</p>
+              </div>
+            ) : session.join_code && !byHand.includes(key) ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="min-w-0 break-words text-sm">
+                  <b lang={def.textLang}>{def.name}</b> has no answers yet. The participant can still give them on
+                  their own screen.
+                </p>
+                <Button variant="outline" size="sm" onClick={() => setByHand((keys) => [...keys, key])}>
+                  Enter them here instead
+                </Button>
+              </div>
+            ) : (
+              <EnterAnswers
+                def={def}
+                submitting={submitInstrument.isPending}
+                onSubmit={(answers) => submitAnswers(def, key, answers)}
+                onValuesChange={(values) =>
+                  setChosen((all) => ({
+                    ...all,
+                    [key]: { def, values, before: askedKeys.slice(0, askedKeys.indexOf(key)) },
+                  }))
+                }
+              />
+            )}
+          </section>
+        ))}
+      </PageWrapper>
+    </Unsaved.Provider>
   );
 }
 
+const NOT_SAVED_TEXT = "The answer was not saved. Your text is still in the field: try again.";
 const ANSWERED_MEANWHILE = "Not saved. Reload the page: the participant may have answered meanwhile.";
 const NOT_SAVED: Record<SubmitFailure, string> = {
   "already-answered": ANSWERED_MEANWHILE,
@@ -412,6 +451,12 @@ function TaskResultEditor({
   const [seq, setSeq] = useState(taskResult.seq_rating?.toString() ?? "");
   const [notes, setNotes] = useState(taskResult.notes ?? "");
 
+  const fields = JSON.stringify([status, time, actions, seq, notes]);
+  // What was stored when the page opened, and then what the last save sent.
+  const [savedFields, setSavedFields] = useState(fields);
+  useTellUnsaved(fields !== savedFields);
+  const tellNumber = useContext(Unsaved);
+
   const taskQuestions: TaskQuestion[] = taskResult.template_tasks?.task_questions ?? [];
   const questionAnswers: TaskQuestionAnswer[] = taskResult.task_question_answers ?? [];
   // The during-task fields to correct, answered or not: a blank has no row, and
@@ -513,6 +558,7 @@ function TaskResultEditor({
                       existing={answer ?? undefined}
                       allowNotUnderstood
                       onSave={(data) => onSaveQuestionAnswer(q.id, data)}
+                      onUnsaved={tellNumber}
                     />
                   ))}
                 </>
@@ -545,7 +591,10 @@ function TaskResultEditor({
                   action_count: actions ? parseInt(actions) : null,
                   seq_rating: seq ? parseInt(seq) : null,
                   notes: notes || null,
-                })
+                }).then(
+                  () => setSavedFields(fields),
+                  () => {},
+                )
               }
             >
               Save Task
@@ -576,7 +625,13 @@ function EditableQuestionAnswer({
     corrected_at?: string | null;
   }) => Promise<void>;
 }) {
-  const [text, setText] = useState(existing?.answer_text ?? "");
+  const { text, setText, leave, unsaved } = useSavedText(
+    existing?.answer_text ?? "",
+    (answer_text) => onSave({ answer_text }),
+    () => toast.error(NOT_SAVED_TEXT),
+  );
+  useTellUnsaved(unsaved);
+  const tellNumber = useContext(Unsaved);
   const [selected, setSelected] = useState<string[]>(
     (existing?.selected_options as string[]) ?? [],
   );
@@ -603,6 +658,7 @@ function EditableQuestionAnswer({
           question={question}
           existing={existing}
           onSave={onSave}
+          onUnsaved={tellNumber}
           bare
         />
       )}
@@ -612,11 +668,7 @@ function EditableQuestionAnswer({
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={2}
-          onBlur={() => {
-            if (text !== (existing?.answer_text ?? "")) {
-              save({ answer_text: text });
-            }
-          }}
+          onBlur={leave}
         />
       )}
 
@@ -717,7 +769,10 @@ function InterviewAnswerEditor({
   answer: any;
   onSave: (text: string) => Promise<void>;
 }) {
-  const [text, setText] = useState(answer.answer_text ?? "");
+  const { text, setText, leave, unsaved } = useSavedText(answer.answer_text ?? "", onSave, () =>
+    toast.error(NOT_SAVED_TEXT),
+  );
+  useTellUnsaved(unsaved);
   const id = `interview-${answer.id}`;
 
   return (
@@ -728,11 +783,7 @@ function InterviewAnswerEditor({
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={2}
-        onBlur={() => {
-          if (text !== (answer.answer_text ?? "")) {
-            onSave(text);
-          }
-        }}
+        onBlur={leave}
       />
     </div>
   );

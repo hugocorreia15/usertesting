@@ -14,9 +14,10 @@ import { toast } from "sonner";
 
 interface TemplateEditTabProps {
   template: TemplateWithRelations;
+  onUnsaved?: (unsaved: boolean) => void;
 }
 
-export function TemplateEditTab({ template }: TemplateEditTabProps) {
+export function TemplateEditTab({ template, onUnsaved }: TemplateEditTabProps) {
   const updateTemplate = useUpdateTemplate();
   // An organization sets a consent text every team starts from; the builder
   // offers it rather than making each team retype it.
@@ -168,6 +169,7 @@ export function TemplateEditTab({ template }: TemplateEditTabProps) {
       submitLabel="Save Changes"
       orgDefault={orgDefault}
       answerCounts={answerCounts}
+      onUnsaved={onUnsaved}
     />
   );
 }

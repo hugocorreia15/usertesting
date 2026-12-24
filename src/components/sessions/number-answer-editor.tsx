@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -43,6 +43,7 @@ export function NumberAnswerEditor({
   allowNotUnderstood = false,
   bare = false,
   onSave,
+  onUnsaved,
 }: {
   question: TaskQuestion;
   existing?: TaskQuestionAnswer;
@@ -50,6 +51,8 @@ export function NumberAnswerEditor({
   /** Without its own frame and label, inside another question's editor. */
   bare?: boolean;
   onSave: (data: NumberAnswerColumns & { corrected_at: string }) => Promise<void>;
+  /** Told, by a name of its own, whether the field holds a change that is not saved or on its way. */
+  onUnsaved?: (part: string, unsaved: boolean) => void;
 }) {
   const { value, change, leave, save } = useFollowed<NumberAnswerColumns>(
     {
@@ -62,6 +65,13 @@ export function NumberAnswerEditor({
   const text = value.answer_text ?? "";
   const missed = value.not_understood;
   const [rejected, setRejected] = useState(false);
+  /** Typed and not left yet, refused, or its save failed. */
+  const [unsaved, setUnsaved] = useState(false);
+  const part = `number-${useId()}`;
+  useEffect(() => {
+    onUnsaved?.(part, unsaved);
+    return () => onUnsaved?.(part, false);
+  }, [onUnsaved, part, unsaved]);
   const beforeTick = useRef({ text: "", typed: false });
 
   // Ticked over the stored value: unticking goes back to the one stored now.
@@ -74,10 +84,12 @@ export function NumberAnswerEditor({
   /** Checks the text now. Only a readable value, or none, is saved. */
   const submit = () => {
     const { value: next, changed } = leave();
+    setUnsaved(false);
     if (!changed) return;
     const nextText = next.answer_text ?? "";
     const unreadable = !next.not_understood && nextText.trim() !== "" && !parseTypedNumber(nextText);
     setRejected(unreadable);
+    setUnsaved(unreadable);
     if (unreadable) return;
     save(async () => {
       await onSave({
@@ -85,7 +97,10 @@ export function NumberAnswerEditor({
         corrected_at: new Date().toISOString(),
       });
       toast.success("Answer saved");
-    })?.catch(() => toast.error("The correction was not saved. Try again."));
+    })?.catch(() => {
+      setUnsaved(true);
+      toast.error("The correction was not saved. Try again.");
+    });
   };
 
   const hintId = `${question.id}-edit-hint`;
@@ -104,6 +119,7 @@ export function NumberAnswerEditor({
           onChange={(e) => {
             change(typed(e.target.value, false));
             setRejected(false);
+            setUnsaved(true);
           }}
           onBlur={submit}
         />

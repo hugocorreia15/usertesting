@@ -1,10 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { UnsavedChangesDialog, useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { useTemplate, useDeleteTemplate, useDuplicateTemplate } from "@/hooks/use-templates";
+import { useTemplate, useDeleteTemplate, useDuplicateTemplate, duplicateFailure } from "@/hooks/use-templates";
 import { useSessionsByTemplateWithRelations, useSessionsRealtime } from "@/hooks/use-sessions";
 import {
   DropdownMenu,
@@ -86,6 +87,11 @@ function TemplateDetailPage() {
   const [exportingSheet, setExportingSheet] = useState(false);
   const [exportingReport, setExportingReport] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [openTab, setOpenTab] = useState<string>(tab || "overview");
+  // Another tab takes the edit form away with what was written in it.
+  const [unsaved, setUnsaved] = useState(false);
+  const [askedTab, setAskedTab] = useState<string | null>(null);
+  const leaving = useUnsavedChanges(unsaved);
 
   // The exports are fetched on the click: what draws a PDF is not part of the page.
   const handleExportSheet = async () => {
@@ -267,7 +273,7 @@ function TemplateDetailPage() {
                     params: { templateId: newId },
                   });
                 },
-                onError: () => toast.error("Failed to duplicate template"),
+                onError: (e) => toast.error(duplicateFailure(e)),
               })
             }
           >
@@ -314,7 +320,16 @@ function TemplateDetailPage() {
         </>
       }
     >
-      <Tabs defaultValue={tab || "overview"}>
+      {leaving}
+      <UnsavedChangesDialog
+        open={askedTab !== null}
+        onStay={() => setAskedTab(null)}
+        onLeave={() => setOpenTab(askedTab ?? openTab)}
+      />
+      <Tabs
+        value={openTab}
+        onValueChange={(next) => (unsaved ? setAskedTab(next) : setOpenTab(next))}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
           <TabsList className="!h-auto w-full flex-wrap justify-start gap-1 p-1.5 sm:w-fit">
             <TabsTrigger value="overview">Overview</TabsTrigger>
@@ -409,7 +424,7 @@ function TemplateDetailPage() {
         </TabsContent>
 
         <TabsContent value="edit" className="mt-6">
-          <TemplateEditTab template={template} />
+          <TemplateEditTab template={template} onUnsaved={setUnsaved} />
         </TabsContent>
       </Tabs>
 
@@ -422,7 +437,7 @@ function TemplateDetailPage() {
           deleteTemplate.mutate(templateId, {
             onSuccess: () => {
               toast.success("Template deleted");
-              navigate({ to: "/templates" });
+              navigate({ to: "/templates", ignoreBlocker: true });
             },
             onError: () => toast.error("Failed to delete template"),
           });

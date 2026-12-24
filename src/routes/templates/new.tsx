@@ -6,6 +6,8 @@ import {
   type TemplateFormData,
 } from "@/components/templates/template-form";
 import { useCreateTemplate } from "@/hooks/use-templates";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { useState } from "react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/templates/new")({
@@ -15,6 +17,8 @@ export const Route = createFileRoute("/templates/new")({
 function NewTemplatePage() {
   const navigate = useNavigate();
   const createTemplate = useCreateTemplate();
+  const [unsaved, setUnsaved] = useState(false);
+  const leaving = useUnsavedChanges(unsaved);
 
   const handleSubmit = async (data: TemplateFormData) => {
     try {
@@ -83,7 +87,12 @@ function NewTemplatePage() {
         })),
       });
       toast.success("Template created");
-      navigate({ to: "/templates/$templateId", params: { templateId: template.id } });
+      navigate({
+        to: "/templates/$templateId",
+        params: { templateId: template.id },
+        // It is saved, and the form learns that only after this.
+        ignoreBlocker: true,
+      });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : (err as any)?.message ?? "Unknown error";
       console.error("Template create failed:", err);
@@ -95,7 +104,8 @@ function NewTemplatePage() {
 
   return (
     <PageWrapper help="templates" title="New Template" description="Create a usability test template">
-      <TemplateForm onSubmit={handleSubmit} submitLabel="Create Template" />
+      <TemplateForm onSubmit={handleSubmit} submitLabel="Create Template" onUnsaved={setUnsaved} />
+      {leaving}
     </PageWrapper>
   );
 }

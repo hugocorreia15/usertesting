@@ -21,6 +21,7 @@ const server = vi.hoisted(() => ({
   inserts: [] as Row[][],
   insertError: null as { code?: string; message: string } | null,
   failRead: false,
+  failWrite: false,
   /** Holds back the answer to a request of this kind, already taken from the server. */
   hold: { session: null as Promise<void> | null, answers: null as Promise<void> | null, insert: null as Promise<void> | null },
 }));
@@ -52,6 +53,7 @@ vi.mock("@/lib/supabase", () => ({
               },
             },
       upsert: async (row: Row) => {
+        if (server.failWrite) return { error: new Error("down") };
         server.writes.push(row.answer_text);
         store(row.question_id as string, row);
         return { error: null };
@@ -62,16 +64,30 @@ vi.mock("@/lib/supabase", () => ({
         return { error: server.insertError };
       },
       update: (row: Row) => ({
-        eq: async () => {
-          server.writes.push(row.answer_text);
-          Object.assign(server.session.interview_answers[0], row);
-          return { error: null };
+        eq: () => {
+          const write = async () => {
+            if (server.failWrite) return { data: null, error: new Error("down") };
+            if (table === "task_results") {
+              const [task] = server.session.task_results;
+              return { data: Object.assign(task, row), error: null };
+            }
+            server.writes.push(row.answer_text);
+            Object.assign(server.session.interview_answers[0], row);
+            return { data: null, error: null };
+          };
+          return { select: () => ({ single: write }), then: (done: (r: unknown) => unknown) => write().then(done) };
         },
       }),
     }),
   },
 }));
+/** Whether the page would ask before it is left. */
+const leaving = vi.hoisted(() => ({ unsaved: (): boolean => false }));
 vi.mock("@tanstack/react-router", () => ({
+  useBlocker: (options: { enableBeforeUnload: () => boolean }) => {
+    leaving.unsaved = options.enableBeforeUnload;
+    return { status: "idle" };
+  },
   createFileRoute: () => (options: object) => ({ options, useParams: () => ({ sessionId: "s" }) }),
 }));
 vi.mock("@/components/layout/page-wrapper", () => ({
@@ -166,7 +182,7 @@ beforeEach(() => {
   onlineManager.setOnline(true);
   client = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, retry: false } } });
   Object.assign(server, {
-    session: makeSession(), reads: 0, answerReads: 0, writes: [], failRead: false,
+    session: makeSession(), reads: 0, answerReads: 0, writes: [], failRead: false, failWrite: false,
     inserts: [], insertError: null,
     hold: { session: null, answers: null, insert: null },
   });
@@ -369,6 +385,61 @@ describe("the fields that are not numbers", () => {
   });
 });
 
+describe("leaving the edit page", () => {
+  const notes = () => area(0);
+
+  it("asks nothing when nothing was changed, nor after looking at a field", async () => {
+    await open();
+    await lookAt(openText());
+    await lookAt(meter(1));
+    expect(leaving.unsaved()).toBe(false);
+  });
+
+  it.each([
+    ["an end-of-task answer", openText],
+    ["an interview answer", interview],
+    ["a number", () => meter(1)],
+  ])("asks while %s is typed, not once it is saved, and again when its save fails", async (_name, field) => {
+    await open();
+    type(field(), "4");
+    expect(leaving.unsaved()).toBe(true);
+    await leave(field());
+    expect(leaving.unsaved()).toBe(false);
+    server.failWrite = true;
+    type(field(), "5");
+    await leave(field());
+    expect(leaving.unsaved()).toBe(true);
+    expect(field().value).toBe("5");
+    server.failWrite = false;
+    await leave(field());
+    expect(leaving.unsaved()).toBe(false);
+  });
+
+  it("asks for a number that cannot be read", async () => {
+    await open();
+    type(meter(1), "about four");
+    await leave(meter(1));
+    expect(leaving.unsaved()).toBe(true);
+  });
+
+  it("asks for a task until Save Task has worked, also with the task folded", async () => {
+    await open();
+    type(notes(), "Got lost");
+    await leave(notes());
+    expand();
+    expect(leaving.unsaved()).toBe(true);
+    expand();
+    server.failWrite = true;
+    fireEvent.click(screen.getByRole("button", { name: "Save Task" }));
+    await pass(50);
+    expect(leaving.unsaved()).toBe(true);
+    server.failWrite = false;
+    fireEvent.click(screen.getByRole("button", { name: "Save Task" }));
+    await pass(50);
+    expect(leaving.unsaved()).toBe(false);
+  });
+});
+
 describe("the questionnaires the evaluator wrote", () => {
   /** A session of a study with these versions, and what it answered. */
   const give = (custom_instruments: Row[], instrument_answers: unknown[] = [], join_code: string | null = null) => {
@@ -408,8 +479,11 @@ describe("the questionnaires the evaluator wrote", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Enter them here instead" }));
     expect(name()).toBeTruthy();
+    expect(leaving.unsaved()).toBe(false);
     rate([5, 1, 4, 2]);
+    expect(leaving.unsaved()).toBe(true);
     await submit();
+    expect(leaving.unsaved()).toBe(false);
     expect(server.inserts).toEqual([
       [5, 1, 4, 2].map((score, i) => ({
         session_id: "s", instrument: "custom:c2", custom_instrument_id: "c2", custom_revision: 48213,
