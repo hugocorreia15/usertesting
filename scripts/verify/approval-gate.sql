@@ -7,8 +7,9 @@
 --   A  owns the class, whose templates need approval
 --   B  a student of the class, who also owns an organization of their own
 --
--- Checks 1 to 8 are what B or a participant must not be able to do, and 9 to 18
--- what has to go on working. Without 075, checks 1 to 3 and 5 to 8 fail.
+-- Checks 1 to 8 and 19 to 24 are what B or a participant must not be able to do,
+-- and the others what has to go on working. Without 075, checks 1 to 3, 5 to 8
+-- and 19 to 24 fail.
 -- Role changes happen at the top level: PL/pgSQL is not a reliable place for them.
 
 BEGIN;
@@ -126,6 +127,78 @@ BEGIN
   PERFORM pg_temp.check_that(16, 'a session can be made a pilot', r.is_pilot, '');
 END $owner$;
 
+-- A template whose review the instructor asked for where the class does not, and
+-- an approved protocol, whose parts B tries to take away.
+DO $reshare$
+DECLARE r record; v_easy uuid; v_t uuid; v_task uuid; v_q uuid; v_own uuid; v_own_task uuid; v_pilot uuid; v_real uuid; v_tr uuid; n int;
+BEGIN
+  PERFORM pg_temp.act_as('A');
+  UPDATE organizations SET default_review_mode = 'off' WHERE id = pg_temp.fx('class');
+  PERFORM pg_temp.act_as('B');
+  INSERT INTO templates (name, user_id) VALUES ('ZZ gate asked', pg_temp.fx('B')) RETURNING id INTO v_t;
+  PERFORM set_template_org(v_t, pg_temp.fx('class'));
+  SELECT review_mode INTO r FROM templates WHERE id = v_t;
+  PERFORM pg_temp.check_that(25, 'a new share takes the default of the organization', r.review_mode = 'off', r.review_mode);
+  PERFORM pg_temp.act_as('A');
+  PERFORM set_template_review_mode(v_t, 'required');
+  PERFORM pg_temp.act_as('B');
+  PERFORM set_template_org(v_t, pg_temp.fx('class'));
+  SELECT review_mode INTO r FROM templates WHERE id = v_t;
+  PERFORM pg_temp.check_that(19, 'sharing again does not lift the review', r.review_mode = 'required', r.review_mode);
+  PERFORM set_template_org(v_t, NULL);
+  PERFORM set_template_org(v_t, pg_temp.fx('class'));
+  SELECT review_mode INTO r FROM templates WHERE id = v_t;
+  PERFORM pg_temp.check_that(20, 'nor does taking it out and back', r.review_mode = 'required', r.review_mode);
+
+  -- Asked for again, so that what follows says the same without 075.
+  PERFORM pg_temp.act_as('A');
+  PERFORM set_template_review_mode(v_t, 'required');
+  PERFORM pg_temp.act_as('B');
+
+  INSERT INTO template_tasks (template_id, name, sort_order) VALUES (v_t, 'ZZ task', 0) RETURNING id INTO v_task;
+  INSERT INTO task_questions (task_id, question_text, question_type, sort_order) VALUES (v_task, 'ZZ question', 'open', 0) RETURNING id INTO v_q;
+  INSERT INTO test_sessions (template_id, participant_id, user_id, evaluator_name, status)
+    VALUES (v_t, pg_temp.fx('p'), pg_temp.fx('B'), 'ZZ', 'planned') RETURNING id INTO v_pilot;
+  INSERT INTO task_results (session_id, task_id, sort_order) VALUES (v_pilot, v_task, 0) RETURNING id INTO v_tr;
+  INSERT INTO templates (name, user_id) VALUES ('ZZ gate scratch', pg_temp.fx('B')) RETURNING id INTO v_own;
+  INSERT INTO _fx VALUES ('scratch', v_own);
+  INSERT INTO template_tasks (template_id, name, sort_order) VALUES (v_own, 'ZZ other task', 0) RETURNING id INTO v_own_task;
+
+  PERFORM request_template_review(v_t);
+  PERFORM pg_temp.act_as('A');
+  PERFORM review_template(v_t, 'approved', NULL);
+  PERFORM pg_temp.act_as('B');
+  UPDATE task_questions SET task_id = v_own_task WHERE id = v_q;
+  SELECT review_status INTO r FROM templates WHERE id = v_t;
+  PERFORM pg_temp.check_that(21, 'a question taken away withdraws the approval', r.review_status = 'draft', r.review_status);
+  IF r.review_status = 'draft' THEN PERFORM request_template_review(v_t); END IF;
+  PERFORM pg_temp.act_as('A');
+  PERFORM review_template(v_t, 'approved', NULL);
+  PERFORM pg_temp.act_as('B');
+  INSERT INTO test_sessions (template_id, participant_id, user_id, evaluator_name, status)
+    VALUES (v_t, pg_temp.fx('p'), pg_temp.fx('B'), 'ZZ', 'planned') RETURNING id INTO v_real;
+  BEGIN
+    UPDATE task_results SET session_id = v_real WHERE id = v_tr;
+    PERFORM pg_temp.check_that(23, 'a result of a pilot stays in the pilot', false, 'moved');
+  EXCEPTION WHEN insufficient_privilege THEN
+    PERFORM pg_temp.check_that(23, 'a result of a pilot stays in the pilot', true, SQLERRM);
+  END;
+  INSERT INTO sus_answers (session_id, question_number, score) VALUES (v_pilot, 1, 3);
+  BEGIN
+    UPDATE sus_answers SET session_id = v_real WHERE session_id = v_pilot;
+    PERFORM pg_temp.check_that(24, 'and so does an answer', false, 'moved');
+  EXCEPTION WHEN insufficient_privilege THEN
+    PERFORM pg_temp.check_that(24, 'and so does an answer', true, SQLERRM);
+  END;
+  INSERT INTO sus_answers (session_id, question_number, score) VALUES (v_pilot, 1, 4)
+    ON CONFLICT (session_id, question_number) DO UPDATE SET session_id = EXCLUDED.session_id, score = EXCLUDED.score;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  PERFORM pg_temp.check_that(26, 'an answer sent again is still saved', n = 1, 'rows=' || n);
+  UPDATE template_tasks SET template_id = v_own WHERE id = v_task;
+  SELECT review_status INTO r FROM templates WHERE id = v_t;
+  PERFORM pg_temp.check_that(22, 'a task taken away withdraws the approval', r.review_status = 'draft', r.review_status);
+END $reshare$;
+
 RESET ROLE;
 SELECT set_config('request.jwt.claims', '{"role":"anon"}', true),
        set_config('request.headers', json_build_object('x-join-code', (SELECT join_code FROM test_sessions WHERE id = pg_temp.fx('s')))::text, true);
@@ -156,7 +229,7 @@ BEGIN
 
   DELETE FROM test_sessions WHERE template_id IN (SELECT id FROM templates WHERE org_id IN (pg_temp.fx('class'), pg_temp.fx('own')));
   DELETE FROM participants WHERE id = pg_temp.fx('p');
-  DELETE FROM templates WHERE org_id IN (pg_temp.fx('class'), pg_temp.fx('own')) OR id = pg_temp.fx('carried');
+  DELETE FROM templates WHERE org_id IN (pg_temp.fx('class'), pg_temp.fx('own')) OR id IN (pg_temp.fx('carried'), pg_temp.fx('scratch'));
   DELETE FROM organizations WHERE id IN (pg_temp.fx('class'), pg_temp.fx('own'));
 END $repair$;
 
