@@ -103,7 +103,7 @@ describe("the section on screening", () => {
   it("says where the answers of somebody without a name are", () => {
     const text = section();
     expect(text).toContain("open their page from the template's Participants tab");
-    expect(text).toContain("The exports do not include these fields.");
+    expect(text).toContain("The data export (CSV or JSON) lists them in participant_fields. The PDF report does not include them.");
   });
 
   it("says that it is no lock, and that the counts are of attempts", () => {

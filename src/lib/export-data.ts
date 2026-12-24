@@ -10,6 +10,7 @@ import { customDefinitionsOf, scorersFor } from "@/lib/questionnaires";
 import { consentVersions } from "@/lib/consent-record";
 import { answerState, answersWithoutQuestion, reportedQuestions } from "@/lib/answer-state";
 import type { ModerationEvent } from "@/lib/moderation";
+import { decodeMultiValue, isMultiValue } from "@/lib/participant-fields";
 import type {
   Inspection,
   InspectionEvaluator,
@@ -22,6 +23,7 @@ import type {
   TemplateReviewEvent,
   AutoEvent,
   ObserverNote,
+  ParticipantFieldValue,
   RaterScore,
   TemplateWithRelations,
   TestSessionWithRelations,
@@ -91,6 +93,8 @@ export interface ExportExtras {
   problemEvidence?: ProblemEvidence[];
   moderationEvents?: ModerationEvent[];
   sessionReviews?: SessionReviewMessage[];
+  /** Left out when they could not be read: the table is then empty. */
+  participantFieldValues?: ParticipantFieldValue[];
 }
 
 export function buildExportTables(
@@ -110,6 +114,7 @@ export function buildExportTables(
     problemEvidence = [],
     moderationEvents = [],
     sessionReviews = [],
+    participantFieldValues,
   }: ExportExtras = {},
 ): Record<string, ExportTable> {
   const interviewQuestionText = new Map(
@@ -165,6 +170,35 @@ export function buildExportTables(
       s.consent_text_kept ? "true" : "false",
       versionOf.get(s.id) ?? null,
     ]),
+  };
+
+  // Each participant once, however many sessions they took. Their email and the
+  // notes about them stay out: they are not data to analyse.
+  const participants = [
+    ...new Map(sessions.flatMap((s) => (s.participants ? [[s.participants.id, s.participants] as const] : []))).values(),
+  ];
+  const participantsT: ExportTable = {
+    headers: ["participant_id", "participant_name", "age", "gender", "occupation", "tech_proficiency"],
+    rows: participants.map((p) => [p.id, p.name, p.age, p.gender, p.occupation, p.tech_proficiency]),
+  };
+
+  // One row per participant and field of this template, so a field left blank
+  // is a row and not an absence. Values of another study's fields are skipped.
+  const fieldValueOf = new Map(
+    (participantFieldValues ?? []).map((v) => [`${v.participant_id} ${v.field_id}`, v.value]),
+  );
+  const fields = [...(template.template_participant_fields ?? [])].sort((a, b) => a.sort_order - b.sort_order);
+  const participantFieldsT: ExportTable = {
+    headers: ["participant_id", "field_id", "field", "field_type", "value"],
+    rows: participantFieldValues
+      ? participants.flatMap((p) =>
+          fields.map((f) => {
+            const raw = fieldValueOf.get(`${p.id} ${f.id}`);
+            const value = isMultiValue(f.field_type) ? decodeMultiValue(raw).join("|") : raw;
+            return [p.id, f.id, f.label, f.field_type, value || null];
+          }),
+        )
+      : [],
   };
 
   const taskResultsT: ExportTable = {
@@ -659,6 +693,8 @@ export function buildExportTables(
     moderation_events: moderationEventsT,
     custom_questionnaire_items: questionnaireItemsT,
     questionnaire_scores: questionnaireScoresT,
+    participants: participantsT,
+    participant_fields: participantFieldsT,
   };
 }
 

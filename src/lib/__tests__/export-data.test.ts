@@ -1028,10 +1028,10 @@ describe("questionnaires in the export", () => {
 
   it("adds two tables after the earlier ones, which keep their headers and order", () => {
     const tables = buildExportTables(fakeTemplate(), [fakeSession()]);
-    expect(Object.keys(tables).slice(-3)).toEqual([
-      "moderation_events", "custom_questionnaire_items", "questionnaire_scores",
+    expect(Object.keys(tables).slice(-5)).toEqual([
+      "moderation_events", "custom_questionnaire_items", "questionnaire_scores", "participants", "participant_fields",
     ]);
-    expect(Object.keys(tables)).toHaveLength(25);
+    expect(Object.keys(tables)).toHaveLength(27);
     expect(tables.instrument_answers.headers).toEqual(["session_id", "instrument", "item_number", "score"]);
     expect(tables.custom_questionnaire_items.headers).toEqual([
       "instrument", "questionnaire_id", "name", "version", "superseded_by", "language", "source",
@@ -1141,5 +1141,71 @@ describe("questionnaires in the export", () => {
     const tables = buildExportTables(fakeTemplate(), [fakeSession()]);
     expect(tables.custom_questionnaire_items.rows).toEqual([]);
     expect(tables.questionnaire_scores.rows).toEqual([]);
+  });
+});
+
+describe("participants in the export", () => {
+  const field = (id: string, label: string, field_type: string, sort_order: number) => ({
+    id, template_id: "t1", label, field_type, sort_order, options: null, rating_min: null, rating_max: null, created_at: "",
+  });
+  const template = {
+    ...fakeTemplate(),
+    template_participant_fields: [
+      field("f2", "Tickets used", "multiple_choice", 1),
+      field("f1", "Trips a week", "number", 0),
+    ],
+  } as TemplateWithRelations;
+  const person = (id: string, participant: string, over = {}) => {
+    const s = fakeSession();
+    return {
+      ...s,
+      id,
+      participant_id: participant,
+      participants: { ...s.participants!, id: participant, name: participant, email: "a@example.test", notes: "private", ...over },
+    } as TestSessionWithRelations;
+  };
+  const value = (participant_id: string, field_id: string, v: string | null) => ({
+    id: `${participant_id}${field_id}`, participant_id, field_id, value: v, created_at: "",
+  });
+
+  it("lists each participant once, without email or notes", () => {
+    const { participants } = buildExportTables(template, [
+      person("s1", "p1", { age: 31, occupation: "Nurse", tech_proficiency: "low" }),
+      person("s2", "p1", { age: 31, occupation: "Nurse", tech_proficiency: "low" }),
+      person("s3", "p2"),
+    ]);
+    expect(participants.headers).toEqual([
+      "participant_id", "participant_name", "age", "gender", "occupation", "tech_proficiency",
+    ]);
+    expect(participants.rows).toEqual([
+      ["p1", "p1", 31, null, "Nurse", "low"],
+      ["p2", "p2", null, null, null, null],
+    ]);
+  });
+
+  it("gives a row per field in the template's order, blank ones too, and no other study's", () => {
+    const { participant_fields } = buildExportTables(template, [person("s1", "p1"), person("s2", "p2")], {
+      participantFieldValues: [
+        value("p1", "f2", '["Single, paper","Monthly"]'),
+        value("p1", "f1", "0"),
+        value("p2", "f1", ""),
+        value("p1", "elsewhere", "secret"),
+      ],
+    });
+    expect(participant_fields.headers).toEqual(["participant_id", "field_id", "field", "field_type", "value"]);
+    expect(participant_fields.rows).toEqual([
+      ["p1", "f1", "Trips a week", "number", "0"],
+      ["p1", "f2", "Tickets used", "multiple_choice", "Single, paper|Monthly"],
+      ["p2", "f1", "Trips a week", "number", null],
+      ["p2", "f2", "Tickets used", "multiple_choice", null],
+    ]);
+  });
+
+  it("claims no blanks when the values were not read, or the participant is not readable", () => {
+    expect(buildExportTables(template, [person("s1", "p1")]).participant_fields.rows).toEqual([]);
+    const hidden = { ...person("s1", "p1"), participants: null } as unknown as TestSessionWithRelations;
+    const tables = buildExportTables(template, [hidden], { participantFieldValues: [] });
+    expect(tables.participants.rows).toEqual([]);
+    expect(tables.participant_fields.rows).toEqual([]);
   });
 });

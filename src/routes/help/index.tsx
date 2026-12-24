@@ -1412,8 +1412,9 @@ function HelpPage() {
                 other participant fields, on their page under{" "}
                 <em>Extra Info</em>. Somebody who joins without a name is not in
                 your list of participants: open their page from the template’s{" "}
-                <em>Participants</em> tab. The exports do not include these
-                fields.
+                <em>Participants</em> tab. The data export (CSV or JSON) lists
+                them in <code>participant_fields</code>. The PDF report does not
+                include them.
               </p>
               <p>
                 Anonymizing a participant removes those fields. Anonymizing does not change the numbers on the link, so an answer

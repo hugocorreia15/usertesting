@@ -40,7 +40,11 @@ PDF shows the same strip.
 
 ### N3. Raw data export (CSV/JSON)  *(ROADMAP 3.2)*
 Per-template export: sessions, task_results, error/hesitation logs,
-question answers, SUS items as flat CSVs (zip) or one JSON.
+question answers, SUS items as flat CSVs (zip) or one JSON. Each participant
+is a row of `participants` (age, gender, occupation, tech proficiency), and
+their answers to the template's own fields are in `participant_fields`, one row
+per field, blank when not answered. Email and notes are left out, and
+anonymizing a participant blanks their fields in the export too.
 **Accept:** re-computing SUS from the export matches the app.
 
 ### N4. Task randomization / counterbalancing

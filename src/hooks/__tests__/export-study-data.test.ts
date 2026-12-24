@@ -25,6 +25,7 @@ vi.mock("@/hooks/use-reflections", () => ({ fetchReflectionsForSessions: source(
 vi.mock("@/hooks/use-review-events", () => ({ fetchReviewEvents: source("history", ["history"]) }));
 vi.mock("@/hooks/use-moderation-events", () => ({ fetchModerationEventsForSessions: source("moderation", ["moderation"]) }));
 vi.mock("@/hooks/use-session-review", () => ({ fetchSessionReviewsForSessions: source("reviews", ["reviews"]) }));
+vi.mock("@/hooks/use-participants", () => ({ fetchParticipantFieldValues: source("fields", ["fields"]) }));
 vi.mock("@/hooks/use-inspections", () => ({
   fetchInspectionsForExport: source("inspections", { inspections: ["inspection"] }),
 }));
@@ -53,6 +54,7 @@ const everything = {
   reviewEvents: ["history"],
   moderationEvents: ["moderation"],
   sessionReviews: ["reviews"],
+  participantFieldValues: ["fields"],
   inspections: ["inspection"],
   testProblems: ["problem"],
 };
@@ -86,13 +88,13 @@ describe("exportStudyData", () => {
 
   it("names every table in one message, as the file names them", async () => {
     calls.failing = [
-      "auto", "notes", "scores", "reflections", "history", "moderation", "reviews", "inspections", "synthesis",
+      "auto", "notes", "scores", "reflections", "history", "moderation", "reviews", "fields", "inspections", "synthesis",
     ];
     await exportStudyData(template, sessions, "csv");
     expect(calls.zip).toHaveBeenCalledTimes(1);
     expect(calls.warning).toHaveBeenCalledTimes(1);
     const named = said().match(/read: ([^.]*)\./)![1].split(", ");
-    expect(named).toHaveLength(13);
+    expect(named).toHaveLength(14);
     const inFile = Object.keys(buildExportTables(template, []));
     for (const table of named) expect(inFile).toContain(table);
   });

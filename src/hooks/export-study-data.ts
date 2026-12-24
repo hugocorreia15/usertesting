@@ -4,6 +4,7 @@ import { fetchAutoEventsForSessions } from "@/hooks/use-auto-events";
 import { fetchInspectionsForExport } from "@/hooks/use-inspections";
 import { fetchModerationEventsForSessions } from "@/hooks/use-moderation-events";
 import { fetchObserverNotesForSessions } from "@/hooks/use-observer-notes";
+import { fetchParticipantFieldValues } from "@/hooks/use-participants";
 import { fetchRaterScoresForSessions } from "@/hooks/use-rater-scores";
 import { fetchReflectionsForSessions } from "@/hooks/use-reflections";
 import { fetchReviewEvents } from "@/hooks/use-review-events";
@@ -37,7 +38,7 @@ export async function exportStudyData(
   try {
     const [
       autoEvents, observerNotes, raterScores, reflections, reviewEvents,
-      moderationEvents, sessionReviews, inspection, synthesis,
+      moderationEvents, sessionReviews, participantFieldValues, inspection, synthesis,
     ] = await Promise.all([
       part(["auto_events"], fetchAutoEventsForSessions(ids)),
       part(["observer_notes"], fetchObserverNotesForSessions(ids)),
@@ -47,6 +48,13 @@ export async function exportStudyData(
       part(["moderation_events"], fetchModerationEventsForSessions(ids)),
       part(["session_reviews"], fetchSessionReviewsForSessions(ids)),
       part(
+        ["participant_fields"],
+        fetchParticipantFieldValues(
+          sessions.map((s) => s.participant_id),
+          (template.template_participant_fields ?? []).map((f) => f.id),
+        ),
+      ),
+      part(
         ["inspections", "inspection_evaluators", "inspection_findings", "inspection_problems"],
         fetchInspectionsForExport(template.id),
       ),
@@ -54,6 +62,7 @@ export async function exportStudyData(
     ]);
     const extras: ExportExtras = {
       autoEvents, observerNotes, raterScores, reflections, reviewEvents, moderationEvents, sessionReviews,
+      participantFieldValues,
       ...inspection, ...synthesis,
     };
     if (format === "csv") exportDataZip(template, sessions, extras);
