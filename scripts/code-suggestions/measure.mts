@@ -6,7 +6,11 @@
 // The instructions were written while looking at "tuning" only. A number for
 // "held-out" counts only while nobody changes the instructions to improve it.
 import { readFileSync } from "node:fs";
-import { readSuggestion, suggestionRequest } from "../../src/lib/code-suggestions";
+// tsx reads the app's files as CommonJS from here, so the names come through the default.
+import * as loaded from "../../src/lib/code-suggestions";
+
+const lib = ((loaded as { default?: unknown }).default ?? loaded) as typeof loaded;
+const { readSuggestion, suggestionRequest } = lib;
 
 const [set = "held-out", model = "ministral-3:8b"] = process.argv.slice(2);
 const data = JSON.parse(readFileSync(new URL(`./${set}.json`, import.meta.url), "utf8")) as {
