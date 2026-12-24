@@ -46,6 +46,8 @@ vi.mock("@/lib/supabase", () => ({
             call.filters.push([column, value]);
             return builder;
           },
+          order: () => builder,
+          range: () => builder,
           maybeSingle: () => {
             call.maybeSingle = true;
             return reply();

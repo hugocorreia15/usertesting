@@ -1,5 +1,6 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { activeOnly } from "@/lib/active-protocol";
+import { readAll } from "@/lib/read-all";
 import { supabase } from "@/lib/supabase";
 import type {
   ComparableResult,
@@ -62,12 +63,16 @@ export async function fetchComparisonSide(templateId: string): Promise<LoadedSid
   if (!template) return { template: null, sessions: [], pilotCount: 0 };
 
   const [completed, pilots] = await Promise.all([
-    supabase
-      .from("test_sessions")
-      .select(SESSION_COLUMNS)
-      .eq("template_id", templateId)
-      .eq("status", "completed")
-      .eq("is_pilot", false),
+    readAll<SessionRow>((from, to) =>
+      supabase
+        .from("test_sessions")
+        .select(SESSION_COLUMNS)
+        .eq("template_id", templateId)
+        .eq("status", "completed")
+        .eq("is_pilot", false)
+        .order("id")
+        .range(from, to),
+    ),
     supabase
       .from("test_sessions")
       .select("id", { count: "exact", head: true })
@@ -75,7 +80,6 @@ export async function fetchComparisonSide(templateId: string): Promise<LoadedSid
       .eq("status", "completed")
       .eq("is_pilot", true),
   ]);
-  if (completed.error) throw completed.error;
   if (pilots.error) throw pilots.error;
 
   const row = template as TemplateRow;
@@ -89,7 +93,7 @@ export async function fetchComparisonSide(templateId: string): Promise<LoadedSid
         custom_instruments: activeOnly(row.custom_instruments),
       }),
     },
-    sessions: ((completed.data ?? []) as SessionRow[]).map((s) => ({
+    sessions: completed.map((s) => ({
       id: s.id,
       participant_id: s.participant_id,
       task_results: s.task_results ?? [],
