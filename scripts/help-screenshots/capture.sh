@@ -417,6 +417,8 @@ fi
 if want 40; then
   visit "/sessions/cf-s2?as=gil" "Succeeded"
   open_tab "Answers"
+  # Scrolled first: a click on what is out of view lands on nothing.
+  scroll_to_text "Answers" 16
   # Off until the consent and the first code by hand have been checked.
   $AB wait --fn "!document.querySelector('[aria-describedby=suggest-codes-status]').disabled" >/dev/null
   $AB find role button click --name "Suggest codes" >/dev/null
