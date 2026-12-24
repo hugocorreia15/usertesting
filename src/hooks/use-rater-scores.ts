@@ -4,6 +4,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { readAllOf } from "@/lib/read-all";
 import type { RaterScore } from "@/types";
 
 export function useRaterScores(sessionId: string | undefined) {
@@ -63,11 +64,12 @@ export function useUpsertRaterScore() {
 export async function fetchRaterScoresForSessions(
   sessionIds: string[],
 ): Promise<RaterScore[]> {
-  if (sessionIds.length === 0) return [];
-  const { data, error } = await supabase
-    .from("rater_scores")
-    .select("*")
-    .in("session_id", sessionIds);
-  if (error) throw error;
-  return data as RaterScore[];
+  return readAllOf<RaterScore>(sessionIds, (ids, from, to) =>
+    supabase
+      .from("rater_scores")
+      .select("*")
+      .in("session_id", ids)
+      .order("id")
+      .range(from, to),
+  );
 }

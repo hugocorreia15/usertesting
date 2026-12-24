@@ -18,6 +18,7 @@ const seen = vi.hoisted(() => ({
 
 vi.mock("sonner", () => ({ toast: { error: seen.toastError, info: vi.fn(), success: vi.fn() } }));
 vi.mock("@tanstack/react-router", () => ({
+  useBlocker: () => ({ status: "idle" }),
   createFileRoute: () => (options: object) => ({ options }),
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
   useNavigate: () => () => {},
@@ -47,6 +48,7 @@ vi.mock("@/lib/supabase", () => ({
         eq: () => chain,
         is: () => chain,
         order: (...args: unknown[]) => (request.order.push(args), chain),
+        range: () => chain,
         single: () => ((single = true), chain),
         then: (done: (r: unknown) => unknown) => {
           const rows = table === "templates" ? [template] : [{ id: "s" }];

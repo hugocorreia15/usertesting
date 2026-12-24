@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { readAll, readAllOf } from "@/lib/read-all";
 import type {
   Heuristic,
   HeuristicSet,
@@ -365,25 +366,18 @@ export function useSetRequireInspection() {
  * exporter's own findings, so the export never leaks what the page would hide.
  */
 export async function fetchInspectionsForExport(templateId: string) {
-  const { data: inspections, error } = await supabase
-    .from("inspections")
-    .select("*")
-    .eq("template_id", templateId);
-  if (error) throw error;
-  const ids = (inspections ?? []).map((i) => i.id);
-  if (ids.length === 0) {
-    return { inspections: [], inspectionEvaluators: [], inspectionFindings: [], inspectionProblems: [] };
-  }
-  const [evaluators, findings, problems] = await Promise.all([
-    supabase.from("inspection_evaluators").select("*").in("inspection_id", ids),
-    supabase.from("inspection_findings").select("*").in("inspection_id", ids),
-    supabase.from("inspection_problems").select("*").in("inspection_id", ids),
+  const inspections = await readAll<Inspection>((from, to) =>
+    supabase.from("inspections").select("*").eq("template_id", templateId).order("id").range(from, to),
+  );
+  const all = inspections.map((i) => i.id);
+  const of = <T>(table: string) =>
+    readAllOf<T>(all, (ids, from, to) =>
+      supabase.from(table).select("*").in("inspection_id", ids).order("id").range(from, to),
+    );
+  const [inspectionEvaluators, inspectionFindings, inspectionProblems] = await Promise.all([
+    of<InspectionEvaluator>("inspection_evaluators"),
+    of<InspectionFinding>("inspection_findings"),
+    of<InspectionProblem>("inspection_problems"),
   ]);
-  for (const r of [evaluators, findings, problems]) if (r.error) throw r.error;
-  return {
-    inspections: (inspections ?? []) as Inspection[],
-    inspectionEvaluators: (evaluators.data ?? []) as InspectionEvaluator[],
-    inspectionFindings: (findings.data ?? []) as InspectionFinding[],
-    inspectionProblems: (problems.data ?? []) as InspectionProblem[],
-  };
+  return { inspections, inspectionEvaluators, inspectionFindings, inspectionProblems };
 }

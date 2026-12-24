@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { readAllOf } from "@/lib/read-all";
 import type { Participant, ParticipantFieldValue, TemplateParticipantField } from "@/types";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -155,38 +156,25 @@ export function useParticipantCustomFields(participantId: string | undefined) {
   });
 }
 
-const PARTICIPANTS_PER_READ = 100;
-const VALUES_PER_READ = 1000;
 
 /**
  * For exports: what these participants answered to the fields of one template.
- * Read in parts, like the review posts: an answer holds at most a thousand rows
- * and says nothing when it leaves some out, and the ids travel in the address.
  */
 export async function fetchParticipantFieldValues(
   participantIds: string[],
   fieldIds: string[],
 ): Promise<ParticipantFieldValue[]> {
   if (fieldIds.length === 0) return [];
-  const ids = [...new Set(participantIds)];
   const wanted = new Set(fieldIds);
-  const values: ParticipantFieldValue[] = [];
-  for (let i = 0; i < ids.length; i += PARTICIPANTS_PER_READ) {
-    const some = ids.slice(i, i + PARTICIPANTS_PER_READ);
-    for (let from = 0; ; from += VALUES_PER_READ) {
-      const { data, error } = await supabase
-        .from("participant_field_values")
-        .select("*")
-        .in("participant_id", some)
-        .order("id")
-        .range(from, from + VALUES_PER_READ - 1);
-      if (error) throw error;
-      const page = (data ?? []) as ParticipantFieldValue[];
-      values.push(...page.filter((v) => wanted.has(v.field_id)));
-      if (page.length < VALUES_PER_READ) break;
-    }
-  }
-  return values;
+  const values = await readAllOf<ParticipantFieldValue>(participantIds, (ids, from, to) =>
+    supabase
+      .from("participant_field_values")
+      .select("*")
+      .in("participant_id", ids)
+      .order("id")
+      .range(from, to),
+  );
+  return values.filter((v) => wanted.has(v.field_id));
 }
 
 export function useSaveParticipantFieldValues() {

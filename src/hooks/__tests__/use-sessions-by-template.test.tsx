@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
  * what each of those reads asks for and what comes out of it.
  */
 const server = vi.hoisted(() => ({
-  requests: [] as { table: string; columns: string; filter: unknown[] }[],
+  requests: [] as { table: string; columns: string; filter: unknown[]; range?: number[] }[],
   sessions: [] as Record<string, unknown>[],
   questionnaires: [] as Record<string, unknown>[],
   failing: null as string | null,
@@ -20,7 +20,7 @@ vi.mock("@/lib/supabase", () => ({
   supabase: {
     from: (table: string) => ({
       select: (columns: string) => {
-        const request = { table, columns: columns.replace(/\s/g, ""), filter: [] as unknown[] };
+        const request = { table, columns: columns.replace(/\s/g, ""), filter: [] as unknown[], range: undefined as number[] | undefined };
         server.requests.push(request);
         const of = (templateId: unknown) =>
           server.questionnaires.filter((q) => q.template_id === templateId);
@@ -31,6 +31,8 @@ vi.mock("@/lib/supabase", () => ({
           const embeds = request.columns.includes("custom_instruments(*)");
           const data = server.sessions
             .filter((s) => s.template_id === templateId)
+            // At most a thousand rows an answer, whatever is asked, like the server.
+            .slice(request.range?.[0] ?? 0, (request.range?.[1] ?? 999) + 1)
             .map((s) => ({
               ...s,
               templates:
@@ -43,6 +45,7 @@ vi.mock("@/lib/supabase", () => ({
         const chain = {
           eq: (...filter: unknown[]) => ((request.filter = filter), chain),
           order: () => chain,
+          range: (from: number, to: number) => ((request.range = [from, Math.min(to, from + 999)]), chain),
           then: (done: (r: unknown) => unknown, failed?: (e: unknown) => unknown) =>
             Promise.resolve(structuredClone(reply())).then(done, failed),
         };
@@ -108,6 +111,13 @@ describe("useSessionsByTemplateWithRelations", () => {
     const { data, isError } = await read();
     expect(data).toEqual([]);
     expect(isError).toBe(false);
+  });
+
+  it("reads every session of a template with more than a thousand, each once", async () => {
+    server.sessions = Array.from({ length: 2000 }, (_, i) => session(`s${i}`));
+    const { data } = await read();
+    expect(new Set(data?.map((s) => s.id)).size).toBe(2000);
+    expect(data).toHaveLength(2000);
   });
 
   it.each(["test_sessions", "custom_instruments"])("fails when %s cannot be read", async (table) => {

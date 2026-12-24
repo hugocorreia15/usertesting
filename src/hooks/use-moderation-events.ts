@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { readAllOf } from "@/lib/read-all";
 import type { ModerationEvent, ModerationKind } from "@/lib/moderation";
 
 /**
@@ -79,11 +80,12 @@ export function useModerationLoggingStarted(
 export async function fetchModerationEventsForSessions(
   sessionIds: string[],
 ): Promise<ModerationEvent[]> {
-  if (sessionIds.length === 0) return [];
-  const { data, error } = await supabase
-    .from("moderation_events")
-    .select("seq, session_id, task_id, task_index, kind, timer_seconds, occurred_at")
-    .in("session_id", sessionIds);
-  if (error) throw error;
-  return (data ?? []) as ModerationEvent[];
+  return readAllOf<ModerationEvent>(sessionIds, (ids, from, to) =>
+    supabase
+      .from("moderation_events")
+      .select("seq, session_id, task_id, task_index, kind, timer_seconds, occurred_at")
+      .in("session_id", ids)
+      .order("seq")
+      .range(from, to),
+  );
 }

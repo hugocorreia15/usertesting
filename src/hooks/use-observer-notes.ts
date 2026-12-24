@@ -5,6 +5,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { readAllOf } from "@/lib/read-all";
 import type { ObserverNote } from "@/types";
 
 export function useObserverNotes(
@@ -69,12 +70,13 @@ export function useDeleteObserverNote() {
 export async function fetchObserverNotesForSessions(
   sessionIds: string[],
 ): Promise<ObserverNote[]> {
-  if (sessionIds.length === 0) return [];
-  const { data, error } = await supabase
-    .from("observer_notes")
-    .select("*")
-    .in("session_id", sessionIds)
-    .order("created_at");
-  if (error) throw error;
-  return data as ObserverNote[];
+  return readAllOf<ObserverNote>(sessionIds, (ids, from, to) =>
+    supabase
+      .from("observer_notes")
+      .select("*")
+      .in("session_id", ids)
+      .order("created_at")
+      .order("id")
+      .range(from, to),
+  );
 }

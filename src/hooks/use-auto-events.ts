@@ -4,6 +4,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { readAllOf } from "@/lib/read-all";
 import type { AutoEvent } from "@/types";
 
 export function useAutoEvents(
@@ -29,12 +30,13 @@ export function useAutoEvents(
 export async function fetchAutoEventsForSessions(
   sessionIds: string[],
 ): Promise<AutoEvent[]> {
-  if (sessionIds.length === 0) return [];
-  const { data, error } = await supabase
-    .from("auto_events")
-    .select("*")
-    .in("session_id", sessionIds)
-    .order("occurred_at");
-  if (error) throw error;
-  return data as AutoEvent[];
+  return readAllOf<AutoEvent>(sessionIds, (ids, from, to) =>
+    supabase
+      .from("auto_events")
+      .select("*")
+      .in("session_id", ids)
+      .order("occurred_at")
+      .order("id")
+      .range(from, to),
+  );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { onlineManager, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { readAll } from "@/lib/read-all";
 import type {
   TestSession,
   TestSessionWithRelations,
@@ -129,17 +130,20 @@ export async function fetchSessionsWithRelations(
   templateId: string,
 ): Promise<TestSessionWithRelations[]> {
   const [sessions, questionnaires] = await Promise.all([
-    supabase
-      .from("test_sessions")
-      .select(`*, templates(*), ${SESSION_RELATIONS}`)
-      .eq("template_id", templateId)
-      .order("created_at", { ascending: false }),
+    readAll<TestSessionWithRelations>((from, to) =>
+      supabase
+        .from("test_sessions")
+        .select(`*, templates(*), ${SESSION_RELATIONS}`)
+        .eq("template_id", templateId)
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(from, to),
+    ),
     supabase.from("custom_instruments").select("*").eq("template_id", templateId),
   ]);
-  if (sessions.error) throw sessions.error;
   // Without them an answered questionnaire would look like one with no wording.
   if (questionnaires.error) throw questionnaires.error;
-  return (sessions.data as TestSessionWithRelations[]).map((s) =>
+  return sessions.map((s) =>
     s.templates
       ? { ...s, templates: { ...s.templates, custom_instruments: questionnaires.data } }
       : s,

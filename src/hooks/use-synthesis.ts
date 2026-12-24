@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { readAll } from "@/lib/read-all";
 import type { TestOutcome } from "@/lib/synthesis";
 import type { ProblemEvidence, TestProblem } from "@/types";
 
@@ -97,16 +98,15 @@ export function useDeleteTestProblem() {
 }
 
 export async function fetchSynthesisForExport(templateId: string) {
-  const [problems, evidence] = await Promise.all([
-    supabase.from("test_problems").select("*").eq("template_id", templateId),
-    supabase.from("problem_evidence").select("*").eq("template_id", templateId),
+  const of = <T>(table: string) =>
+    readAll<T>((from, to) =>
+      supabase.from(table).select("*").eq("template_id", templateId).order("id").range(from, to),
+    );
+  const [testProblems, problemEvidence] = await Promise.all([
+    of<TestProblem>("test_problems"),
+    of<ProblemEvidence>("problem_evidence"),
   ]);
-  if (problems.error) throw problems.error;
-  if (evidence.error) throw evidence.error;
-  return {
-    testProblems: (problems.data ?? []) as TestProblem[],
-    problemEvidence: (evidence.data ?? []) as ProblemEvidence[],
-  };
+  return { testProblems, problemEvidence };
 }
 
 export type LinkIssueInput =

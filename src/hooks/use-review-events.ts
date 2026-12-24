@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { readAll } from "@/lib/read-all";
 import type { TemplateReviewEvent } from "@/types";
 
 /**
@@ -23,11 +24,12 @@ export function useReviewEvents(templateId: string | undefined) {
 }
 
 export async function fetchReviewEvents(templateId: string): Promise<TemplateReviewEvent[]> {
-  const { data, error } = await supabase
-    .from("template_review_events")
-    .select("*")
-    .eq("template_id", templateId)
-    .order("seq");
-  if (error) throw error;
-  return (data ?? []) as TemplateReviewEvent[];
+  return readAll<TemplateReviewEvent>((from, to) =>
+    supabase
+      .from("template_review_events")
+      .select("*")
+      .eq("template_id", templateId)
+      .order("seq")
+      .range(from, to),
+  );
 }

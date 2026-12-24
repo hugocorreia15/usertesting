@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { readAllOf } from "@/lib/read-all";
 import type { ReflectionAnswers } from "@/lib/reflection";
 import type { SessionReflection } from "@/types";
 
@@ -85,11 +86,12 @@ export function useSubmitReflection() {
 export async function fetchReflectionsForSessions(
   sessionIds: string[],
 ): Promise<SessionReflection[]> {
-  if (sessionIds.length === 0) return [];
-  const { data, error } = await supabase
-    .from("session_reflections")
-    .select("*")
-    .in("session_id", sessionIds);
-  if (error) throw error;
-  return (data ?? []) as SessionReflection[];
+  return readAllOf<SessionReflection>(sessionIds, (ids, from, to) =>
+    supabase
+      .from("session_reflections")
+      .select("*")
+      .in("session_id", ids)
+      .order("id")
+      .range(from, to),
+  );
 }
