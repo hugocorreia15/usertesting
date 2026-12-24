@@ -73,9 +73,9 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
   const submitInstrument = useSubmitInstrumentAnswers();
   /** By formKey, so one that is put back, with another revision, is asked. */
   const [removedForms, setRemovedForms] = useState<Set<string>>(new Set());
-  /** The closing questionnaire whose answers are on their way. */
+  /** The closing step whose answers are on their way. */
   const [sending, setSending] = useState<
-    { step: "sus" } | { step: "instrument"; def: InstrumentDef } | null
+    { step: "interview" } | { step: "sus" } | { step: "instrument"; def: InstrumentDef } | null
   >(null);
   const isSending = sending !== null;
   const [slowSave, setSlowSave] = useState(false);
@@ -157,9 +157,10 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fieldsShown]);
 
-  // A closing questionnaire held back by the connection, or that takes long on
+  // A closing step held back by the connection, or that takes long on
   // it, says so by its button.
-  const saveWaiting = createSusAnswers.isPaused || submitInstrument.isPaused || slowSave;
+  const saveWaiting =
+    updateInterviewAnswer.isPaused || createSusAnswers.isPaused || submitInstrument.isPaused || slowSave;
 
   // Answers still on the way after the fields are gone are told on every
   // screen. Always a fragment, so a form does not remount when this appears.
@@ -298,6 +299,23 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
         return !!a?.answer_text;
       }));
 
+  const handleInterviewSubmit = async (
+    answers: { question_id: string; answer_text: string }[],
+  ) => {
+    setSending({ step: "interview" });
+    try {
+      // Those saved before one fails are saved again, which changes nothing.
+      for (const answer of answers) {
+        await updateInterviewAnswer.mutateAsync({ session_id: sessionId, ...answer });
+      }
+      setInterviewDone(true);
+    } catch {
+      toast.error(dict.live.answersFailed);
+    } finally {
+      setSending(null);
+    }
+  };
+
   const handleSusSubmit = async (
     answers: { question_number: number; score: number }[],
   ) => {
@@ -338,13 +356,14 @@ export function ParticipantLiveView({ sessionId, onDuringFieldsShown }: Particip
     if (step === "interview") {
       return withNotice(
         <ClosingStep id="interview" lastScreen={lastScreen}>
-          <InterviewQuestionsForm
-            sessionId={sessionId}
-            questions={interviewQuestions}
-            existingAnswers={interviewAnswers}
-            onSubmit={() => setInterviewDone(true)}
-            updateAnswer={updateInterviewAnswer}
-          />
+          <LockedWhile sending={isSending} waiting={saveWaiting}>
+            <InterviewQuestionsForm
+              questions={interviewQuestions}
+              existingAnswers={interviewAnswers}
+              onSubmit={handleInterviewSubmit}
+              submitting={isSending}
+            />
+          </LockedWhile>
         </ClosingStep>
       );
     }
@@ -790,17 +809,15 @@ function QuestionField({
 // ── Interview questions form ──
 
 function InterviewQuestionsForm({
-  sessionId,
   questions,
   existingAnswers,
   onSubmit,
-  updateAnswer,
+  submitting,
 }: {
-  sessionId: string;
   questions: { id: string; question_text: string; sort_order: number }[];
   existingAnswers: { id: string; question_id: string; answer_text: string | null }[];
-  onSubmit: () => void;
-  updateAnswer: ReturnType<typeof import("@/hooks/use-participant-sessions").useUpdateParticipantInterviewAnswer>;
+  onSubmit: (answers: { question_id: string; answer_text: string }[]) => void;
+  submitting: boolean;
 }) {
   const [answers, setAnswers] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
@@ -810,26 +827,15 @@ function InterviewQuestionsForm({
     }
     return init;
   });
-  const [submitting, setSubmitting] = useState(false);
   const { dict } = useLang();
 
-  const handleSubmit = async () => {
-    setSubmitting(true);
-    try {
-      for (const q of questions) {
-        if (answers[q.id]?.trim()) {
-          await updateAnswer.mutateAsync({
-            session_id: sessionId,
-            question_id: q.id,
-            answer_text: answers[q.id].trim(),
-          });
-        }
-      }
-      onSubmit();
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const handleSubmit = () =>
+    onSubmit(
+      questions.flatMap((q) => {
+        const answer_text = answers[q.id]?.trim();
+        return answer_text ? [{ question_id: q.id, answer_text }] : [];
+      }),
+    );
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">

@@ -14,6 +14,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 let session: unknown;
 const submitMutate = vi.hoisted(() => vi.fn());
 const closing = vi.hoisted(() => ({
+  interview: vi.fn(),
   sus: vi.fn(),
   instrument: vi.fn(),
   refresh: vi.fn(),
@@ -22,7 +23,7 @@ const closing = vi.hoisted(() => ({
   scrolledTo: vi.fn(),
 }));
 /** Whether React Query holds each save back, as it does without a connection. */
-const waiting = vi.hoisted(() => ({ sus: false, instrument: false }));
+const waiting = vi.hoisted(() => ({ interview: false, sus: false, instrument: false }));
 
 vi.mock("sonner", () => ({ toast: { error: closing.toast } }));
 
@@ -36,7 +37,7 @@ vi.mock("@/hooks/use-participant-sessions", () => ({
   useSubmitParticipantAnswers: () => ({ mutateAsync: submitMutate, isPending: false }),
   useCreateParticipantSusAnswers: () => ({ mutateAsync: closing.sus, isPaused: waiting.sus }),
   useSubmitInstrumentAnswers: () => ({ mutateAsync: closing.instrument, isPaused: waiting.instrument }),
-  useUpdateParticipantInterviewAnswer: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateParticipantInterviewAnswer: () => ({ mutateAsync: closing.interview, isPaused: waiting.interview }),
 }));
 
 vi.mock("@/lib/monitoring", () => ({ setSessionContext: vi.fn() }));
@@ -47,7 +48,7 @@ afterEach(() => {
   cleanup();
   submitMutate.mockReset();
   for (const mock of Object.values(closing)) mock.mockReset();
-  waiting.sus = waiting.instrument = false;
+  waiting.interview = waiting.sus = waiting.instrument = false;
 });
 beforeEach(() => {
   // jsdom has no layout, so it has no scrollIntoView either.
@@ -639,5 +640,59 @@ describe("the closing questionnaires", () => {
     open(finished(instruments, custom));
     answerAll("3");
     expect(submitButton().className.split(" ")).toContain("h-11");
+  });
+});
+
+describe("the interview", () => {
+  const asked = {
+    ...noClosingSteps,
+    task_results: [],
+    templates: {
+      instruments: [],
+      template_questions: [
+        { id: "i1", question_text: "What was hardest?", sort_order: 0 },
+        { id: "i2", question_text: "What would you change?", sort_order: 1 },
+      ],
+    },
+  };
+  const boxes = () => screen.getAllByRole("textbox") as HTMLTextAreaElement[];
+  const press = () => fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  const start = () => {
+    session = asked;
+    const view = render(<ParticipantLiveView sessionId="s" />);
+    boxes().forEach((box, i) => fireEvent.change(box, { target: { value: ` Answer ${i + 1} ` } }));
+    return view;
+  };
+  const failed = "Could not save your answers. Please try again.";
+
+  it("that cannot be saved says so, keeps the text and can be sent again", async () => {
+    closing.interview.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Failed to fetch"));
+    start();
+    press();
+    await waitFor(() => expect(closing.toast.mock.calls.map(([text]) => text)).toEqual([failed]));
+    expect(boxes().map((b) => b.value)).toEqual([" Answer 1 ", " Answer 2 "]);
+    expect(boxes().some((b) => b.matches(":disabled"))).toBe(false);
+    press();
+    await waitFor(() => expect(screen.getByText("Thank You!")).toBeTruthy());
+    expect(closing.interview.mock.calls.slice(2).map(([sent]) => sent)).toEqual([
+      { session_id: "s", question_id: "i1", answer_text: "Answer 1" },
+      { session_id: "s", question_id: "i2", answer_text: "Answer 2" },
+    ]);
+  });
+
+  it("held back by the connection says so, and sends a double press once", async () => {
+    let arrive!: () => void;
+    closing.interview.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)));
+    const view = start();
+    press();
+    waiting.interview = true;
+    view.rerender(<ParticipantLiveView sessionId="s" />);
+    expect(screen.getByRole("status").textContent).not.toBe("");
+    expect(boxes().every((b) => b.matches(":disabled"))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Submitting/ }));
+    expect(closing.interview).toHaveBeenCalledTimes(1);
+    waiting.interview = false;
+    await act(async () => arrive());
+    await waitFor(() => expect(screen.getByText("Thank You!")).toBeTruthy());
   });
 });
