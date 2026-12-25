@@ -13,7 +13,7 @@
 -- '[LOADTEST] Synthetic checkout' template with its sessions, and the
 -- owner's participants named as the scripts name them that are left with
 -- no session. Nothing of another account is touched.
--- Edit the email below if the template should belong to another account.
+-- Write the email of the account the template should belong to below.
 
 DO $$
 DECLARE
