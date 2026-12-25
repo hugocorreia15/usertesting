@@ -45,6 +45,7 @@ import {
   fetchSessionReviewsForSessions,
   readReviewPosts,
   useOnSessionTeam,
+  useReviewAtStake,
   usePostSessionReview,
   useSessionReview,
   useSessionReviewCount,
@@ -202,6 +203,32 @@ describe("useSessionReviewCount", () => {
     const { result } = renderHook(() => useSessionReviewCount("s1", true), { wrapper });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.data).toBeUndefined();
+  });
+});
+
+describe("useReviewAtStake", () => {
+  it("gives the number of posts and the latest decision that can be read", async () => {
+    db.reply = { data: 3, error: null };
+    db.pages = [
+      { data: [{ seq: 1, decision: "redo" }, { seq: 2, decision: null }, { seq: 3, decision: "fine" }], error: null },
+    ];
+    const { result } = renderHook(() => useReviewAtStake("s1", true), { wrapper });
+    await waitFor(() => expect(result.current.data).toEqual({ posts: 3, decision: "fine" }));
+  });
+
+  it("knows of a review it may not read", async () => {
+    db.reply = { data: 2, error: null };
+    db.pages = [{ data: [], error: null }];
+    const { result } = renderHook(() => useReviewAtStake("s1", true), { wrapper });
+    await waitFor(() => expect(result.current.data).toEqual({ posts: 2, decision: null }));
+  });
+
+  it("is an error when it cannot be read, and asks nothing while closed", async () => {
+    renderHook(() => useReviewAtStake("s1", false), { wrapper });
+    expect(db.log).toEqual([]);
+    db.reply = { data: null, error: { message: "offline" } };
+    const { result } = renderHook(() => useReviewAtStake("s1", true), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
   });
 });
 

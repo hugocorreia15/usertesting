@@ -151,6 +151,7 @@ vi.mock("@/hooks/use-auto-events", () => ({
 vi.mock("@/hooks/use-session-review", () => ({
   useSessionReview: (_id: string, enabled: boolean) => q(enabled ? [] : undefined),
   useSessionReviewCount: (_id: string, enabled: boolean) => q(enabled ? 0 : undefined),
+  useReviewAtStake: () => ({ data: { posts: 0, decision: null }, isFetching: false, isError: false }),
   useOnSessionTeam: () => q(false),
   usePostSessionReview: mutation,
 }));

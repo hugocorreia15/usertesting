@@ -1008,7 +1008,8 @@ function HelpPage() {
                 <strong>Posts stay as written.</strong> A post cannot be edited
                 or removed on its own, so leave out the participant's name. A
                 new decision is added below the old one, and the latest counts.
-                Deleting the session deletes its review too.
+                Deleting the session deletes its review too, and the page
+                warns whoever is about to do it.
               </li>
               <li>
                 A project moved to another organization does not take its

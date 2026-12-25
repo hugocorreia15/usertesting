@@ -12,6 +12,9 @@ const h = vi.hoisted(() => ({
   useFirstSteps: vi.fn(),
 }));
 
+vi.mock("@/hooks/use-session-review", () => ({
+  useReviewAtStake: () => ({ data: { posts: 0, decision: null }, isFetching: false, isError: false }),
+}));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: object) => ({ options }),
   Link: ({ to, search, children }: { to: string; search?: object; children: React.ReactNode }) => (

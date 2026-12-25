@@ -1,14 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ExternalLink, MoreHorizontal, Play, Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { SessionPages } from "@/components/layout/page-switch";
+import { DeleteSessionDialog } from "@/components/sessions/delete-session-dialog";
 import { SessionRow, SessionRowsLoading, type ListedSession } from "@/components/sessions/session-row";
 import { FirstStepsSessionsEmpty } from "@/components/sessions/first-steps-sessions-empty";
 import { TapeKey } from "@/components/sessions/session-tape";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { useAuth } from "@/hooks/use-auth";
 import { useSessionTapes } from "@/hooks/use-session-tapes";
-import { useDeleteSession, useSessions, useSessionsRealtime } from "@/hooks/use-sessions";
+import { useSessions, useSessionsRealtime } from "@/hooks/use-sessions";
 import type { SessionStatus } from "@/lib/constants";
 import { latestFirst } from "@/lib/session-date";
 import { participantName } from "@/lib/participant-name";
@@ -45,11 +44,12 @@ function SessionsPage() {
     [query.data],
   );
   useSessionsRealtime();
-  const deleteSession = useDeleteSession();
   const navigate = useNavigate();
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
+  // The target stays while the dialog closes, so its text does not change.
   const [deleteTarget, setDeleteTarget] = useState<ListedSession | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const { data: tapes } = useSessionTapes(sessions ?? [], { refresh: true });
   const { user } = useAuth();
@@ -173,7 +173,13 @@ function SessionsPage() {
                             Open
                           </DropdownMenuItem>
                           {s.user_id === user?.id && (
-                            <DropdownMenuItem variant="destructive" onSelect={() => setDeleteTarget(s)}>
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onSelect={() => {
+                                setDeleteTarget(s);
+                                setDeleting(true);
+                              }}
+                            >
                               <Trash2 />
                               Delete
                             </DropdownMenuItem>
@@ -189,19 +195,12 @@ function SessionsPage() {
         </section>
       )}
 
-      <ConfirmDialog
-        open={!!deleteTarget}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
+      <DeleteSessionDialog
+        sessionId={deleteTarget?.id}
+        participant={deleteTarget ? participantName(deleteTarget) : undefined}
+        open={deleting}
+        onOpenChange={setDeleting}
         returnFocus={menuButton}
-        title="Delete session"
-        description={`Delete the session of ${deleteTarget ? participantName(deleteTarget) : "this participant"} with everything recorded in it? This action cannot be undone.`}
-        onConfirm={() => {
-          if (!deleteTarget) return;
-          deleteSession.mutate(deleteTarget.id, {
-            onSuccess: () => toast.success("Session deleted"),
-            onError: () => toast.error("Failed to delete"),
-          });
-        }}
       />
     </PageWrapper>
   );

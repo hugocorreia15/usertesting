@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { readAllOf } from "@/lib/read-all";
-import { reviewText } from "@/lib/session-review";
+import { currentDecision, reviewText } from "@/lib/session-review";
 import type { SessionReviewDecision, SessionReviewMessage } from "@/types";
 
 /**
@@ -40,6 +40,47 @@ export function useSessionReviewCount(sessionId: string | undefined, enabled: bo
       const { data, error } = await supabase.rpc("session_review_count", { sid: sessionId! });
       if (error) throw error;
       return (data as number | null) ?? 0;
+    },
+  });
+}
+
+export interface ReviewAtStake {
+  posts: number;
+  /** Null when there is none, or when the viewer may not read the review yet. */
+  decision: SessionReviewDecision | null;
+}
+
+/**
+ * The review that deleting a session would take with it. Asked anew each time,
+ * as the instructor may have written since the page was read. Someone who has
+ * not reflected yet learns that there is a review and not what it decided.
+ */
+export function useReviewAtStake(sessionId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["session-review-at-stake", sessionId ?? ""],
+    enabled: enabled && !!sessionId,
+    staleTime: 0,
+    gcTime: 0,
+    // Offline, fail at once: the dialog waits for this answer.
+    networkMode: "always",
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: async (): Promise<ReviewAtStake> => {
+      const [count, thread] = await Promise.all([
+        supabase.rpc("session_review_count", { sid: sessionId! }),
+        supabase
+          .from("session_review_messages")
+          .select("*")
+          .eq("session_id", sessionId!)
+          .order("seq", { ascending: true }),
+      ]);
+      if (count.error) throw count.error;
+      if (thread.error) throw thread.error;
+      return {
+        posts: (count.data as number | null) ?? 0,
+        decision: currentDecision((thread.data ?? []) as SessionReviewMessage[])?.decision ?? null,
+      };
     },
   });
 }

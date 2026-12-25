@@ -660,7 +660,8 @@ Decisions:
   something is there.
 - **Append-only, for as long as the session exists.** No post is edited or
   removed on its own. A new decision is a new post, and the latest one counts.
-  Deleting the session, which whoever ran it can do, deletes its review.
+  Deleting the session, which whoever ran it can do, deletes its review. The
+  dialog says so apart, with the decision when the reader may know it.
 - **Each post keeps the organization it was written in**, and is read and
   counted only while the session is in that one, or in none. Otherwise a
   project's creator could move it to an organization of their own and post as

@@ -26,7 +26,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useAnonymizeSession, useDeleteSession } from "@/hooks/use-sessions";
+import { DeleteSessionDialog } from "@/components/sessions/delete-session-dialog";
+import { useAnonymizeSession } from "@/hooks/use-sessions";
 import type { TestSessionWithRelations } from "@/types";
 
 interface DialogProps {
@@ -121,59 +122,6 @@ export function AnonymizeSessionDialog({
               </>
             ) : (
               "Anonymize"
-            )}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function DeleteSessionDialog({
-  sessionId,
-  open,
-  onOpenChange,
-  returnFocus,
-  onDeleted,
-}: DialogProps & { onDeleted: () => void }) {
-  const deleteSession = useDeleteSession();
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent onCloseAutoFocus={focusOnClose(returnFocus)}>
-        <DialogHeader>
-          <DialogTitle>Delete Session</DialogTitle>
-          <DialogDescription>
-            This will permanently delete this session and all its data (task
-            results, answers, logs, reflections and the session review). This
-            action cannot be undone.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={deleteSession.isPending}
-            onClick={async () => {
-              try {
-                await deleteSession.mutateAsync(sessionId);
-                toast.success("Session deleted");
-                onOpenChange(false);
-                onDeleted();
-              } catch {
-                toast.error("Failed to delete session");
-              }
-            }}
-          >
-            {deleteSession.isPending ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Deleting...
-              </>
-            ) : (
-              "Delete"
             )}
           </Button>
         </DialogFooter>

@@ -42,6 +42,9 @@ vi.mock("@/hooks/use-sessions", () => ({
   useSessionsRealtime: () => {},
   useDeleteSession: () => ({ mutate: () => {} }),
 }));
+vi.mock("@/hooks/use-session-review", () => ({
+  useReviewAtStake: () => ({ data: { posts: 0, decision: null }, isFetching: false, isError: false }),
+}));
 vi.mock("@/hooks/use-session-tapes", () => ({ useSessionTapes: () => ({ data: {} }) }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: world.userId } }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -71,6 +74,14 @@ afterEach(() => {
 describe("a row of the sessions list", () => {
   it("offers the person who ran the session Run, Open and Delete", () => {
     expect(rowMenu()).toEqual(["Run", "Open", "Delete"]);
+  });
+
+  it("asks before deleting, and names whose session it is", () => {
+    rowMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    expect(screen.getByRole("dialog", { name: "Delete Session" }).textContent).toContain(
+      "delete the session of Rita Fernandes",
+    );
   });
 
   it("offers anyone else only Open", () => {
