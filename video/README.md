@@ -1,23 +1,42 @@
 # Avalux videos
 
-Two videos, built with [Remotion](https://remotion.dev) as React components:
+Three videos, built with [Remotion](https://remotion.dev) as React components:
 
 | Composition | Length | For |
 |---|---|---|
 | `Marketing` | 82 s | Slide decks and the project pitch |
+| `LinkedIn` | 63 s | A LinkedIn post, 1080x1350 |
 | `Tutorial` | about 10 min | The in-app `/help` page, chaptered walkthrough of the main features |
 
-Both render 1920x1080 at 30 fps, silent, with on-screen text in English.
+`Marketing` and `Tutorial` render at 1920x1080. All three are 30 fps, with on-screen text in English. Only `LinkedIn` has music.
 
 ## Running it
 
 ```
 npm install
 npm run dev                 # Remotion Studio, live preview and visual editing
-npm run render              # both videos into out/
+npm run render              # Marketing and Tutorial into out/
 npm run render:marketing
+npm run render:linkedin
 npm run render:tutorial
 ```
+
+The LinkedIn cut shows close-ups of takes of the real app with invented data, which are
+not in the repository. Film them before the first render, with the demo of
+`scripts/help-screenshots` running on port 5198 (see its README):
+
+```
+PLAYWRIGHT_CORE=/path/to/playwright-core node scripts/record/index.mjs       # all of them
+PLAYWRIGHT_CORE=/path/to/playwright-core node scripts/record/index.mjs 06 07 # only these
+```
+
+What is done in each take is in `scripts/record/takes.mjs`. The order, lengths
+and close-ups are in `src/scenes/linkedin/chapters.tsx`, and the words in
+`linkedin` in `src/copy/en.ts`.
+
+The music is "Bouncing" by HoliznaCC0, from the
+[Free Music Archive](https://freemusicarchive.org/music/holiznacc0/power-pop/bouncing/),
+under CC0. It is cut so that the lamp goes on where the full beat comes in.
 
 `npm run dev` and the render scripts first copy the product screenshots and
 logos out of the app's `../public` folder (`scripts/sync-assets.mjs`), so the

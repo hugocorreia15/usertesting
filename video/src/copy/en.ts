@@ -60,6 +60,30 @@ export const copy = {
     },
   },
 
+  /** The LinkedIn cut. It plays muted in the feed, so these words carry it. */
+  linkedin: {
+    hook: "Still testing with a spreadsheet, a stopwatch and paper?",
+    reveal: "Usability testing, from start to finish.",
+    steps: ["Plan", "Invite", "Run", "Learn", "Team up"],
+    tasks: "Plan the test once.",
+    errors: "List the mistakes to watch for.",
+    join: "They join from their own phone.",
+    joinPills: ["One link", "No account", "Screening", "Consent"],
+    live: "Count errors as they happen.",
+    answers: "Their answers reach you live.",
+    answer: "Line 28 is 5",
+    questionnaire: "Then they fill in the questionnaire.",
+    questionnairePills: ["SUS", "NASA-TLX", "UEQ-S", "Your own"],
+    results: "See exactly where it went wrong.",
+    analytics: "Look at every session together.",
+    compare: "New design? Compare the two.",
+    coding: "Find what people keep saying.",
+    exports: "Take all of it with you.",
+    inspection: "Review a design as a team.",
+    classes: "Teaching? Follow every group.",
+    close: "Free and open source.",
+  },
+
   tutorial: {
     intro: {
       title: "The Avalux walkthrough",

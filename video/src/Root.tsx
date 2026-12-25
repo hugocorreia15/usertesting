@@ -8,6 +8,7 @@ import {
   TUTORIAL_DURATION,
 } from "./timeline";
 import { Marketing } from "./Marketing";
+import { LinkedIn, LINKEDIN_DURATION } from "./LinkedIn";
 import { Tutorial } from "./Tutorial";
 import { HighlightStills } from "./Checks";
 import { checkFrames } from "./checks";
@@ -25,6 +26,8 @@ import { Close } from "./scenes/marketing/Close";
 import { SCENES } from "./scenes/tutorial";
 
 const HD = { fps: FPS, width: 1920, height: 1080 } as const;
+/** 4:5, the tallest shape LinkedIn's feed shows whole. */
+const FEED = { fps: FPS, width: 1080, height: 1350 } as const;
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -40,6 +43,13 @@ export const RemotionRoot: React.FC = () => {
         component={Tutorial}
         durationInFrames={TUTORIAL_DURATION}
         {...HD}
+      />
+
+      <Composition
+        id="LinkedIn"
+        component={LinkedIn}
+        durationInFrames={LINKEDIN_DURATION}
+        {...FEED}
       />
 
       <Folder name="Marketing-Scenes">

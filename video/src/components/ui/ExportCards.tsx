@@ -4,7 +4,7 @@ import { EASE_OUT, theme } from "../../theme";
 
 const ease = Easing.bezier(...EASE_OUT);
 
-const FileGlyph: React.FC<{ label: string; color: string; size: number }> = ({
+export const FileGlyph: React.FC<{ label: string; color: string; size: number }> = ({
   label,
   color,
   size,
