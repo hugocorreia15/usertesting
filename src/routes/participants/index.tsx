@@ -23,17 +23,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import {
-  useParticipants,
-  useDeleteParticipant,
-} from "@/hooks/use-participants";
+import { DeleteParticipantDialog } from "@/components/participants/delete-participant-dialog";
+import { useParticipants } from "@/hooks/use-participants";
 import { useSessions } from "@/hooks/use-sessions";
 import { Separator } from "@/components/ui/separator";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useViewMode } from "@/hooks/use-view-mode";
 import { Plus, Trash2, Search, Pencil, User, List, LayoutGrid } from "lucide-react";
-import { toast } from "sonner";
 
 export const Route = createFileRoute("/participants/")({
   component: ParticipantsPage,
@@ -42,12 +38,13 @@ export const Route = createFileRoute("/participants/")({
 function ParticipantsPage() {
   const { data: participants, isLoading } = useParticipants();
   const { data: allSessions } = useSessions();
-  const deleteParticipant = useDeleteParticipant();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useViewMode("participants-view");
   const [previewParticipant, setPreviewParticipant] = useState<any>(null);
+  // The target stays while the dialog closes, so its text does not change.
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const participantSessions = allSessions?.filter(
     (s: any) => s.participant_id === previewParticipant?.id,
@@ -180,6 +177,7 @@ function ParticipantsPage() {
                         onClick={(e) => {
                           e.stopPropagation();
                           setDeleteTarget(p);
+                          setDeleting(true);
                         }}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -244,6 +242,7 @@ function ParticipantsPage() {
                     onClick={(e) => {
                       e.stopPropagation();
                       setDeleteTarget(p);
+                      setDeleting(true);
                     }}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -377,6 +376,7 @@ function ParticipantsPage() {
                   onClick={() => {
                     setPreviewParticipant(null);
                     setDeleteTarget(previewParticipant);
+                    setDeleting(true);
                   }}
                 >
                   <Trash2 className="mr-2 h-4 w-4" />
@@ -393,17 +393,10 @@ function ParticipantsPage() {
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog
-        open={!!deleteTarget}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="Delete participant"
-        description={`Are you sure you want to delete "${deleteTarget?.name}"? This action cannot be undone.`}
-        onConfirm={() => {
-          deleteParticipant.mutate(deleteTarget.id, {
-            onSuccess: () => toast.success("Participant deleted"),
-            onError: () => toast.error("Failed to delete"),
-          });
-        }}
+      <DeleteParticipantDialog
+        participant={deleteTarget}
+        open={deleting}
+        onOpenChange={setDeleting}
       />
     </PageWrapper>
   );

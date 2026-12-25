@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import {
   Dialog,
   DialogContent,
@@ -21,6 +21,10 @@ interface ConfirmDialogProps {
   variant?: "destructive";
   /** Where the keyboard goes on closing, when what opened the dialog is gone. */
   returnFocus?: RefObject<HTMLElement | null>;
+  /** Said under the description, for what depends on the thing itself. */
+  children?: ReactNode;
+  /** While what is about to be lost is still being looked up. */
+  confirmDisabled?: boolean;
 }
 
 export function ConfirmDialog({
@@ -33,6 +37,8 @@ export function ConfirmDialog({
   onConfirm,
   variant = "destructive",
   returnFocus,
+  children,
+  confirmDisabled = false,
 }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -51,12 +57,14 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {children}
         <DialogFooter className="mt-2 gap-2 space-x-2 sm:gap-0">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {cancelLabel}
           </Button>
           <Button
             variant={variant}
+            disabled={confirmDisabled}
             onClick={() => {
               onConfirm();
               onOpenChange(false);

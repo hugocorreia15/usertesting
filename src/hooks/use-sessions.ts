@@ -795,7 +795,7 @@ export function useUpsertTaskQuestionAnswer({ waitForRead = true } = {}) {
 // Media files live under <owner>/<sessionId>/<taskResultId>/<questionId>.<ext>
 // in the private session-media bucket. Rows cascade-delete with the session,
 // but storage files don't — remove them best-effort before deleting the row.
-async function deleteSessionMedia(sessionId: string) {
+export async function deleteSessionMedia(sessionId: string) {
   try {
     const { data: session } = await supabase
       .from("test_sessions")

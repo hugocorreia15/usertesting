@@ -1,8 +1,9 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
-import { readAllOf } from "@/lib/read-all";
+import { readAll, readAllOf } from "@/lib/read-all";
 import type { Participant, ParticipantFieldValue, TemplateParticipantField } from "@/types";
 import { useAuth } from "@/hooks/use-auth";
+import { deleteSessionMedia } from "@/hooks/use-sessions";
 
 async function getCurrentUserId() {
   const { data: { user } } = await supabase.auth.getUser();
@@ -78,17 +79,51 @@ export function useUpdateParticipant() {
   });
 }
 
+const sessionIdsOf = (participantId: string) =>
+  readAll<{ id: string }>((from, to) =>
+    supabase
+      .from("test_sessions")
+      .select("id")
+      .eq("participant_id", participantId)
+      .order("id")
+      .range(from, to),
+  );
+
+/**
+ * How many sessions deleting a participant would take along (migration 009).
+ * Asked anew each time: a page left open may not know of the latest.
+ */
+export function useSessionsAtStake(participantId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["participant-sessions-at-stake", participantId ?? ""],
+    enabled: enabled && !!participantId,
+    staleTime: 0,
+    gcTime: 0,
+    // Offline, fail at once: the dialog waits for this answer.
+    networkMode: "always",
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: async () => (await sessionIdsOf(participantId!)).length,
+  });
+}
+
 export function useDeleteParticipant() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
+      // The sessions go with the participant and their recordings do not.
+      for (const session of await sessionIdsOf(id)) await deleteSessionMedia(session.id);
       const { error } = await supabase
         .from("participants")
         .delete()
         .eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["participants"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["sessions"] });
+      return qc.invalidateQueries({ queryKey: ["participants"] });
+    },
   });
 }
 
