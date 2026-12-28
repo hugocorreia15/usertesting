@@ -82,6 +82,7 @@ export const copy = {
     inspection: "Review a design as a team.",
     classes: "Teaching? Follow every group.",
     close: "Free and open source.",
+    license: "AGPL-3.0 license",
   },
 
   tutorial: {

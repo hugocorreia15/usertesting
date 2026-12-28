@@ -40,6 +40,9 @@ export const End: React.FC = () => {
       <div style={{ marginTop: 24 }}>
         <Title text={copy.linkedin.close} size={72} color={theme.color.ink} delay={32} />
       </div>
+      <div style={{ marginTop: 26 }}>
+        <Title text={copy.linkedin.license} size={44} color={theme.color.ink} delay={42} />
+      </div>
     </AbsoluteFill>
   );
 };
