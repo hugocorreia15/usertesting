@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { FirstStepsCard } from "@/components/dashboard/first-steps-card";
+import { LandingPage } from "@/components/landing/landing-page";
 import { PageWrapper } from "@/components/layout/page-wrapper";
 import { SessionRow, SessionRowsLoading, type ListedSession } from "@/components/sessions/session-row";
 import { TapeKey } from "@/components/sessions/session-tape";
@@ -14,6 +15,7 @@ import { useFirstSteps } from "@/hooks/use-first-steps";
 import { useParticipants } from "@/hooks/use-participants";
 import { useParticipantSessions } from "@/hooks/use-participant-sessions";
 import { useAverageSus, useSessionTapes } from "@/hooks/use-session-tapes";
+import { useSignedOut } from "@/hooks/use-signed-out";
 import { useSessions } from "@/hooks/use-sessions";
 import { useTemplates } from "@/hooks/use-templates";
 import { latestFirst } from "@/lib/session-date";
@@ -21,8 +23,13 @@ import type { SessionTape } from "@/lib/session-tape";
 import { participantName } from "@/lib/participant-name";
 
 export const Route = createFileRoute("/")({
-  component: Dashboard,
+  component: Home,
 });
+
+/** The dashboard, or for someone without an account what Avalux is. */
+function Home() {
+  return useSignedOut() ? <LandingPage /> : <Dashboard />;
+}
 
 const cardClass = "rounded-xl border bg-card shadow-sm";
 

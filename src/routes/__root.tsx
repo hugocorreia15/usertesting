@@ -23,9 +23,12 @@ import { useAuth } from "@/hooks/use-auth";
 import { usePageColour } from "@/hooks/use-page-colour";
 import { ErrorBoundary } from "@/components/layout/error-boundary";
 import { SkaterGame } from "@/components/layout/skater-game";
+import { PublicShell } from "@/components/landing/public-shell";
 import { AnimatedBackground } from "@/components/layout/animated-background";
 import { SidebarProvider } from "@/hooks/use-sidebar";
 import ClickSpark from "@/components/ClickSpark";
+import { useSignedOut } from "@/hooks/use-signed-out";
+import { isPublicPath, isShowcasePath } from "@/lib/public-pages";
 import { clearParticipantCodes, supabase } from "@/lib/supabase";
 
 interface RouterContext {
@@ -44,19 +47,13 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     const {
       data: { session },
     } = await supabase.auth.getSession();
-    // The sign-in and join pages link to the legal pages, so these open for
-    // someone without an account too.
-    if (
-      !session &&
-      location.pathname !== "/login" &&
-      !location.pathname.startsWith("/join") &&
-      !location.pathname.startsWith("/legal")
-    ) {
+    if (!session && !isPublicPath(location.pathname)) {
       throw redirect({
         to: "/login",
         search: { redirect: location.href },
       });
     }
+    return { signedIn: !!session };
   },
   component: RootLayout,
   notFoundComponent: () => <SkaterGame title="404" message="Page not found" />,
@@ -64,6 +61,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function RootLayout() {
   const { session, isLoading: authLoading } = useAuth();
+  const signedOut = useSignedOut();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -88,10 +86,10 @@ function RootLayout() {
     // the session is read, and whoever was running a session landed on the
     // dashboard, by way of the sign-in page.
     if (authLoading || session || isBarePage) return;
-    // Also when signing out on a legal page, which stays open.
+    // Also when signing out on a page that stays open, such as a legal one.
     queryClient.clear();
-    if (!isLegalPage) navigate({ to: "/login" });
-  }, [authLoading, session, queryClient, navigate, isBarePage, isLegalPage]);
+    if (!isPublicPath(location.pathname)) navigate({ to: "/login" });
+  }, [authLoading, session, queryClient, navigate, isBarePage, location.pathname]);
 
   // Redirect to complete-profile if OAuth user is missing required fields
   useEffect(() => {
@@ -105,6 +103,24 @@ function RootLayout() {
     }
   }, [session, isCompleteProfilePage, isLoginPage, navigate]);
 
+
+  if (signedOut && isShowcasePath(location.pathname)) {
+    return (
+      <ThemeProvider>
+        <TooltipProvider>
+          <AnimatedBackground />
+          <div className="lamp-light" aria-hidden="true" />
+          <PublicShell edgeToEdge={location.pathname === "/"}>
+            <ErrorBoundary>
+              <Outlet />
+            </ErrorBoundary>
+          </PublicShell>
+          <CookieBanner />
+          <Toaster />
+        </TooltipProvider>
+      </ThemeProvider>
+    );
+  }
 
   const isPublicLegalPage = isLegalPage && !session && !authLoading;
   if (isBarePage || isPublicLegalPage) {

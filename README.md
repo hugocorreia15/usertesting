@@ -77,7 +77,8 @@ The study and the people in the pictures are invented.
 - Private media storage: participant recordings live in a private bucket and render through short-lived signed URLs.
 - Terms, privacy and cookie pages, with the terms accepted before the app opens. Error monitoring and the embedded video stay off until the visitor allows them.
 - Optional error monitoring with Sentry (errors only, no PII, no replays).
-- In-app documentation at `/help`: nineteen sections with screenshots, and a video walkthrough with chapter jump links.
+- A front page for visitors without an account, where a small session can be logged to see how it feels.
+- Documentation at `/help`, open to everyone: nineteen sections with screenshots, and a video walkthrough with chapter jump links.
 
 ## Tech stack
 

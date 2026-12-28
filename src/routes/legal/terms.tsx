@@ -198,7 +198,7 @@ function TermsOfService() {
           <li>Vercel, for application hosting.</li>
           <li>Sentry, for error monitoring, where enabled and consented to.</li>
           <li>
-            YouTube or Vimeo, for the walkthrough video on the help page, where
+            YouTube or Vimeo, for the walkthrough video on the front page and the help page, where
             loaded by the user.
           </li>
           <li>

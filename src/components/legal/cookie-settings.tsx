@@ -36,7 +36,7 @@ const PURPOSES: {
   {
     id: "embeds",
     label: "Embedded video",
-    body: "Lets the walkthrough on the help page load its player, which means your browser contacts YouTube or Vimeo. Leaving this off shows a placeholder with a button instead, so you can still choose to load it once.",
+    body: "Lets the walkthrough on the front page and the help page load its player, which means your browser contacts YouTube or Vimeo. Leaving this off shows a placeholder with a button instead, so you can still choose to load it once.",
   },
 ];
 

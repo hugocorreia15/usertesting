@@ -10,7 +10,7 @@
  *               to send no personal data and no session replays, but it is
  *               still a request to a third party that the visitor did not ask
  *               for, so it stays off until they say yes.
- *   embeds      The walkthrough video on the help page. Loading the player
+ *   embeds      The walkthrough video, on the front page and the help page. Loading the player
  *               contacts YouTube or Vimeo before anyone presses play, so the
  *               page shows a placeholder until this is allowed.
  *

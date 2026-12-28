@@ -49,7 +49,7 @@ function HelpPage() {
   return (
     <PageWrapper
       title="Help & Tutorials"
-      description="Step-by-step guide to every feature — from building a test template to exporting the final report."
+      description="Step-by-step guide to every feature, from building a test template to exporting the final report."
     >
       <div className="grid gap-6 lg:grid-cols-[230px_1fr] lg:items-start">
         <HelpToc entries={TOC} />

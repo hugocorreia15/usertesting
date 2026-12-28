@@ -1,5 +1,5 @@
 import { Wordmark } from "@/components/layout/wordmark";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -21,6 +21,8 @@ import { Github } from "lucide-react";
 
 const searchSchema = z.object({
   redirect: z.string().optional(),
+  /** Which of the two forms opens first. */
+  mode: z.enum(["signin", "signup"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/login")({
@@ -37,10 +39,10 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
-  const { redirect: redirectTo } = Route.useSearch();
+  const { redirect: redirectTo, mode: firstMode } = Route.useSearch();
   const navigate = useNavigate();
   const { signUp, signIn, signInWithOAuth } = useAuth();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup">(firstMode ?? "signin");
   const [error, setError] = useState<string | null>(null);
 
   const handleOAuth = async (provider: "google" | "github") => {
@@ -60,6 +62,9 @@ function LoginPage() {
             <CardDescription>
               Sign in to manage your testing sessions
             </CardDescription>
+            <Link to="/" className="mx-auto w-fit text-sm font-medium text-primary hover:underline">
+              What is Avalux?
+            </Link>
           </CardHeader>
 
           <CardContent className="space-y-6">

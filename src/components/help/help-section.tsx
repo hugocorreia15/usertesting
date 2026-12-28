@@ -20,7 +20,7 @@ export function HelpSection({
           {title}
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4 text-sm leading-relaxed [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
+      <CardContent className="space-y-4 text-sm leading-relaxed [&_code]:[overflow-wrap:anywhere] [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
         {children}
       </CardContent>
     </Card>

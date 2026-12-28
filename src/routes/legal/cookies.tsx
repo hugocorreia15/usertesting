@@ -70,7 +70,7 @@ const STORED = [
   {
     name: "YouTube or Vimeo",
     purpose:
-      "The walkthrough video on the help page. Their player sets its own storage once loaded.",
+      "The walkthrough video on the front page and the help page. Their player sets its own storage once loaded.",
     kind: "Optional, off unless you load it",
     life: "Set by the video host",
   },

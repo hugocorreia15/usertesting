@@ -126,7 +126,7 @@ function PrivacyPolicy() {
           </li>
           <li>
             <strong>YouTube or Vimeo</strong>, where the user chooses to load
-            the walkthrough video on the help page.
+            the walkthrough video on the front page and the help page.
           </li>
           <li>
             <strong>The configured model provider</strong>, where an

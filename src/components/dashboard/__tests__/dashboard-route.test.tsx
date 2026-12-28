@@ -39,6 +39,9 @@ vi.mock("@/components/templates/copy-example-button", () => ({
   CopyExampleButton: () => <button type="button">Copy the example</button>,
 }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+const visitor = vi.hoisted(() => ({ signedOut: false }));
+vi.mock("@/hooks/use-signed-out", () => ({ useSignedOut: () => visitor.signedOut }));
+vi.mock("@/components/landing/landing-page", () => ({ LandingPage: () => <p>What Avalux is</p> }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: h.user }) }));
 vi.mock("@/hooks/use-templates", () => ({ useTemplates: () => ({ data: [] }) }));
 vi.mock("@/hooks/use-participants", () => ({ useParticipants: () => ({ data: [] }) }));
@@ -123,5 +126,18 @@ describe("hiding the first steps on the dashboard", () => {
     expect(focused).not.toBe(document.body);
     expect(focused.textContent).toContain("Sessions completed");
     expect(focused.getAttribute("tabindex")).toBe("-1");
+  });
+});
+
+describe("the front page", () => {
+  afterEach(() => {
+    visitor.signedOut = false;
+  });
+
+  it("takes the dashboard's place for someone without an account", () => {
+    visitor.signedOut = true;
+    render(<Dashboard />);
+    expect(screen.getByText("What Avalux is")).toBeTruthy();
+    expect(screen.queryByText("Recent sessions")).toBeNull();
   });
 });
