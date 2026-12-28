@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Marketing and tutorial videos for Avalux, built with Remotion",
   "repository": {},
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "private": true,
   "dependencies": {
     "@remotion/cli": "4.0.520",

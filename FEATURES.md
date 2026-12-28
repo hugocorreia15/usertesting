@@ -76,7 +76,7 @@ with scope and acceptance criteria, in recommended order:
 
 ### P2.1 README rewrite + repository license — SHIPPED
 README rewritten (features, stack, setup, testing, deployment, research
-context); MIT LICENSE added; paper Availability cites the public repo
+context); MIT LICENSE added, replaced by AGPL-3.0 on 2026-12-28; paper Availability cites the public repo
 URL + license with no placeholder remaining.
 
 ### P2.2 Retroactive session anonymization — SHIPPED

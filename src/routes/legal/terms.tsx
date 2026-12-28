@@ -230,7 +230,16 @@ function TermsOfService() {
         <p>
           Except for user-provided content, the platform software, branding,
           and materials are owned by their respective authors and licensors and
-          are made available under the licence accompanying the source code.
+          are made available under the licence accompanying the source code. The{" "}
+          <a
+            href="https://github.com/hugocorreia15/usertesting"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            source code of Avalux
+          </a>{" "}
+          is available under the GNU Affero General Public License, version 3.
         </p>
       </Section>
 

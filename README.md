@@ -187,4 +187,12 @@ Avalux was built for, and validated in, moderated usability studies: the accompa
 
 ## License
 
-See LICENSE.
+Copyright (C) 2026 Hugo Correia
+
+Avalux is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3 (`AGPL-3.0-only`), as published by the Free Software Foundation. It comes without any warranty. The full text is in [LICENSE](LICENSE). In short, whoever distributes a changed version, or lets people use one over a network, must offer them its source under the same license.
+
+As an additional permission under section 7 of that license, you may combine this program with [GSAP](https://gsap.com), under its [standard license](https://gsap.com/standard-license), and convey the resulting work. The license of this program continues to apply to every part that is not GSAP.
+
+Versions published before this license was adopted were released under the MIT license, and those copies stay under it.
+
+These parts keep their own licenses: the fonts in `public/fonts` (SIL Open Font License 1.1) and the music in `video/public/music` (CC0 1.0).
