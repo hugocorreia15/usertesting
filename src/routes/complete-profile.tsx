@@ -24,7 +24,7 @@ export const Route = createFileRoute("/complete-profile")({
 const profileSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
-  phone: z.string().min(1, "Phone number is required"),
+  phone: z.string(),
 });
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
@@ -104,16 +104,12 @@ function CompleteProfilePage() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="phone">Phone Number</Label>
+              <Label htmlFor="phone">Phone Number <span className="font-normal text-muted-foreground">(optional)</span></Label>
               <Input
                 id="phone"
                 type="tel"
-                placeholder="911584192"
                 {...register("phone")}
               />
-              {errors.phone && (
-                <p className="text-xs text-destructive">{errors.phone.message}</p>
-              )}
             </div>
             <Button
               type="submit"

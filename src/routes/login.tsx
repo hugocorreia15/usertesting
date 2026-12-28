@@ -334,18 +334,12 @@ function SignUpForm({
         </div>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="signup-phone">Phone Number</Label>
+        <Label htmlFor="signup-phone">Phone Number <span className="font-normal text-muted-foreground">(optional)</span></Label>
         <Input
           id="signup-phone"
           type="tel"
-          placeholder="911584192"
-          {...register("phone", {
-            required: "Phone number is required",
-          })}
+          {...register("phone")}
         />
-        {errors.phone && (
-          <p className="text-xs text-destructive">{errors.phone.message}</p>
-        )}
       </div>
       <div className="space-y-2">
         <Label htmlFor="signup-email">Email</Label>
